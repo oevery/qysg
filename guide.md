@@ -2,7 +2,7 @@
 
 ## 前置要求
 
-- nodejs LTS
+- Node.js 24
 - pnpm
 
 ## 编写书源
