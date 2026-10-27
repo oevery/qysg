@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceId": "fqsk",
+  "operation": "content",
+  "semanticLength": 3145,
+  "semanticSha256": "1dad70885913aeab46c138d619893e4e69a549d2ca6ca675a8df657fee5045d2",
+  "paragraphCount": 18,
+  "oracle": {
+    "method": "browser-accessibility-tree",
+    "observedAt": "2026-10-26T14:45:38.028Z",
+    "normalization": "remove-leading-aabook_readfile-and-all-whitespace"
+  },
+  "responseSha256": {
+    "content-live-462751-response-1.html": "ab9b2be6878921a2aa9f0a00a335b7e074d37f10c1bde63752d309a39bd698a5",
+    "content-live-462751-response-2.html": "86b54884200f4de42b4501772d7dfd92269d3ca25be857164e0f988d338a3d47"
+  }
+}

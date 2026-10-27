@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sourceId": "69xku",
+  "operation": "content",
+  "semanticLength": 1663,
+  "semanticSha256": "81bda2f3fcc9d1cb66e9ac654bc0260acb8fe0038a9178518a16b3628c67bf79",
+  "paragraphCount": 40,
+  "oracle": {
+    "method": "browser-accessibility-tree",
+    "observedAt": "2026-10-26T15:13:04.854Z",
+    "normalization": "trim-lines-preserve-whitespace"
+  },
+  "responseSha256": {
+    "content-live-response-1.html": "ab4ae31991ad7e2a4977230790629ebca31058775f012a737ce2e9275d0dc754"
+  }
+}

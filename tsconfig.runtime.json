@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "strict": true
+  },
+  "include": [
+    "src/core/**/*.ts",
+    "src/app/**/*.ts",
+    "src/sources/**/*.ts",
+    "tests/types/**/*.ts"
+  ]
+}

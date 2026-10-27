@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "sourceId": "fqsk",
+  "operation": "content",
+  "args": [
+    "https://aabook.xyz/read-462751.html"
+  ],
+  "provenance": "recorded",
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "content-live-462751-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "ab9b2be6878921a2aa9f0a00a335b7e074d37f10c1bde63752d309a39bd698a5",
+        "origin": {
+          "file": "imports/playwright/fqsk-462751-20261026/frozen/chapter-462751-response-1.html",
+          "sha256": "ab9b2be6878921a2aa9f0a00a335b7e074d37f10c1bde63752d309a39bd698a5"
+        }
+      },
+      {
+        "file": "content-live-462751-response-2.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "86b54884200f4de42b4501772d7dfd92269d3ca25be857164e0f988d338a3d47",
+        "origin": {
+          "file": "imports/playwright/fqsk-462751-20261026/frozen/chapter-462751-response-2.html",
+          "sha256": "86b54884200f4de42b4501772d7dfd92269d3ca25be857164e0f988d338a3d47"
+        }
+      }
+    ],
+    "handoff": null,
+    "transformations": [
+      "通过项目配置的 Playwright MCP 标准 stdio 协议取得实际浏览器请求及响应；当前会话工具列表未动态暴露 MCP，不称为宿主工具菜单已验收。",
+      "response-body 文件是浏览器暴露的响应内容，已严格核对为 UTF-8，fileEncoding=utf-8；不是压缩线缆原始字节。",
+      "capturedAt 为实际 MCP 响应体导出完成时间，见 capture.json 与 calls.json；不是网络到达时间或 HTTP Date 的推算值。",
+      "请求匹配采用实录方法和完整 URL、实录正文 Referer；按 App/core 契约补默认 User-Agent、Origin 和入口 Referer。浏览器传输头独立保留在原 details；未证明 App 原生请求可取得相同响应。",
+      "独立预期先于源执行生成：逐段核对可访问性快照与 DOM，确认并移除单独协议标记段，再用 Python stdlib HTMLParser 核对响应正文段落和整体文本。",
+      "MCP 的两条响应 status=200 且没有 HTTP reason phrase，statusMessage 保留空字符串，不猜测为 OK。",
+      "{\"exchange\":\"entry\",\"requestIndex\":1,\"observedHeaderNames\":[\"upgrade-insecure-requests\",\"user-agent\",\"sec-ch-ua\",\"sec-ch-ua-mobile\",\"sec-ch-ua-platform\"],\"contractDefaultHeaderNames\":[\"user-agent\",\"origin\",\"referer\"],\"userAgentSame\":false,\"originObserved\":null,\"refererMatches\":false}",
+      "{\"exchange\":\"content\",\"requestIndex\":25,\"observedHeaderNames\":[\"sec-ch-ua-platform\",\"referer\",\"x-requested-with\",\"user-agent\",\"accept\",\"sec-ch-ua\",\"sec-ch-ua-mobile\"],\"contractDefaultHeaderNames\":[\"referer\",\"user-agent\",\"origin\"],\"userAgentSame\":false,\"originObserved\":null,\"refererMatches\":true}",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://aabook.xyz/read-462751.html",
+        "fingerprint": "080634964e7e762709da7f8517382c6e85b87d72d840663a1897f4ec862ce4ab"
+      },
+      "charset": "UTF-8",
+      "capturedAt": "2026-10-26T14:45:38.553796+00:00",
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=UTF-8"
+          ]
+        },
+        "file": "content-live-462751-response-1.html",
+        "fileEncoding": "utf-8"
+      }
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://aabook.xyz/_getcontent.php?id=[redacted]&v=[redacted]",
+        "fingerprint": "42782044f5a2669b1b8f8e4efee072a5821aad8bc3bd339d60c0af814647844d"
+      },
+      "charset": "UTF-8",
+      "capturedAt": "2026-10-26T14:45:38.561572+00:00",
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=UTF-8"
+          ]
+        },
+        "file": "content-live-462751-response-2.html",
+        "fileEncoding": "utf-8"
+      }
+    }
+  ]
+}

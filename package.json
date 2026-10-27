@@ -9,16 +9,22 @@
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/oevery/qysg",
   "keywords": [],
+  "imports": {
+    "#src/*": "./src/*.ts"
+  },
   "main": "index.js",
   "scripts": {
     "build": "tsx scripts/build.ts",
     "new": "tsx scripts/new.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "typecheck:runtime": "tsc -p tsconfig.runtime.json",
     "record": "tsx scripts/record.ts",
+    "source": "tsx scripts/source.ts",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "typecheck:tools": "tsc -p tsconfig.node.json"
   },
   "dependencies": {
     "defu": "^6.1.7",
@@ -34,6 +40,7 @@
     "lint-staged": "^17.0.5",
     "simple-git-hooks": "^2.13.1",
     "tsx": "^4.22.3",
+    "typescript": "5.9.3",
     "vitest": "^4.1.7"
   },
   "simple-git-hooks": {

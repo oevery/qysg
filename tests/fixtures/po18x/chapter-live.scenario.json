@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "sourceId": "po18x",
+  "operation": "chapter",
+  "args": [
+    "https://wap.po18x.vip/166/166832/"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832/",
+        "fingerprint": "5cabbd14dce29ccd3cd39a4446a5aa85fd99d96ab7397dcc718882d59c7d4718"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-1.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:08.178760+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_2/",
+        "fingerprint": "3f00744b114629b83485d431a15c3b72d6551c7b0acb9b1ba51a7893f913c4d4"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-2.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:14.282491+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_3/",
+        "fingerprint": "5f8d42e8b53efe7a734b693082c38e116bf756a10619d38eb64cd686dd595002"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-3.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:21.905907+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_4/",
+        "fingerprint": "0722226bee566f93da3afeaf46bc7c30ffd29c509c29f18b02a2c3927a7f27a1"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-4.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:27.468404+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_5/",
+        "fingerprint": "b38fc657af83e99712b2f4ebf97089189748e0ced04cdca2701e2596bb7aa7c2"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-5.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:33.038163+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_6/",
+        "fingerprint": "a60ef89464f288535867ba9596015558396385736b5ccdbb76ea519f17809f24"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-6.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:39.300616+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_7/",
+        "fingerprint": "129bbec18442b382354eb14059940261a290ca83ee8a755d4f01138f612739c2"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-7.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:48.034605+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_8/",
+        "fingerprint": "8529b41e16128d03ac2e5c0b8aa05f93d0725bd5036e206ea6ec648cd3e6504c"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-8.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:54.999873+00:00"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/166/166832_9/",
+        "fingerprint": "30f5bb62318051ec8a9e5e9478ee6357c9bafe5acc455fefbeb9715cc89e9d06"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "chapter-live-response-9.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:15:01.134311+00:00"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "chapter-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "5a1c3b3192ddc28fe28cb9681149ec6f18cc9a91845b861ac4f0900f39bdc2cc",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-1.html",
+          "sha256": "5a1c3b3192ddc28fe28cb9681149ec6f18cc9a91845b861ac4f0900f39bdc2cc"
+        }
+      },
+      {
+        "file": "chapter-live-response-2.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "b7375aa942d7dd14d452f4e7c702597a76afc814147324623ec0d89944407386",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-2.html",
+          "sha256": "b7375aa942d7dd14d452f4e7c702597a76afc814147324623ec0d89944407386"
+        }
+      },
+      {
+        "file": "chapter-live-response-3.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "089222568eac2585f2400860ec05bf1006aded99dd83ec5e0315f13c596449c4",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-3.html",
+          "sha256": "089222568eac2585f2400860ec05bf1006aded99dd83ec5e0315f13c596449c4"
+        }
+      },
+      {
+        "file": "chapter-live-response-4.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "e45847370a2161991beaf16ae0265f1d36dbf6aac6f6cc9c75228cafc52c1940",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-4.html",
+          "sha256": "e45847370a2161991beaf16ae0265f1d36dbf6aac6f6cc9c75228cafc52c1940"
+        }
+      },
+      {
+        "file": "chapter-live-response-5.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "936c73432b25f8c633377d3502294938e8707d6b4ba07b6dc715ff8f0635f1fb",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-5.html",
+          "sha256": "936c73432b25f8c633377d3502294938e8707d6b4ba07b6dc715ff8f0635f1fb"
+        }
+      },
+      {
+        "file": "chapter-live-response-6.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "523d555f300308d21fb106385f4828420f37f9ffe316dcafce606a64a89e8a19",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-6.html",
+          "sha256": "523d555f300308d21fb106385f4828420f37f9ffe316dcafce606a64a89e8a19"
+        }
+      },
+      {
+        "file": "chapter-live-response-7.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "800e53547a184cfd0f90bd8872fdfcaa8d5375bb514043a3580d330eb5b17faf",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-7.html",
+          "sha256": "800e53547a184cfd0f90bd8872fdfcaa8d5375bb514043a3580d330eb5b17faf"
+        }
+      },
+      {
+        "file": "chapter-live-response-8.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "309af4686f0132e98d4dda697493dabc7392c16a52606532cdd24dc1407c4d2d",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-8.html",
+          "sha256": "309af4686f0132e98d4dda697493dabc7392c16a52606532cdd24dc1407c4d2d"
+        }
+      },
+      {
+        "file": "chapter-live-response-9.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "e63dffd069ff61d7aa08ee8881586f330f55126d6d2a9bae0a18baf19860e6e9",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/chapter/response-9.html",
+          "sha256": "e63dffd069ff61d7aa08ee8881586f330f55126d6d2a9bae0a18baf19860e6e9"
+        }
+      }
+    ],
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "048106daa99a376a0d26eaf77eee83a8aee33a08f2c53ce8c1d9d1d51edb68b4"
+    }
+  }
+}

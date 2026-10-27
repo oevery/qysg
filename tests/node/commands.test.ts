@@ -1,0 +1,173 @@
+// @vitest-environment node
+
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createContext, runInContext } from 'node:vm'
+import { Window } from 'happy-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { copyTestProject, temporaryDirectories } from './project'
+
+const projects = temporaryDirectories('qysg-commands-')
+const pages: Window[] = []
+
+afterEach(async () => {
+  await Promise.all(pages.splice(0).map(page => page.happyDOM.close()))
+  projects.cleanup()
+})
+
+function sandbox() {
+  const project = projects.create()
+  copyTestProject(project, ['src', 'scripts', 'package.json', 'tsconfig.json', 'qysg.config.ts'])
+  rmSync(join(project, 'src/sources'), { recursive: true })
+  mkdirSync(join(project, 'src/sources'))
+  return project
+}
+
+function run(project: string, script: string, args: string[] = []) {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', '--import', './boundary.mjs', script, ...args], {
+    cwd: project,
+    encoding: 'utf8',
+    timeout: 20000,
+  })
+  expect(result.error).toBeUndefined()
+  expect(result.signal).toBeNull()
+  return { status: result.status, log: `${result.stdout}${result.stderr}` }
+}
+
+describe('迁移后的薄命令入口', () => {
+  it.each([
+    ['GET', false, false],
+    ['POST', true, true],
+  ] as const)('生成 %s 源并经正式 HTML 调用搜索、发现和登录分支', async (method, login, find) => {
+    const project = sandbox()
+    writeFileSync(join(project, 'boundary.mjs'), `
+import readline from 'node:readline/promises'
+import { syncBuiltinESMExports } from 'node:module'
+const answers = ${JSON.stringify(['示例书源', 'https://example.com/', login ? 'y' : 'n', find ? 'y' : 'n', method])}
+readline.createInterface = () => ({ question: async () => {
+  if (!answers.length) throw new Error('意外的交互')
+  return answers.shift()
+}, close() {} })
+syncBuiltinESMExports()
+globalThis.fetch = async () => { throw new Error('禁止联网') }
+`)
+    const generated = run(project, 'scripts/new.ts', ['demo'])
+    expect(generated.status, generated.log).toBe(0)
+    expect(existsSync(join(project, 'src/sources/demo.ts'))).toBe(true)
+    expect(existsSync(join(project, 'sources'))).toBe(false)
+    const built = run(project, 'scripts/build.ts')
+    expect(built.status, built.log).toBe(0)
+
+    const dom = new Window()
+    pages.push(dom)
+    const calls = vi.fn(async (handler: string, ..._args: unknown[]) => handler === 'http'
+      ? { data: '<p>退出登录</p>', statusCode: 200, headers: {}, body: '', method: method.toLowerCase(), statusMessage: '' }
+      : null)
+    const scope: Record<string, any> = { document: dom.document, Node: dom.Node, URL, console, flutter_inappwebview: { callHandler: calls } }
+    scope.window = scope
+    const html = readFileSync(join(project, 'dist/html/demo.html'), 'utf8')
+    runInContext(html.split('<script>')[1].split('</script>')[0], createContext(scope))
+    expect(await scope.search('sample', 1)).toBe('[]')
+    // 空数组也是模板兜底值，必须同时证明请求和页面解析确实发生、没有吞掉异常。
+    expect(JSON.parse(calls.mock.calls.find(([name]) => name === 'log')![1] as string)).toMatchObject({ code: 'parse', field: 'implementation.todo' })
+    expect(calls.mock.calls).toContainEqual(['text', 0, '<p>退出登录</p>'])
+    expect(calls.mock.calls.find(([name]) => name === 'http')?.slice(0, 4)).toEqual([
+      'http',
+      method.toLowerCase(),
+      method === 'POST' ? 'https://example.com/search' : 'https://example.com/search?q=sample&page=1',
+      method === 'POST' ? 'keyword=sample' : '',
+    ])
+    if (find) {
+      expect(JSON.parse(await scope.getfinds())).toHaveLength(3)
+      expect(await scope.find('https://example.com/list/{{page}}/', 2)).toBe('[]')
+    }
+    else {
+      expect(scope.getfinds).toBeUndefined()
+      expect(scope.find).toBeUndefined()
+    }
+    if (login) {
+      expect(await scope.getloginurl()).toBe('https://example.com/login.html')
+      expect(await scope.login()).toBe(true)
+    }
+    else {
+      expect(scope.getloginurl).toBeUndefined()
+      expect(scope.login).toBeUndefined()
+    }
+    const before = readFileSync(join(project, 'src/sources/demo.ts'), 'utf8')
+    const duplicate = run(project, 'scripts/new.ts', ['demo'])
+    expect(duplicate.status).not.toBe(0)
+    expect(duplicate.log).toContain('已存在')
+    expect(readFileSync(join(project, 'src/sources/demo.ts'), 'utf8')).toBe(before)
+  })
+
+  it('录制入口从 src/sources 读取种子并写入隔离 fixtures，只替代 fetch', () => {
+    const project = sandbox()
+    writeFileSync(join(project, 'src/sources/demo.ts'), `
+import { defineSource } from '#src/core/source'
+export default defineSource({
+  id: 'demo', name: '示例', url: 'https://example.com',
+  testSeeds: {
+    search: { url: 'https://wrong.invalid/unused', method: 'post', body: 'keyword={{key}}', key: '中文', page: 2 },
+    info: 'https://example.com/book/1',
+    chapter: 'https://example.com/toc/1',
+    content: 'https://example.com/read/1',
+    find: 'https://example.com/list/{{page}}',
+  },
+  operations: {
+    async search(ctx, key, page) { await ctx.http.post('https://example.com/search?page=' + page, { body: 'keyword=' + encodeURIComponent(key) }); return [] },
+    async info(ctx, url) { const page = await ctx.fetchPage(url); return { bookUrl: url, name: page.text(), author: '', kind: '', coverUrl: '', intro: '', tocUrl: url, wordCount: '', type: '0', latestChapterTitle: '' } },
+    async chapter(ctx, url) { await ctx.fetchPage(url); return [] },
+    async content(ctx, url) { return (await ctx.http.get(url)).data },
+    async find(ctx, url, page) { await ctx.fetchPage(url.replace('{{page}}', String(page))); return [] },
+  },
+})
+`)
+    writeFileSync(join(project, 'boundary.mjs'), `
+import { writeFileSync } from 'node:fs'
+const calls = []
+globalThis.fetch = async (url, options) => {
+  calls.push({ url, method: options.method, body: options.body })
+  return new Response('<p>已录制 ' + url + '</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+}
+process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
+`)
+    const result = run(project, 'scripts/record.ts', ['demo'])
+    expect(result.status, result.log).toBe(0)
+    const calls = JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))
+    expect(calls).toEqual([
+      { url: 'https://example.com/search?page=2', method: 'POST', body: 'keyword=%E4%B8%AD%E6%96%87' },
+      { url: 'https://example.com/book/1', method: 'GET' },
+      { url: 'https://example.com/toc/1', method: 'GET' },
+      { url: 'https://example.com/read/1', method: 'GET' },
+      { url: 'https://example.com/list/1', method: 'GET' },
+    ])
+    const records = JSON.parse(result.log).records
+    expect(records).toHaveLength(5)
+    for (const [index, record] of records.entries())
+      expect(readFileSync(join(record.path, 'response-1.html'), 'utf8')).toBe(`<p>已录制 ${calls[index].url}</p>`)
+  })
+
+  it('缺失或非法 ID 非零退出，导入服务不创建交互或网络 I/O', () => {
+    const project = sandbox()
+    writeFileSync(join(project, 'boundary.mjs'), `
+import readline from 'node:readline/promises'
+import { syncBuiltinESMExports } from 'node:module'
+readline.createInterface = () => { throw new Error('不应创建交互') }
+syncBuiltinESMExports()
+globalThis.fetch = async () => { throw new Error('不应联网') }
+`)
+    writeFileSync(join(project, 'import-only.mts'), `
+import '#src/node/new'
+import '#src/node/record'
+`)
+    const imported = run(project, 'import-only.mts')
+    expect(imported.status, imported.log).toBe(0)
+    for (const args of [[], ['../escape']]) {
+      const invalid = run(project, 'scripts/new.ts', args)
+      expect(invalid.status).not.toBe(0)
+      expect(invalid.log).toMatch(/用法|只能包含/)
+    }
+    expect(existsSync(join(project, 'tests'))).toBe(false)
+  })
+})

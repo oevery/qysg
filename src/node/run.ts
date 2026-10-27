@@ -1,0 +1,217 @@
+import type { HttpOptions, HttpResponse, HttpTransport } from '#src/core/http'
+import type { SourceDefinition, SourceMethods } from '#src/core/source'
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { Window } from 'happy-dom'
+import { EncodingError } from '#src/core/encoding'
+import { requestHeaders } from '#src/core/http'
+import { createRuntime, SourceError } from '#src/core/runtime'
+import { DEFAULT_UA } from '../../qysg.config'
+
+export type Operation = keyof SourceMethods
+export interface RequestIdentity {
+  method: string
+  address: string
+  fingerprint: string
+}
+
+export interface Exchange {
+  request: RequestIdentity
+  response: HttpResponse
+  charset: string | null
+  capturedAt: string | null
+}
+
+export interface Scenario {
+  version: 1
+  sourceId: string
+  operation: Operation
+  args: unknown[]
+  provenance: 'historical' | 'synthetic' | 'recorded'
+  exchanges: Exchange[]
+}
+
+export interface RunOptions {
+  details?: boolean
+  scenario?: Scenario
+  transport?: HttpTransport
+  network?: boolean
+  signal?: AbortSignal
+  requestMs?: number
+  operationMs?: number
+  maxPages?: number
+}
+
+export interface RunResult {
+  version: 1
+  sourceId: string
+  operation: Operation
+  status: 'success' | 'empty' | 'failed'
+  data?: unknown
+  diagnostic?: ReturnType<SourceError['diagnostic']>
+  budget: { requestMs: number, operationMs: number, maxPages: number }
+  requests: { requestId: number, method: string, statusCode?: number, match?: RequestIdentity }[]
+  exchanges: Exchange[]
+}
+
+/** 地址隐藏查询值；完整方法、URL、请求体和头参与匹配摘要。 */
+export function identifyRequest(method: string, url: string, opts: HttpOptions = {}): RequestIdentity {
+  const { headers } = requestHeaders(url, opts, method === 'post', DEFAULT_UA)
+  const parsed = new URL(url)
+  const query = [...parsed.searchParams.keys()].map(key => `${encodeURIComponent(key)}=[redacted]`).join('&')
+  const address = `${parsed.protocol}//${parsed.host}${parsed.pathname}${query ? `?${query}` : ''}`
+  const canonical = JSON.stringify([method, url, method === 'post' ? opts.body ?? '' : '', Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)), opts.followRedirects ?? true])
+  return { method, address, fingerprint: createHash('sha256').update(canonical).digest('hex') }
+}
+
+export function replayTransport(scenario: Scenario) {
+  let index = 0
+  const mismatch = () => new SourceError('mismatch', { sourceId: scenario.sourceId, operation: scenario.operation, requestId: index + 1, field: 'scenario.requests' })
+  return {
+    async request(method: 'get' | 'head' | 'post', url: string, opts?: HttpOptions) {
+      const expected = scenario.exchanges[index]
+      if (!expected || expected.request.fingerprint !== identifyRequest(method, url, opts).fingerprint || expected.request.method !== method)
+        throw mismatch()
+      index++
+      return structuredClone(expected.response)
+    },
+    finish() {
+      if (index !== scenario.exchanges.length)
+        throw mismatch()
+    },
+  }
+}
+
+/** 对响应字节严格解码，解码失败不变成成功样本。 */
+export function networkTransport(): HttpTransport {
+  return {
+    async request(method, url, opts = {}) {
+      const { headers } = requestHeaders(url, opts, method === 'post', DEFAULT_UA)
+      const res = await fetch(url, { method: method.toUpperCase(), body: method === 'post' ? opts.body : undefined, headers, redirect: opts.followRedirects === false ? 'manual' : 'follow', signal: opts.signal })
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      const head = new TextDecoder('ascii').decode(bytes.subarray(0, 4096))
+      const charset = res.headers.get('content-type')?.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8'
+      let data: string
+      try {
+        data = new TextDecoder(charset, { fatal: true }).decode(bytes)
+      }
+      catch { throw new EncodingError() }
+      return { method, data, charset, body: Buffer.from(bytes).toString('base64'), statusCode: res.status, statusMessage: res.statusText, headers: Object.fromEntries([...res.headers].map(([key, value]) => [key, [value]])) }
+    },
+  }
+}
+
+const READ_OPERATIONS = new Set(['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp'])
+
+/** 默认离线；每次调用独立 DOM，核心不安装 Node 全局对象。 */
+export async function runSource(source: SourceDefinition, operation: Operation, args: unknown[], options: RunOptions = {}): Promise<RunResult> {
+  const budget = { requestMs: options.requestMs ?? 10000, operationMs: options.operationMs ?? 30000, maxPages: options.maxPages ?? 100 }
+  const started = performance.now()
+  const context = { sourceId: source.id, operation }
+  const result: RunResult = { version: 1, ...context, status: 'failed', budget, requests: [], exchanges: [] }
+  let dom: Window | undefined
+  let ended = false
+  let terminal: SourceError | undefined
+  let rejectStop: (reason: SourceError) => void = () => {}
+  const stopped = new Promise<never>((_, reject) => {
+    rejectStop = reject
+  })
+  void stopped.catch(() => {})
+  const controller = new AbortController()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const stop = (code: 'timeout' | 'cancelled', field: string) => {
+    if (!terminal && !ended) {
+      terminal = new SourceError(code, { ...context, requestId: result.requests.at(-1)?.requestId, field })
+      controller.abort()
+      rejectStop(terminal)
+    }
+  }
+  const cancel = () => stop('cancelled', 'operation.signal')
+  const check = () => {
+    if (!ended && performance.now() - started >= budget.operationMs)
+      stop('timeout', 'operation.deadline')
+    if (terminal)
+      throw terminal
+    if (ended)
+      throw new SourceError('cancelled', context)
+  }
+  try {
+    if (Object.values(budget).some(value => !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)))
+      throw new SourceError('operation', { ...context, field: 'budget' })
+    if (!READ_OPERATIONS.has(operation) || typeof source.operations[operation] !== 'function')
+      throw new SourceError('unsupported', { ...context, field: 'operation' })
+    const pageInput = operation === 'search' || operation === 'find'
+    const noInput = operation === 'getfinds' || operation === 'gethelp'
+    if (!Array.isArray(args) || (noInput ? args.length !== 0 : typeof args[0] !== 'string') || (pageInput && (!Number.isInteger(args[1]) || Number(args[1]) < 1)))
+      throw new SourceError('operation', { ...context, field: 'operation.input' })
+    if (options.scenario && (options.scenario.sourceId !== source.id || options.scenario.operation !== operation || JSON.stringify(options.scenario.args) !== JSON.stringify(args)))
+      throw new SourceError('mismatch', { ...context, field: 'scenario.input' })
+    const replay = options.scenario ? replayTransport(options.scenario) : undefined
+    const transport = replay ?? options.transport ?? (options.network ? networkTransport() : undefined)
+    dom = new Window()
+    timers.add(setTimeout(stop, budget.operationMs, 'timeout', 'operation.deadline'))
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    if (options.signal?.aborted)
+      cancel()
+    const runtime = createRuntime(source, {
+      document: dom.document as unknown as Document,
+      maxPages: budget.maxPages,
+      check,
+      transport: {
+        async request(method, url, opts = {}) {
+          check()
+          const requestId = result.requests.length + 1
+          const summary: RunResult['requests'][number] = { requestId, method, ...(options.details ? { match: identifyRequest(method, url, opts) } : {}) }
+          result.requests.push(summary)
+          if (!/^https?:$/.test(new URL(url).protocol) && !replay)
+            throw new SourceError('unsupported', { ...context, requestId, field: 'request.protocol' })
+          if (!transport)
+            throw new SourceError('unsupported', { ...context, requestId, field: 'network.authorization' })
+          const requestTimer = setTimeout(stop, budget.requestMs, 'timeout', 'request.deadline')
+          const requestStarted = performance.now()
+          timers.add(requestTimer)
+          try {
+            const response = await Promise.race([transport.request(method, url, { ...opts, signal: controller.signal }), stopped])
+            if (performance.now() - requestStarted >= budget.requestMs)
+              stop('timeout', 'request.deadline')
+            check()
+            if (response) {
+              summary.statusCode = response.statusCode
+              const charset = response.charset ?? Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1]?.[0]?.match(/charset=([\w-]+)/i)?.[1] ?? null
+              result.exchanges.push({ request: identifyRequest(method, url, opts), response: structuredClone(response), charset, capturedAt: replay ? options.scenario!.exchanges[requestId - 1].capturedAt : new Date().toISOString() })
+            }
+            return response
+          }
+          finally {
+            clearTimeout(requestTimer)
+            timers.delete(requestTimer)
+          }
+        },
+      },
+    })
+    const execute = runtime.execute as (operation: Operation, ...args: unknown[]) => Promise<unknown>
+    result.data = await Promise.race([Promise.resolve().then(() => execute(operation, ...args)), stopped])
+    check()
+    replay?.finish()
+    result.status = (Array.isArray(result.data) && !result.data.length) || result.data === '' ? 'empty' : 'success'
+  }
+  catch (error) {
+    delete result.data
+    result.diagnostic = (terminal ?? (error instanceof SourceError ? error : new SourceError('operation', context))).diagnostic()
+  }
+  finally {
+    ended = true
+    controller.abort()
+    options.signal?.removeEventListener('abort', cancel)
+    for (const timer of timers)
+      clearTimeout(timer)
+    await dom?.happyDOM.close()
+  }
+  return result
+}
+
+/** 默认报告不携带操作输入、页面、请求地址/头/体或返回正文。 */
+export function summarizeRun(result: RunResult) {
+  const { data, exchanges, ...summary } = result
+  return { ...summary, responseCount: exchanges.length }
+}

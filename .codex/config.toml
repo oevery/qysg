@@ -1,0 +1,15 @@
+# 项目级采样工具；使用本机 Chrome，操作说明见 guide.md。
+[mcp_servers.playwright]
+command = "npx"
+args = [
+  "-y",
+  "@playwright/mcp@0.0.83",
+  "--browser",
+  "chrome",
+  "--isolated",
+  "--no-webmcp",
+  "--output-dir",
+  "tests/fixtures/imports/playwright",
+]
+startup_timeout_sec = 120
+tool_timeout_sec = 60

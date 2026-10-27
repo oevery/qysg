@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceId": "po18x",
+  "operation": "info",
+  "args": [
+    "https://wap.po18x.vip/book/123027/"
+  ],
+  "provenance": "synthetic",
+  "note": "历史 HTML 的显式离线适配。请求为人工指定预期，200 为合成响应；原始网络状态、请求证据、字符集和采集时间未知，不证明在线或完整采集。",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/book/123027/",
+        "fingerprint": "5fca865822807168345ad08239da49c8b9ba3c4911d30330bce728942b523c9d"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "headers": {},
+        "statusCode": 200,
+        "statusMessage": "",
+        "file": "info.html"
+      },
+      "charset": null,
+      "capturedAt": null
+    }
+  ]
+}

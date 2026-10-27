@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "sourceId": "69xku",
+  "operation": "info",
+  "args": [
+    "https://www.69xku.com/book/3571/"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.69xku.com/book/3571/",
+        "fingerprint": "372617fef21d56395aa9d39e5a86d95145b4aaeec72eeba240daa76c0956186c"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=utf-8"
+          ]
+        },
+        "file": "info-live-response-1.html",
+        "fileEncoding": "utf-8",
+        "charset": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-10-26T15:12:54.213211+00:00"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "info-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "8c3284c39a45bbeaa3a1ca5914c9e4ccbcb23857bde418f1a6bb036fd11c9539",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/69xku/prepared/info/response-1.html",
+          "sha256": "8c3284c39a45bbeaa3a1ca5914c9e4ccbcb23857bde418f1a6bb036fd11c9539"
+        }
+      }
+    ],
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "876f40f2db0ca3c3ec9d31c630b666dd2b8f05d281ed684090a613f92dc2aea1"
+    }
+  }
+}

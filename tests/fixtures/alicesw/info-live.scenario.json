@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "sourceId": "alicesw",
+  "operation": "info",
+  "args": [
+    "https://www.alicesw.com/novel/49989.html"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.alicesw.com/novel/49989.html",
+        "fingerprint": "25c26973aa46be3f8e9944b1f5c2f0ac889b08e44b0c418265a1d2cf46839965"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=utf-8"
+          ]
+        },
+        "file": "info-live-response-1.html",
+        "fileEncoding": "utf-8",
+        "charset": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-10-26T15:19:02.327744+00:00"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "info-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "91e90e35813d40da2cfee583dbc727f847b78c0b2a8db298c9d9efaeb938914b",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/alicesw/prepared/info/response-1.html",
+          "sha256": "91e90e35813d40da2cfee583dbc727f847b78c0b2a8db298c9d9efaeb938914b"
+        }
+      }
+    ],
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "原始独立页面观察采集于源首次执行前；搜索书名在首次验收失败后经独立 DOM 序号审计修正，未从解析结果反推答案，正文预期未变。具体审计时间未记录。",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "4909bfe53d1554f527f302f311b41ad2f609a5c3c14644261593e0f17b488ecf"
+    }
+  }
+}

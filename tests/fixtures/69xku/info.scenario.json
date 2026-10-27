@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceId": "69xku",
+  "operation": "info",
+  "args": [
+    "https://www.69xku.com/book/3571/"
+  ],
+  "provenance": "synthetic",
+  "note": "历史 HTML 的显式离线适配。请求为人工指定预期，200 为合成响应；原始网络状态、请求证据、字符集和采集时间未知，不证明在线或完整采集。",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.69xku.com/book/3571/",
+        "fingerprint": "372617fef21d56395aa9d39e5a86d95145b4aaeec72eeba240daa76c0956186c"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "headers": {},
+        "statusCode": 200,
+        "statusMessage": "",
+        "file": "info.html"
+      },
+      "charset": null,
+      "capturedAt": null
+    }
+  ]
+}

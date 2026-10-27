@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "sourceId": "69xku",
+  "operation": "search",
+  "args": [
+    "我的",
+    1
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "post",
+        "address": "https://www.69xku.com/search/",
+        "fingerprint": "191bc4832ecd980e8874a11415ce0d1d7540646479d2f86c0c73b916f8de83e5"
+      },
+      "response": {
+        "method": "post",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=utf-8"
+          ]
+        },
+        "file": "search-live-response-1.html",
+        "fileEncoding": "utf-8",
+        "charset": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-10-26T15:13:24.616534+00:00"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "search-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "0ea23a48db5d8c5c4b41127975298d9a2fbd92a1fc54337370cf540da7e4d342",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/69xku/prepared/search/response-1.html",
+          "sha256": "0ea23a48db5d8c5c4b41127975298d9a2fbd92a1fc54337370cf540da7e4d342"
+        }
+      }
+    ],
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "876f40f2db0ca3c3ec9d31c630b666dd2b8f05d281ed684090a613f92dc2aea1"
+    }
+  }
+}

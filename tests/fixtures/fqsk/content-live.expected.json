@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "sourceId": "fqsk",
+  "operation": "content",
+  "chapterId": "462749",
+  "chapterTitle": "第1章 得到时空锁",
+  "semanticLength": 4314,
+  "semanticSha256": "4a7a454b7f9d22a46ca5c4162c02f54ab3acd6db3c68506bdf8d4a6af58e8919",
+  "paragraphCount": 22,
+  "oracle": {
+    "method": "browser-accessibility-tree",
+    "observedAt": "2026-10-26T06:20:15.184Z",
+    "normalization": "remove-leading-aabook_readfile-and-all-whitespace",
+    "crossCheck": "Python stdlib HTMLParser: same SHA-256 after excluding script/style and aria-hidden subtrees"
+  },
+  "hiddenNoise": {
+    "selector": "[aria-hidden=\"true\"]",
+    "elements": 10,
+    "nonWhitespaceCharacters": 67,
+    "style": "position:absolute;opacity:0;height:0;width:0;overflow:hidden;"
+  },
+  "responseSha256": {
+    "content-live-entry.html": "331267037194ff60d2aa900ae412d02d151f6b07e94ca618ea9bb7332265a88f",
+    "content-live-response.html": "e987b695f1a630744197e7906c2fc31abfe26ff10a25acdff9b04eee084bc646"
+  }
+}

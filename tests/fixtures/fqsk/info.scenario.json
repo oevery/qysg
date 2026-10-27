@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceId": "fqsk",
+  "operation": "info",
+  "args": [
+    "https://aabook.xyz/book-6580.html"
+  ],
+  "provenance": "synthetic",
+  "note": "历史 HTML 的显式离线适配。请求为人工指定预期，200 为合成响应；原始网络状态、请求证据、字符集和采集时间未知，不证明在线或完整采集。",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://aabook.xyz/book-6580.html",
+        "fingerprint": "f80653626d338345f1078b23cecb05259d8265b255837bec04662454b01e3137"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "headers": {},
+        "statusCode": 200,
+        "statusMessage": "",
+        "file": "info.html"
+      },
+      "charset": null,
+      "capturedAt": null
+    }
+  ]
+}

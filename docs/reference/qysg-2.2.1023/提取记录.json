@@ -1,0 +1,592 @@
+{
+  "extracted_date": "2026-10-23",
+  "application_version": "2.2.1023",
+  "application_build": "258",
+  "application_binary": "/Applications/轻悦时光.app/Contents/Frameworks/App.framework/Versions/A/App",
+  "application_binary_sha256": "2f5ab9fc715c711b05dad5d36621290aa6e22fe08567353c5c3c2aa4e0fe8552",
+  "page_title": "书源规则说明",
+  "scope": "当前应用说明页暴露的全部71个文本节点；不代表应用全部内部API，也未执行示例或验证接口运行行为。",
+  "method": "从实时辅助功能树确定节点顺序、UTF-16长度与FNV-1a指纹。56个节点按长度及指纹匹配App二进制字符串；15个组合节点使用实时辅助功能正文。全部71个节点复核长度及指纹。未使用OCR。",
+  "verification": {
+    "nodes": 71,
+    "matched_binary_nodes": 56,
+    "live_ui_composite_nodes": 15,
+    "all_fingerprints_match": true,
+    "utf16_code_units": 23766,
+    "headings": 29
+  },
+  "limitations": [
+    "Markdown仅添加标题和代码围栏；原文中的疑似拼写或代码错误均未修正。",
+    "尝试滚动界面未产生可见位移，未通过滚动截图单独确认页尾；覆盖范围依据完整辅助功能树，最后一个文本节点为事件监听callbackjs示例。",
+    "仅提取文档；未修改应用、书源配置或当前仓库，也未运行代码示例。"
+  ],
+  "files": {
+    "书源规则说明.txt": {
+      "bytes": 30953,
+      "sha256": "5841bc8f74424a5f78abe3da11024c00b5bb719a1ed30f7f216cab9f464c4ccf"
+    },
+    "书源规则说明.md": {
+      "bytes": 31643,
+      "sha256": "7c83bee953c6f37bdb0fcf828fbc18d40b564585c715f6ebff819256a772df23"
+    },
+    "通用JS.html": {
+      "bytes": 22351,
+      "sha256": "f4b017f6931c88a66b7325857e3b84e172b7333b2e894fc6a7c3235c285cf902"
+    }
+  },
+  "blocks": [
+    {
+      "index": 4,
+      "length": 4,
+      "hash": "2a68caae",
+      "offset": 23827360,
+      "text": "书源原理",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 5,
+      "length": 136,
+      "hash": "68296cf4",
+      "offset": 24567200,
+      "text": "运行书源其实就是拿webview加载书源html代码并执行固定的js函数（关于和原生的通许我已经给出了示范代码，你可以直接使用或者自己按照我的代码修改），你只需要按照要求实现这些js函数。因为是完整的浏览器环境故可以使用任何js库，你可以按照书源需求来引入你需要的js库。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 6,
+      "length": 6,
+      "hash": "87e54ce4",
+      "offset": 26379872,
+      "text": "书本简介说明",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 7,
+      "length": 144,
+      "hash": "e6d62b3e",
+      "offset": 24268224,
+      "text": "书本简介支持html ，如果需要使用html，请在最前面添加：@html: ，例如：@html: <p>这是一个段落</p> 。如果不加@html:前缀则会直接显示为文本。\n如果 html 里需要执行js 可以用<button> 按钮名称 @onclick:要执行的js</button>",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 8,
+      "length": 5,
+      "hash": "bbd201b2",
+      "offset": 29561648,
+      "text": "兼容层说明",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 9,
+      "length": 73,
+      "hash": "7c4381e5",
+      "offset": 29306784,
+      "text": "阅读兼容层是基于时光函数，时光原生函数不支持的兼容层也不支持，因平台不同兼容层和原生开源阅读UA不同，针对UA验证的书源需要针对不同平台进行适配。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 10,
+      "length": 4,
+      "hash": "d0efba6",
+      "offset": 24622432,
+      "text": "已知问题",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 11,
+      "length": 81,
+      "hash": "fe3ec7d0",
+      "offset": 23700592,
+      "text": "请勿对bookUrl ,tocUrl ,chapterId 等会传递的参数使用json字符串，如果使用了会在ios18以下传递失败，如必须使用请base64加密。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 12,
+      "length": 6,
+      "hash": "9ea03a02",
+      "offset": 26287552,
+      "text": "正文文本说明",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 13,
+      "length": 50,
+      "hash": "cf52156b",
+      "offset": 29261328,
+      "text": "正文文本不支持除了img 以外的标签, 图片可以使用img标签例如 <img src=\"****\">",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 14,
+      "length": 97,
+      "hash": "3ecd0f47",
+      "offset": 32324864,
+      "text": "img 标签里的src 支持header 如果需要修改header可以这么设置,http://127.0.0.1,{'headers':{'a':'b'}} ,当然这种写法不仅仅支持这也支持封面",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 15,
+      "length": 8,
+      "hash": "dd52d195",
+      "offset": 32439504,
+      "text": "正文图片解析说明",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 16,
+      "length": 32,
+      "hash": "3ad79065",
+      "offset": 32224048,
+      "text": "和文字同行的图片会默认识别为段评，小图显示，其他图片会正常显示。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 17,
+      "length": 2,
+      "hash": "68005c58",
+      "offset": 32233360,
+      "text": "例如",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 18,
+      "length": 69,
+      "hash": "45d7f619",
+      "offset": 31824384,
+      "text": "轻悦时光是最好用的阅读器<img src=\"a\" />,支持多平台<img src=\"b\" />。\\r\\n <img src=\"c\" />",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 19,
+      "length": 22,
+      "hash": "e881f9a9",
+      "offset": 31991984,
+      "text": "上面ab 两个图片会以段评显示，c正常显示。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 20,
+      "length": 78,
+      "hash": "202e99fa",
+      "offset": 24140160,
+      "text": "如果想点击支持js请这么写： <img src=\"b,{'js':'要运行的js'}/> img src 必须用双引号包裹，所以后面的json只能用单引号。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 21,
+      "length": 83,
+      "hash": "795c650d",
+      "offset": 31618048,
+      "text": "关于图片是支持base64图片的，但如果base64里是svg图片请勿使用%，fluttersvg不支持百分比，轻阅读是用后端转码了，轻悦时光不支持带百分比的svg。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 22,
+      "length": 11,
+      "hash": "a17cbe32",
+      "offset": 24519264,
+      "text": "图片后面的json说明",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 23,
+      "length": 26,
+      "hash": "673a15ae",
+      "offset": 32064144,
+      "text": "图片后面可以接一个json ，目前支持以下几个参数：",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 24,
+      "length": 45,
+      "hash": "a38b93f1",
+      "offset": 23678480,
+      "text": "- js：要运行的js，只能在书源代码中使用，在阅读器中携带js的图片是可以直接点击运行的",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 25,
+      "length": 49,
+      "hash": "70b40890",
+      "offset": 24644848,
+      "text": "- headers：访问图片时携带的headers，例如{'headers':{'a':'b'}}",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 26,
+      "length": 52,
+      "hash": "5ddce0e8",
+      "offset": 31610096,
+      "text": "- imageDecode：是否需要解密图片，默认是false，如果需要解密图片需要在书源中实现解密函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 27,
+      "length": 6,
+      "hash": "ce10be4",
+      "offset": 23532864,
+      "text": "段评图片使用",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 28,
+      "length": 22,
+      "hash": "b946696d",
+      "offset": 23894176,
+      "text": "如果要使用应用自带的段评图片，请按照如下写法",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 29,
+      "length": 3,
+      "hash": "fb0100e6",
+      "offset": 26338544,
+      "text": "例如：",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 30,
+      "length": 34,
+      "hash": "92173e",
+      "offset": 23522704,
+      "text": "<img src=\"dp:1,{'js':'要运行的js'}\" />",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 31,
+      "length": 7,
+      "hash": "97d701aa",
+      "offset": 24090464,
+      "text": "1 为段评数量",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 32,
+      "length": 6,
+      "hash": "959ad415",
+      "offset": 32376096,
+      "text": "js加密解密",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 33,
+      "length": 22,
+      "hash": "c65d2fda",
+      "offset": 32498576,
+      "text": "如果你的代码涉及到加密解密可以引用下面的js",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 34,
+      "length": 95,
+      "hash": "9906d8de",
+      "offset": 32238128,
+      "text": "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js\"></script>",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 35,
+      "length": 5,
+      "hash": "e9c28de2",
+      "offset": 31761504,
+      "text": "通用 JS",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 36,
+      "length": 102,
+      "hash": "10d67621",
+      "offset": 27178672,
+      "text": "通用 JS 的函数分前台 webview 可用和源可用，源可用的话只能在书源代码中使用，前台 webview 可用那表示能在登录或者你启动的前台 webview 中使用, 未单独说明的是两种情况下都能用。",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 37,
+      "length": 18931,
+      "hash": "e8ee5ba3",
+      "offset": 32185056,
+      "text": "<!-- 没用到jq请去掉-->\n<script src=\"https://cdn.bootcdn.net/ajax/libs/jquery/3.1.1/jquery.min.js\"></script>\n<script>\n  var isCookieJar=true;// 不需要CookieJar请修改此处\n  class FlutterJSBridge {\n    constructor() {\n      this.init(); //前台webview 里必须删除这行\n    }\n\n    init() {\n      if (window.flutter_inappwebview) {\n        this.isReady = true;\n        this.CookieJar();\n      } else {\n        window.addEventListener('flutterInAppWebViewPlatformReady', () => {\n          this.isReady = true;\n          console.log('JSBridge初始化完成');\n          this.CookieJar();\n        });\n      }\n    }\n\n    //通知原生页面初始化完成，仅在书源和tts生效，webview请勿使用，只有通知加载成功后才允许运行，否则会一直等待加载成功\n    async CookieJar() {\n      try {\n        await window.flutter_inappwebview.callHandler('CookieJar', isCookieJar);\n      } catch (error) {\n        console.error('汇报完成准备失败:', error);\n      }\n    }\n\n    //获取应用编译版本，如果版本号大于1000，请去除第一位数字\n    async getbuildNumber() {\n      try {\n        return await window.flutter_inappwebview.callHandler('buildNumber');\n      } catch (error) {\n        return  0;\n      }\n    }\n\n    //获取应用版本，请以编译版本为准，ios tf版本可能不会修改版本号\n    async getversion() {\n      try {\n        return await window.flutter_inappwebview.callHandler('version');\n      } catch (error) {\n        return  \"0.0.0\";\n      }\n    }\n    \n    \n    //仅书源支持\n    async getsourceurl() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getsourceurl');\n      } catch (error) {\n        return \"\";\n      }\n    }\n     //242版本后支持，仅书源可用，用户从缓存中获取目录信息\n     async getDirectoryList(bookurl) {\n      try {\n        return await window.flutter_inappwebview.callHandler('getDirectoryList',bookurl);\n      } catch (error) {\n        return [];\n      }\n    }\n    \n    //125版本后支持，获取用户在搜索页选中的分类， -1 全部 0 小说 1 听书 2漫画（需要判断用户是不是在搜索页调用）\n    async getsearch() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getsearch');\n      } catch (error) {\n        return  -1;\n      }\n    }\n    \n    \n    //下面 2 个接口可以获取屏幕宽高 用于生成图片\n    async getWidth( ) {\n      try {\n          return await window.flutter_inappwebview.callHandler('getWidth');\n        } catch (error) {\n          return  0;\n      }\n    }\n    \n    async getHeight( ) {\n      try {\n          return await window.flutter_inappwebview.callHandler('getHeight');\n        } catch (error) {\n          return  0;\n      }\n    }\n    \n    \n    //将html转换成正文格式        \n    async htmlToText(str) {\n      try {\n          return await window.flutter_inappwebview.callHandler('htmlToText',str);\n        } catch (error) {\n          return  \"\";\n      }\n    }\n    \n    //调用内置播放器，key为唯一值，请给每个视频定义一个唯一值\n     async showvideoplay(url,title,key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('showvideoplay',url,title,key);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    \n    //刷新正文页\n     async refreshContent(bookurl) {\n      try {\n        return await window.flutter_inappwebview.callHandler('refreshContent',bookurl);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n     //刷新发现页，如用户当前正处于发现页会直接刷新，不在发现页会清除发现页缓存\n    async refreshExplore() {\n      try {\n        return await window.flutter_inappwebview.callHandler('refreshExplore');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //显示软件气泡选择\n    async showsvg() {\n      try {\n        return await window.flutter_inappwebview.callHandler('showsvg');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //获取软件 svg 气泡\n    async getsvg() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getsvg');\n      } catch (error) {\n        return  [];\n      }\n    }\n    \n    \n    //新增气泡\n     async addsvg(svg) {\n      try {\n        return await window.flutter_inappwebview.callHandler('addsvg',svg);\n      } catch (error) {\n        return  [];\n      }\n    }\n    \n    //动态更新 html 代码，主要用于更新在线版地址，确保地址是最新的，此函数只能在书源中使用\n     async setHtml(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('setHtml',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //将简体字转成繁体字\n    async toTraditional(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('toTraditional',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    \n    //将繁体字转成简体字\n    async toSimplified(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('toSimplified',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    //播放朗读引擎仅tts源生效\n    async voice() {\n      try {\n        return await window.flutter_inappwebview.callHandler('voice');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n   \n\n    //获取设备唯一id\n    async getDeviceid() {\n      try {\n        return await window.flutter_inappwebview.callHandler('id');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    //获取设备平台 此处返回 windows、macos、ios、ohos、android\n    async getDevice() {\n      try {\n        return await window.flutter_inappwebview.callHandler('device');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //获取轻悦时光登录用户名，没登录返回为空\n    async getLoginUser() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getLoginUser');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    //输出日志,前台webview请勿使用\n    //str 为 String\n    async log(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('log',str);\n      } catch (error) {\n        return  false;\n      }\n    }\n\n   //书源调试时可输出 html 代码到前台\n   //type 0 搜索源码 ， 1详情源码 ，2目录源码 ，3正文源码\n    //str 为 String\n    //type 为int\n    async text(type,str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('text',type,str);\n      } catch (error) {\n        return  false;\n      }\n    }\n\n    //toast弹窗，显示3秒\n     //str 为 String\n    async showToast(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('showToast',str);\n      } catch (error) {\n        return  false;\n      }\n    }\n    \n    //长toast弹窗，显示10秒\n     //str 为 String\n    async showLongToast(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('showLongToast',str);\n      } catch (error) {\n        return  false;\n      }\n    }\n\n    //webview 里禁止使用，webview请使用js获取ua （navigator.userAgent）\n    //获取默认ua\n    async getWebViewUA() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getWebViewUA');\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    //通过url打开外部应用\n    //url 为 String\n    async openurl(url) {\n      try {\n        return await window.flutter_inappwebview.callHandler('openurl',url,\"\");\n      } catch (error) {\n        return  false;\n      }\n    }\n\n    //通过url打开外部应用并附带mimeType\n    //url 为 String\n    //mimeType 为 String\n    async openurlwithMimeType(url,mimeType) {\n      try {\n        return await window.flutter_inappwebview.callHandler('openurl',url,mimeType);\n      } catch (error) {\n        return  false;\n      }\n    }\n\n    /**\n     * 使用webView访问网络\n     * @param html 直接用webView载入的html, 如果html为空直接访问url\n     * @param url html内如果有相对路径的资源不传入url访问不了\n     * @param js 用来取返回值的js语句, 没有就返回整个源代码\n     * @param body 当参数不为空的时候，会以post请求，此时请务必在 header 中带上content-type\n     * @param header 请求的header头，此参数必须是json字符串\n     * @return 返回js获取的内容\n     */\n    async webview(url,js,html,body,header) {\n      try {\n        return await window.flutter_inappwebview.callHandler('webview',url,js,html,body,header,\"\",\"\");\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    /**\n     * overrideUrlRegex 为正则表达式\n     * 使用方法和上面的一样\n     * 但返回的内容为正则到的内容，如果无法正则到则返回 js 获取的内容，如果 js 为空则返回页面 html\n     */\n    async webViewGetOverrideUrl(url,js,html,body,header,overrideUrlRegex) {\n      try {\n        return await window.flutter_inappwebview.callHandler('webview',url,js,html,body,header,overrideUrlRegex,\"\");\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    /**\n     * 使用webView获取资源url\n     * urlregex 为正则表达式\n     * 使用方法和上面的一样\n     * 但返回的内容为正则到的内容，如果无法正则到则返回 js 获取的内容，如果 js 为空则返回页面 html\n     */\n    async webViewGetSource(url,js,html,body,header,urlregex) {\n      try {\n        return await window.flutter_inappwebview.callHandler('webview',url,js,html,body,header,\"\",urlregex);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n     /**\n     * 使用webView拦截 ajax\n     * ajaxregex 为正则表达式，通过 ajax 匹配 path\n     * 匹配成功返回 ajax 的结果 失败返回 html\n     */\n    async webViewGetAjax(url,html,body,header,ajaxregex) {\n      try {\n        return await window.flutter_inappwebview.callHandler('webviewajax',url,html,body,header,ajaxregex);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n\n\n    /**\n     * 启动前台 webview 访问链接并获取结束时的 html，可用于手工过盾\n     * @param url 网址\n     * @param title 标题\n     * @param header 请求的header头，此参数必须是json字符串\n     * @return 返回网页的内容\n     */\n    async startBrowser(url,title,header) {\n      try {\n        return await window.flutter_inappwebview.callHandler('startBrowser',url,title,header);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n     /**\n     * 启动前台 webview 并对每次打开的 url 进行拦截\n     * @param url 网址\n     * @param title 标题\n     * @param header 请求的header头，此参数必须是json字符串\n     */\n    async startBrowserWithShouldOverrideUrlLoading(url,title,header) {\n      try {\n        return await window.flutter_inappwebview.callHandler('startBrowserWithShouldOverrideUrlLoading',url,title,header);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    //专门为段评设置的半屏显示，不返回任何东西\n    async startBrowserDp(url,title) {\n      try {\n        return await window.flutter_inappwebview.callHandler('startBrowserDp',url,title);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n   //专门为段评设置的半屏显示，并允许拦截url\n   async startBrowserDpWithShouldOverrideUrlLoading(url,title) {\n      try {\n        return await window.flutter_inappwebview.callHandler('startBrowserDpWithShouldOverrideUrlLoading',url,title);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    \n    //专门为段评设置的半屏显示，与startBrowserDp这个还需要提交html参数已加速访问，不返回任何东西\n    async startBrowserDpwithHtml(url,html,title) {\n      try {\n        return await window.flutter_inappwebview.callHandler('startBrowserDpwithHtml',url,html,title);\n      } catch (error) {\n        return  \"\";\n      }\n     }\n\n\n    //仅前台webview可以使用，返回按钮，返回上一个页面\n    async back() {\n      try {\n        return await window.flutter_inappwebview.callHandler('back');\n      } catch (error) {\n        return  false;\n      }\n    }\n\n    //将 utf8字符串转到 gbk 并 url 编码\n    async utf8ToGbkUrlEncoded(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('utf8ToGbkUrlEncoded',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n\n    /*\n    * @param str为图片链接 \n    * @param header 请求的header头，此参数必须是json字符串\n    * 此函数是让用户输入图片中的验证码，当链接为空则直接让用户输入验证码\n    */\n    async getVerificationCode(str,header) {\n      try {\n        return await window.flutter_inappwebview.callHandler('getVerificationCode',str,header);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //提交内容bookUrl,我会调用书源 info 函数来获取这本书的信息\n    async addbook(bookUrl) {\n      try {\n        return await window.flutter_inappwebview.callHandler('addbook',bookUrl);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //打开搜索页并用当前源搜索\n     async searchbook(key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('searchbook',key);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //获取书本当前阅读章节index\n    async getdurChapterIndex(bookUrl) {\n      try {\n        return await window.flutter_inappwebview.callHandler('getdurChapterIndex',bookUrl);\n      } catch (error) {\n        return  0;\n      }\n    }\n    \n    //这里会返回 book 类或者空 ，如果正在阅读的书本不是当前书源或者没有阅读书本则返回空\n    async getReadBook() {\n      try {\n        return await window.flutter_inappwebview.callHandler('getReadBook');\n      } catch (error) {\n        return   null;\n      }\n    }\n    \n    //utf8 字符串转base64\n     async base64encode(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('base64encode',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    //base64 转utf8字符串\n    async base64decode(str) {\n      try {\n        return await window.flutter_inappwebview.callHandler('base64decode',str);\n      } catch (error) {\n        return  \"\";\n      }\n    }\n    \n    \n\n  }\n\n  //webview下isCookieJar必定true 会自动处理cookie\n  //以下提交的url，headers,body 都必须为字符串,headers必须为json字符串\n  //当followRedirects 为 false 时不处理重定向，当为 true 时会自动处理重定向 ，如不明白用途直接用 true 最佳\n  // 以下所有参数除当followRedirects外均为 String\n  // 如果需要使用http2协议 请在url 前添加 http2:// ，例如 http2://baidu.com\n  // 如果https一直被盾拦截 ，可以使用https2协议\n  class Http {\n    constructor() {\n      /*\n       * 速率限制配置\n       * requestTimestamps: 存储请求时间戳的数组\n       * rateLimit: 速率限制，单位时间内最大请求数\n       * rateLimitWindow: 速率限制窗口，单位毫秒\n       */\n      this.open = false; // 是否开启速率限制\n      this.requestTimestamps = []; // 存储请求时间戳的数组\n      this.rateLimit = 5; // 速率限制，1000毫秒内最多5次请求\n      this.rateLimitWindow = 1000; // 速率限制窗口，1000毫秒\n    }\n\n    /*\n     * 检查速率限制\n     * 实现方法：\n     * 1. 获取当前时间戳\n     * 2. 过滤掉超出时间窗口的时间戳\n     * 3. 检查是否超过速率限制\n     * 4. 如果超过限制，计算需要等待的时间并等待\n     * 5. 递归检查速率限制\n     * 6. 将当前时间戳添加到数组中\n     */\n    async checkRateLimit() {\n      if(!this.open) return;\n      const now = Date.now();\n      // 过滤掉超出时间窗口的时间戳\n      this.requestTimestamps = this.requestTimestamps.filter(timestamp => now - timestamp < this.rateLimitWindow);\n      // 检查是否超过速率限制\n      if (this.requestTimestamps.length >= this.rateLimit) {\n        // 计算需要等待的时间\n        const oldestTimestamp = this.requestTimestamps[0];\n        const waitTime = this.rateLimitWindow - (now - oldestTimestamp);\n        // 等待到速率限制可用\n        await new Promise(resolve => setTimeout(resolve, waitTime));\n        // 递归检查速率限制\n        return this.checkRateLimit();\n      }\n      // 将当前时间戳添加到数组中\n      this.requestTimestamps.push(now);\n    }\n\n\n    /*\n     * 通用返回字段\n     * method post get 或者 head\n     * body 请求返回后的字节的 base64\n     * headers  map<String,List<String>> 可通过headers[\"\"]来或者\n     * statusCode 状态码\n     * statusMessage \n     * data 返回后的字节 格式化后的内容 \n     */\n    async Get(url,headers,followRedirects) {\n      try {\n        await this.checkRateLimit();\n        return await window.flutter_inappwebview.callHandler('http',\"get\",url,\"\",JSON.stringify(headers),followRedirects,\"\");\n      } catch (error) {\n        return  null;\n      }\n    }\n    \n    \n\n    async Head(url,headers,followRedirects) {\n      try {\n        await this.checkRateLimit();\n        return await window.flutter_inappwebview.callHandler('http',\"head\",url,\"\",JSON.stringify(headers),followRedirects,\"\");\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    \n    async Post(url,headers,body,contenttype,followRedirects) {\n      try {\n        await this.checkRateLimit();\n        return await window.flutter_inappwebview.callHandler('http',\"post\",url,body,JSON.stringify(headers),followRedirects,contenttype);\n      } catch (error) {\n        return  null;\n      }\n    }\n  }\n\n  class Cache {\n    constructor() {}\n    async get(key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.get',key);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    async set(key,value) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.set',key,value);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    async remove(key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.remove',key);\n      } catch (error) {\n        return  null;\n      }\n    }\n    \n    //以下3个函数获取的cache是通用cache，所有书源用同一个key获取的都一样，上面的是独立cache\n    async allget(key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.allget',key);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    async allset(key,value) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.allset',key,value);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    async allremove(key) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cache.allremove',key);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    //如果登录为弹窗格式的，里面输入框输入的内容可以通过这个函数获取，默认返回的json格式或者为空，需要自行转换\n    async getLoginInfo(){\n      return await  this.get(\"LoginInfo\")\n    }\n\n    //将修改后的弹窗输入内容报错 ，必须 JSON.stringify，不然会出错\n    async putLoginInfo(info){\n      return await  this.set(\"LoginInfo\",info)\n    }\n   \n    //获取书本变量 \n    async getbookVariable(bookurl){\n      return await  this.get(bookurl)\n    }\n    \n    //写入书本变量 \n     async setbookVariable(bookurl,value){\n      return await  this.set(bookurl,value)\n    }\n    \n    //将歌词放入缓存\n    async putLyric(bookUrl,index,lyric){\n      try {\n        return await window.flutter_inappwebview.callHandler('putLyric',bookUrl,index,lyric);\n      } catch (error) {\n        return  null;\n      }\n    }\n  }\n\n  class Cookie {\n    constructor() {}\n\n    //通过url获取当前url的所有cookie\n    async get(url) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cookie.get',url);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    //通过url删除当前url的所有cookie\n    async remove(url) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cookie.remove',url);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n\n    //通过url保存当前url的所有cookie\n    async set(url,value) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cookie.set',url,value);\n      } catch (error) {\n        return  null;\n      }\n    }\n    \n    //设置单独一个cookie\n    async setCookie(url,key,value) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cookie.setcookie',url,key,value);\n      } catch (error) {\n        return  null;\n      }\n    }\n\n    //通过 url 获取单个 cookie 的值\n    async getCookie(url,value) {\n      try {\n        return await window.flutter_inappwebview.callHandler('cookie.getCookie',url,value);\n      } catch (error) {\n        return  null;\n      }\n    }\n  }\n\n  //安全的创建一个 div 解析 html\n  function parseHTMLSafely(htmlStr) {\n    try {\n      // 在函数作用域内创建独立的临时容器\n      // 每个调用创建新的jQuery对象，互不影响\n      var tempDiv = document.createElement('div');\n      tempDiv.innerHTML = htmlStr;\n      return $(tempDiv);\n    } catch (e) {\n      flutterBridge.log(\"HTML解析错误:\"+e.message);\n      return $('<div>');\n    }\n  }\n\n  //parseHTMLSafely 创建的用完后必须删除\n  function removeHTMLSafely(tempContainer) {\n    try {\n      tempContainer.innerHTML = '';\n      if (tempContainer.parentNode) {\n        tempContainer.parentNode.removeChild(tempContainer);\n      }\n    } catch (e) {\n      flutterBridge.log(\"HTML移除失败:\"+e.message);\n    }\n  }\n\n  //移除 css js，创建parseHTMLSafely前如果用不上 cssjs 建议移除\n  function removeHTMLTags(htmlString) {\n    // 移除script标签\n    let result = htmlString.replace(/<script\\b[^<]*(?:(?!<\\/script>)<[^<]*)*<\\/script>/gi, '');\n    // 移除style标签\n    result = result.replace(/<style\\b[^<]*(?:(?!<\\/style>)<[^<]*)*<\\/style>/gi, '');\n    return result;\n  }\n\n</script>\n",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 38,
+      "length": 3,
+      "hash": "c25d56fc",
+      "offset": 31810336,
+      "text": "书本类",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 39,
+      "length": 309,
+      "hash": "65d58b7",
+      "text": "{\n   \"bookUrl\":\"\", //书本 url 不可重复\n   \"name\":\"\",  //书本名称\n   \"author\":\"\", //作者\n   \"kind\":\"\", //分类\n   \"coverUrl\":\"\", //封面\n   \"intro\":\"\", //简介\n   \"tocUrl\":\"\", //目录 url \n   \"wordCount\":\"\", //字数\n   \"type\":\"\", //书本类别 0 小说 1 听书 2 漫画 4 短剧\n   \"latestChapterTitle\":\"\", //最新章节标题\n   \"downloadUrls\":\"\", //下载地址，如果支持下载书籍可以提供\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 40,
+      "length": 3,
+      "hash": "840f1eb5",
+      "offset": 29375040,
+      "text": "目录类",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 41,
+      "length": 221,
+      "hash": "acd9959c",
+      "text": "{\n    \"name\" :\"\", //章节标题\n    \"chapterId\":\"\", //正文 url\n    \"index\" :0, //index\n    \"isPay\":false, //是否需要付费\n    \"isVip\":false, //是否是 vip\n    \"isVolume\":false, //是否是卷名\n    \"tag\":\"\" //小标题\n};\n当isvip 为 true ispay 为false时会显示购买按钮",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 42,
+      "length": 3,
+      "hash": "4db93e8d",
+      "offset": 26289952,
+      "text": "发现类",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 43,
+      "length": 612,
+      "hash": "90f9c2bc",
+      "text": "{\n    \"title\" :\"\", //标题 ，当下拉框或者输入框值修改时会自动调用 cache.set(title,值)  \n    \"url\":\"\", //url\n    \"js\":\"\", //type 为 0 时生效， 要运行的 js\n    \"action\":\"\", //type 为 2 3  4 时生效，要运行的 js\n    \"chars\":[], //下拉框的值的数组\n    \"default\":\"\", //type 为 2 3 时生效 ,默认值\n    \"type\" :0, \n    \"useShouldOverrideUrlLoading\" :false,  //是否使用shouldOverrideUrlLoading拦截url ，type 为1时生效 \n    \"width\": 0,\n};\nurl 和 js 只能填一个\ntype > 1 仅适用于非满行按钮 \n当type为 0 正常解析发现页，当 type 为 1 则会用 webview 打开 url, type 为 2 时 显示下拉框 , type 为 3 时 输入框 ,4 为按钮 点击运行action  \nwidth 为 0 时则默认处理宽度（1行3个）， 1 是一行2个 ，3 是一行1个\nurl 和 js 都为空是会按照 width = 3处理\n如果发现支持分页需要在url中带有page字符，如果用不上可以在find函数中替换掉",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 44,
+      "length": 3,
+      "hash": "e481e6d2",
+      "offset": 24274288,
+      "text": "登录类",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 45,
+      "length": 156,
+      "hash": "d19da22a",
+      "text": "{\n    \"name\" :\"\", //标题\n    \"action\":\"\", //执行的js 仅button生效\n    \"type\" :\"\", //button text select 或者 password\n};\n当type为 0 正常解析发现页，当 type 为 1 则会用 webview 打开 url",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 46,
+      "length": 2,
+      "hash": "fb22d32b",
+      "offset": 32153872,
+      "text": "书源",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 47,
+      "length": 4,
+      "hash": "393da866",
+      "offset": 32267952,
+      "text": "搜索函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 48,
+      "length": 223,
+      "hash": "178e16ea",
+      "text": "//如果没有分页 请在 page 为 2 及以上返回  \"[]\"\n//当前函数返回书本数组的 json\n env 为搜索类型，可以判断是不是在搜索界面搜索或者是换源，当env为searchone 时为单书源搜索，允许使用筛选功能，如果没有在filter中返回空\n//当env为searchone 又启用了filter时 请不要通过getsearch 函数获取搜索类型\nasync function search(key,page,env) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 49,
+      "length": 4,
+      "hash": "33eb70c4",
+      "offset": 29146272,
+      "text": "筛选函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 50,
+      "length": 77,
+      "hash": "12ca96ad",
+      "text": "//是否提供搜索筛选功能，如果提供可以反馈一个网址，或者以data开头base64加密的html\nasync function filter()  {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 51,
+      "length": 6,
+      "hash": "5770bcc9",
+      "offset": 26297632,
+      "text": "发现筛选函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 52,
+      "length": 86,
+      "hash": "cf2f3c6b",
+      "text": "//是否对发现提供筛选功能，如果提供可以反馈一个网址，或者以data开头base64加密的html\nasync function  findfilter(url)  {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 53,
+      "length": 5,
+      "hash": "d0a8d60e",
+      "offset": 26454912,
+      "text": "详情页函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 54,
+      "length": 49,
+      "hash": "dd1876cf",
+      "text": "//当前函数返回书本的 json\nasync function info(bookurl) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 55,
+      "length": 5,
+      "hash": "86351d06",
+      "offset": 31846560,
+      "text": "目录页函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 56,
+      "length": 61,
+      "hash": "a966de06",
+      "text": "//当前函数返回目录数组的 json\nasync function chapter(tocUrl,bookurl) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 57,
+      "length": 5,
+      "hash": "fe23783b",
+      "offset": 31784528,
+      "text": "正文页函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 58,
+      "length": 79,
+      "hash": "dce4f6a8",
+      "text": "//提交内容为目录类里的chapterId\n//当前函数返回字符串\nasync function content(url,bookurl,index) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 59,
+      "length": 4,
+      "hash": "bf866ff1",
+      "offset": 32177392,
+      "text": "发现函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 60,
+      "length": 48,
+      "hash": "259ef556",
+      "text": "//当前函数返回发现数组的 json\nasync function getfinds() {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 61,
+      "length": 6,
+      "hash": "248d042b",
+      "offset": 32441344,
+      "text": "发现搜索函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 62,
+      "length": 85,
+      "hash": "d3e5b644",
+      "text": "//如果没有分页 请在 page 为 2 及以上返回  \"[]\"\n//当前函数返回书本数组的 json\nasync function find(url,page) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 63,
+      "length": 4,
+      "hash": "73e2a8dd",
+      "offset": 26429392,
+      "text": "购买函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 64,
+      "length": 89,
+      "hash": "a557f43b",
+      "text": "//提交内容bookurl为书本url，url为目录的chapterId\n// 执行完成后会刷新目录和正文\nasync function pay(bookurl,url) {\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 65,
+      "length": 4,
+      "hash": "9abfc8b0",
+      "offset": 23592800,
+      "text": "登录函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 66,
+      "length": 124,
+      "hash": "112acf9d",
+      "text": "//返回http开头的url 或者 登录数组的json\n//如果是登录数组的json 用户登录完会执行 await login()\nasync function getloginurl() {\n}\nasync function login(){\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 67,
+      "length": 6,
+      "hash": "af7ef262",
+      "offset": 32271776,
+      "text": "图片解密函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 68,
+      "length": 241,
+      "hash": "85ea932a",
+      "text": "// url 为图片的url,如果需要传递参数可以在图片后接json字符串，例如：http://127.0.0.1,{'headers':{'a':'b'}}\n//图片解密，image 为加密的图片的base64，执行的js必须是字符串所以这参数只能base64转码\n//这个函数得返回byteList List<int> ,并且能直接被Uint8List.fromList(byteList)接受\nasync function imagedecrypt(url,image){\n}",
+      "source": "live_accessibility_text"
+    },
+    {
+      "index": 69,
+      "length": 12,
+      "hash": "a1f32f31",
+      "offset": 29148208,
+      "text": "webview 拦截函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 70,
+      "length": 175,
+      "hash": "f6e487cf",
+      "offset": 26308384,
+      "text": "// 当调用startBrowserWithShouldOverrideUrlLoading时必须有此函数\n// url 为每次打开的 url\n// 返回 false 则会取消打开这个网页\nasync function shouldOverrideUrlLoading(url){\n   return true;\n}\n                ",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 71,
+      "length": 4,
+      "hash": "f479318d",
+      "offset": 32248704,
+      "text": "帮助函数",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 72,
+      "length": 148,
+      "hash": "e36b6881",
+      "offset": 32303296,
+      "text": "//帮助内容，开启帮助后点击帮助将会显示函数反馈的内容\n//当前函数有三种反馈方式\n//1. http 开头的链接\n//2. 纯文字\n//3. @html: 开头的 html 内容\nasync function gethelp(){\n  return \"\";\n}\n                ",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 73,
+      "length": 4,
+      "hash": "286a1f69",
+      "offset": 23866928,
+      "text": "事件监听",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    },
+    {
+      "index": 74,
+      "length": 580,
+      "hash": "ec2c5905",
+      "offset": 23748576,
+      "text": "//需要先开启事件监听 , 函数返回true 或者 false ，当返回true 可以拦截本身功能执行（部分无法被拦截）\n//字符串变量`event`的值对应事件名称，目前的事件有\n//\"clickBookName\" //点击详情页书名\n//\"longClickBookName\" //长按详情页书名\n//\"clickAuthor\" //点击详情页作者\n//\"longClickAuthor\" //长按详情页作者\n//\"clickCustomButton\" //点击书源自定义按钮\n//\"longClickCustomButton\" //长按书源自定义按钮（只存在小说的正文界面）\n//\"clickBookLabel\" //点击详情页标签\n//\"longClickBookLabel\" //长按详情页标签\n//上面的事件回调执行结果返回true会消费事件，原本的软件操作不会再执行\n\n//下面的事件无法被回调结果消费\n//\"addBookShelf\" //添加到书架\n//\"delBookShelf\" //移除书架\n//\"saveRead\" //保存阅读进度 \n// book 为书本信息json格式化后到字符串\nasync function callbackjs(event,book){\n  return false;\n}\n                ",
+      "source": "app_binary_string_matched_to_live_accessibility_text"
+    }
+  ]
+}

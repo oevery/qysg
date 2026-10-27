@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title><%= meta.name %></title>
+  <!-- 作者: <%= pkg.author %> | 主页: <%= pkg.homepage %> -->
+  <!-- 构建时间: <%= buildTime %> -->
+</head>
+<body></body>
+<% if (meta.jquery) { -%>
+<script src="https://registry.npmmirror.com/jquery/3.7.1/files/dist/jquery.min.js"></script>
+<% } -%>
+<% if (meta.scripts && meta.scripts.length > 0) { -%>
+<% meta.scripts.forEach(function(src) { -%>
+<script src="<%= src %>"></script>
+<% }) -%>
+<% } -%>
+<script>
+<%- sourceCode -%>
+</script>
+</html>
