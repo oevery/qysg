@@ -1,20 +1,29 @@
 # qysg
 
-轻悦时光书源
+用 TypeScript 维护轻悦时光书源，构建供 App 加载的独立 HTML 和 JSON 导入索引。
 
-**本仓库目的旨在工程化创建书源，提供一种标准化的书源创建方式，优化书源的创建体验**
+## 开发入口
 
-[书源编写简单教程](./guide.md)
+开发环境为 Node.js 24、pnpm 11.4.0；在仓库根目录安装锁文件声明的依赖后运行命令。以下检查使用已有离线材料，不重新采样站点：
 
-[App 内置书源规则（2.2.1023）](./docs/reference/qysg-2.2.1023/书源规则说明.md) · [规则兼容性审查](./docs/reviews/qysg-2.2.1023.md)
+```sh
+pnpm --silent source help
+pnpm --silent source verify fqsk
+```
 
-开发环境使用 Node.js 24、pnpm 11.4.0。书源在 `src/sources/`，共享核心、App 适配和 Node 工具分别归 `src/core/`、`src/app/`、`src/node/`；HTML 模板随工具放在 `src/node/templates/`。详细入口见 [项目导航](./CONTEXT.md)。
+`verify` 汇总类型检查、目标源测试、场景回放和隔离构建/App 契约检查；全部适用检查通过才返回 `passed` 和退出码 0，不替换默认 `dist/`。离线通过不证明站点当前可用或 App 实机验收完成。
 
-`pnpm --silent source help` 查看 JSON 命令帮助；`source new <id> --name <名称> --url <网址> --preview` 可非交互预览，移除 --preview 写入骨架。`source import <HTML文件>` 导入初始候选，`source run ... --scenario ...` 离线回放，`source verify <id>` 汇总现有类型检查、源测试、场景和隔离构建/App 契约检查，缺必要证据时非零退出。完整流程见 [教程](./guide.md)。
+| 任务 | 从这里开始 |
+| --- | --- |
+| 新增或修复书源 | [书源教程](guide.md)：准备样本、生成、实现、回放、验证和构建 |
+| 采集真实网页响应与页面观察 | [采样指南](docs/guides/sampling.md)：可选 Playwright MCP 与人工认证交接 |
+| 冻结材料、核对真实证据和覆盖范围 | [样本证据与正式回归](docs/guides/fixtures.md) |
+| 理解代码边界、查找接口与实现 | [项目导航](CONTEXT.md)定位源码类型和 TSDoc，[稳定设计](.rsp/specs/design.md)说明契约与限制 |
+| 由 Agent 修改项目 | [AGENTS.md](AGENTS.md)：操作、验证与授权规则 |
 
-原有 `pnpm new <id>`、`pnpm test`、`pnpm typecheck:runtime`、`pnpm typecheck:tools`、`pnpm build` 继续可用。`pnpm record <id>` 会联网执行源操作并新建记录，按需授权执行；构建输出仍为 `dist/html/`、`dist/json/`，verify 不替换默认产物。
+原有 `pnpm new <id>`、`pnpm test`、两套 `pnpm typecheck:*` 和 `pnpm build` 入口保留。`pnpm record <id>` 会联网，须按站点和操作授权；构建、提交、推送、发布和部署是不同动作，不由检查通过自动触发。
 
-Agent 可自选工具采样，再用 `source import <清单> --format evidence` 离线导入，`source fixture <候选sample.json> --name <场景名>` 冻结资料（加 --preview 仅预览）；`source verify <id> --scenario <场景> --require-evidence` 明确要求真实证据。首期贯通正文独立预期，登录交接及人工真机验收边界见 [材料流程](guide.md#agent-材料清单与-fixture-冻结)。
+App 契约参考统一放在 [reference/app](docs/reference/app/书源规则说明.md)，当前采用 2.2.1023（build 258）的内置说明，不宣称是最新版本。来源、提取日期和摘要见同目录[提取记录](docs/reference/app/提取记录.json)，项目实际支持范围见[能力边界](.rsp/specs/design.md#app-能力边界)。
 
 ## 书源
 

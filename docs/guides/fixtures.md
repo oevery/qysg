@@ -1,0 +1,102 @@
+# 样本证据与正式回归
+
+需要把采样材料变成正式 fixture，或判断真实证据覆盖范围时阅读本页。只有 HTML 时可先按[教程](../../guide.md#保存页面到本地)导入；不要求先完成下面的全部证据流程才能开发解析器。浏览器取证见 [Playwright MCP 采样](sampling.md)。所有命令均从仓库根目录运行。
+
+## Agent 材料清单与 fixture 冻结
+
+Agent 可以使用任务中可用的浏览器、网络工具或已有采样文件取得材料，再整理成统一清单；项目命令不接管浏览器、不自动登录，也不解析任意 HAR/Trace ZIP。登录或验证码需要人工交接时，保留当前材料，完成后继续补齐。不曾捕获的历史请求不能从访问过的网址补造。
+
+### 准备材料清单
+
+清单沿用 sample.json 的候选格式：
+
+| 字段 | 内容 |
+| --- | --- |
+| `version`、`kind`、`status`、`sourceId` | 分别为 1、import、candidate 和可为空的源 ID |
+| `evidence.version` | 1 |
+| `evidence.materials` | 每份材料的受控相对文件名、实际 SHA-256、kind、provenance 及可选 metadata |
+| `evidence.scenarioFile`、`evidence.expectedFile` | 清单内已列出的场景与预期文件名；缺失时为 null |
+| `evidence.handoff` | login、verification 或 null |
+| `evidence.transformations` | 必要转换说明，不携带凭据 |
+
+材料 `kind` 支持 response、dom、derived、observation、scenario、expected、unknown；`provenance` 支持 recorded、historical、synthetic、unknown。不要将渲染 DOM 标成原始 response。可选 `metadata` 保存实际已知的 url、statusCode、charset、capturedAt，未知值为 null。材料摘要只检查文件关联，不证明来源声明真实。
+
+只有页面时仍可用原 HTML import；有部分清单也可以导入 candidate，并查看 missing。下面的离线示例用现有 fqsk 四份文件准备完整输入，不新增采样、不调用源解析器：
+
+```sh
+node --input-type=module <<'JS'
+import { createHash } from 'node:crypto'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const input = mkdtempSync(join(tmpdir(), 'qysg-evidence-input-'))
+const files = ['content-live-entry.html', 'content-live-response.html',
+  'content-live.scenario.json', 'content-live.expected.json']
+const materials = files.map((file) => {
+  cpSync(join('tests/fixtures/fqsk', file), join(input, file))
+  const sha256 = createHash('sha256').update(readFileSync(join(input, file))).digest('hex')
+  return { file, sha256, provenance: 'recorded',
+    kind: file.endsWith('.html') ? 'response' : file.endsWith('.scenario.json') ? 'scenario' : 'expected' }
+})
+writeFileSync(join(input, 'sample.json'), JSON.stringify({
+  version: 1, kind: 'import', status: 'candidate', sourceId: 'fqsk',
+  evidence: { version: 1, materials, scenarioFile: 'content-live.scenario.json',
+    expectedFile: 'content-live.expected.json', handoff: null, transformations: [] },
+}, null, 2))
+console.log(join(input, 'sample.json'))
+JS
+```
+
+### 导入与冻结
+
+使用脚本实际输出的清单路径导入，再用 import 返回的候选路径冻结；以下绝对路径是需替换的示意参数。`fixture` 默认向正式目录写文件，先用 `--preview` 核对；仅试用时可通过 `--outdir` 选择专用源样本目录，并在 verify 中使用实际输出的场景路径。
+
+```sh
+pnpm --silent source import /材料目录/sample.json --format evidence --outdir /专用候选目录
+pnpm --silent source fixture /候选目录/sample.json --name content-example --preview
+pnpm --silent source fixture /候选目录/sample.json --name content-example
+pnpm --silent source verify fqsk --scenario tests/fixtures/fqsk/content-example.scenario.json --require-evidence
+```
+
+导入不要求源存在，返回 candidate/退出 0，missing 列出资料缺口；缺少真实请求不妨碍先开发解析。fixture 预览不写盘，资料不齐返回 incomplete/退出 1；创建要求完整场景、正文独立预期及输入摘要，输出 created 只表示材料就绪。默认输出到 tests/fixtures/<id>/，--outdir 可指定专用源样本目录。命名冲突（含大小写）拒绝覆盖；响应与预期先就绪，完整 scenario 最后发布，失败清理本次新文件，旧样本保留。
+
+已有场景但尚缺后续响应时，保留 scenarioFile，materials 只列实际取得的文件；导入会保留场景与已有材料，并报告 scenario.responses/expected.responses 缺口。补齐文件和对应清单后再冻结。已列材料的文件丢失、摘要错误或路径越界仍属于失败，不会借“部分材料”跳过检查。已有场景的 evidence.materials 与外层清单必须有一致的逐响应摘要和来源，冲突明确拒绝，不能将 historical/synthetic/unknown 静默改为 recorded。
+
+### 文件编码与独立预期
+
+场景中 response.fileEncoding 描述响应文件实际使用的文本编码：旧快照缺省为 utf-8；保存原始 GBK 字节时显式设为 gbk。HTTP 字符集（exchange.charset、response.charset 或材料 metadata.charset）不能替代文件编码，因为旧录制会把解码文本保存为 UTF-8。冻结保留原始字节及 fileEncoding，回放按该编码严格解码；重新 record 会保存 UTF-8 文本，并将新文件的 fileEncoding 标为 utf-8。未知文件编码不要猜测，先作为部分材料保留，确认后再整理场景。
+
+正文预期字段为 version/sourceId/operation=content、semanticSha256、semanticLength、paragraphCount、oracle 和 responseSha256。oracle.method 当前支持 browser-accessibility-tree，observedAt 是已知观察时间；responseSha256 的键是相对场景目录的响应文件名。normalization 有两个固定选项：fqsk 既有的 remove-leading-aabook_readfile-and-all-whitespace，以及三源真实正文观察使用的 trim-lines-preserve-whitespace。后者统一 CRLF/CR 为 LF，逐行 trim 并清理整体首尾，保留行内空格和同名协议文本；不移除正文中的 aabook_readfile。字符摘要与段数分别核对，不将去全部空白推广到英文间隔或图片结构。未知方法或缺预期仍可保留候选，但不能冻结；严格 verify 对未知规则保持 incomplete。默认 verify 保留既有本地检查语义并报告 unsupported。其他操作以独立确认的字段/链接断言核对，再由正式 HTML 对照验证装配与序列化。
+
+浏览器快照可能把正文容器内的翻页链接、序号或作者说明一起展示，整理预期时先独立确认正文与界面装饰的边界，保留原观察和失败候选；不能根据源的输出删改预期。实际三源采样、当前支持范围和剩余认证/设备缺口见 [source-live-acceptance](../../.rsp/changes/source-live-acceptance.md)。
+
+### 验证与人工交接
+
+verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 HTML 正文；资料摘要或内容不匹配时，即使源测试通过也会失败。runs[].evidence 分别列出 provenance、requests、expected、appExpected、missing、live/device；未执行在线与设备检查固定为 not-run。requests=complete 表示该声明范围内的 recorded 场景具有非空交换、采集时间、字符集，且新增逐响应来源不含合成/未知材料，不证明全站请求已被完整捕获。来源由采集者声明，摘要和回放无法独立认证其真实性。
+
+默认 verify 保留旧场景的本地通过语义，缺独立预期会如实报告 missing；--require-evidence 对全部所选场景要求完整真实证据与已执行的独立预期核对，缺项为 incomplete，资料或实际核对错误为 failed。默认场景同时含历史适配与真实实录，且非正文没有正文预期；要求正文严格证据时应显式选择对应场景，不能排除其他项后宣称整源的所有操作都完成了同一种证据检查。
+
+采样登录态与原始敏感材料留在本地，Agent 应先整理脱敏输入；冻结会排除已知凭据响应头，但不能自动发现任意正文内的凭据。浏览器登录后取得正文不证明 App 登录已支持。人工设备验收在已有 Change/Group Verify 中记录实际导入的 HTML/JSON 摘要、App/系统版本、步骤、结果与失败；临时 verify 构建不是实际导入产物。
+
+## 正式真实 fixture 与默认回归
+
+正式回归位于 `tests/fixtures/<id>/`，不依赖已忽略的 `imports/` 或临时验收脚本。候选 `sample.json` 可以继续保留 candidate 状态；是否进入默认回归取决于正式场景和测试入口，不靠原候选原地改名或修改状态。
+
+| 源 | 正式真实场景 | 独立断言 |
+| --- | --- | --- |
+| 69xku、po18x、alicesw | 各自的 search-live、info-live、chapter-live、content-live、find-live | 搜索/发现首项书名与链接，详情书名与书籍/目录地址，完整有序目录链接及全部标题，正文摘要/字符数/段数 |
+| fqsk | content-live、content-live-462751 | 两个章节各自的两响应请求链及浏览器独立正文预期；其他操作仍为历史样本，不升级采集来源 |
+
+场景名对应同名 `.scenario.json`，正文另有 `.expected.json`；三源非正文的独立事实保存在 `live.observations.json`。[显式场景清单与事实检查](../../tests/sources/recorded.ts)由四源测试和[正式 HTML 入口测试](../../tests/app/entry.test.ts)共用，缺文件直接失败，不根据目录里剩余文件减少回归。超时、503、循环目录、错误编码、验证页等合成反例继续保留，测试失败契约，不冒充真实采集。
+
+具体章节、目录分页数量、观察来源与修正经过、响应字节保留核对及重要失败记录，见 [source-live-acceptance](../../.rsp/changes/source-live-acceptance.md#default-regression-evidence--2026-10-27)；fqsk 首章动态采样与隐藏字符修复见 [operation-replay](../../.rsp/changes/source-devloop/operation-replay.md#fqsk-live-sample-evidence--2026-10-26)。原始观察与后续审计版本必须区分，不把修正后的预期统称为源首次执行前完成，也不补造未知时间。
+
+`pnpm test` 默认执行这些源与正式 HTML 回归；`pnpm --silent source verify <id>` 自动发现相应顶层场景，并执行目标源的独立断言。只要求正文严格证据时，例如：
+
+```sh
+pnpm --silent source verify po18x --scenario tests/fixtures/po18x/content-live.scenario.json --require-evidence
+pnpm --silent source verify fqsk --scenario tests/fixtures/fqsk/content-live.scenario.json --scenario tests/fixtures/fqsk/content-live-462751.scenario.json --require-evidence
+```
+
+这些是已有真实材料的离线回归，不重新联网，也不证明站点当前状态、原生登录或 App 实机通过。

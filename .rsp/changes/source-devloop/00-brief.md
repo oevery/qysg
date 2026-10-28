@@ -8,7 +8,7 @@ kind: group
 让维护者和能执行本地命令的 AI 使用同一份书源实现完成“取得/导入初始样本 → 生成 → 执行 → 根据证据修正 → 回放回归 → 检查 App 产物”，减少手工拼接请求、mock 和判断结果的步骤。以实际操作可复现、诊断可定位和 App 契约可验证衡量收益，不以引入框架或新增界面衡量完成度。
 
 ## Scope
-- 基线为 2026-10-25 的 HEAD `71077dd3e36622852cacad6583893bb1177f5506`，现有源为 alicesw、69xku、po18x、fqsk；README 与 docs 的既有改动保留。当前架构见 [design](../../specs/design.md)，App 参考为 [2.2.1023/build 258 规则](../../../docs/reference/qysg-2.2.1023/书源规则说明.md)，不推断是最新规范。
+- 基线为 2026-10-25 的 HEAD `71077dd3e36622852cacad6583893bb1177f5506`，现有源为 alicesw、69xku、po18x、fqsk；README 与 docs 的既有改动保留。当前架构见 [design](../../specs/design.md)，本 Group 采用的 App 参考为 2.2.1023/build 258，不推断是最新规范；该版原始资料现位于[固定参考入口](../../../docs/reference/app/书源规则说明.md)，来源与摘要见同目录提取记录。
 - 本 Group 替代 source-hardening 的未实施规划：先修旧结构再整体迁移容易重复工作，且把调试台和 App 能力补齐提前当作目标。旧 Group 未提交、未实施、没有完成任务，按用户本次授权删除；不归档成已完成工作。原缺陷与证据分别保留在本 Group 的相关子 Change。
 - 架构成果：纯源定义和内部模型、App 适配出口、显式运行时安装、统一执行器、可替换的请求与 DOM 环境。保持单仓库和少量内部模块，不先拆发布包。
 - 开发体验成果：首次建源沿用外部浏览器/已有工具采样，再导入已保存页面；导入不要求源或解析器已实现。样本导入、候选响应和操作回放归 operation-replay，命令与操作说明归 authoring-cli，不建设抓取平台。后续同一操作支持请求匹配、录制、离线回放和结构化诊断。
@@ -51,7 +51,7 @@ kind: group
 ## Durable Outcomes
 - Current facts: 已实施边界写回 `.rsp/specs/design.md`；源接口/环境导航归 `CONTEXT.md`，命令、完整 authoring 编排和样本流程归 `guide.md`。fqsk 单个公开章节已完成真实采样与本地验收；隔离任务步骤已有对照，其他在线范围、App 实机和 AI 轮次/耗时收益仍未验收。
 - Lasting rationale: 仅对真实形成的 App 兼容出口、执行环境和证据取舍在 `.rsp/specs/decisions/` 留必要说明；诊断结果和样本跟随其源/测试，不新增独立证据账本。
-- Deferred: filter/findfilter/callbackjs、新 Find/Login/Book 模型、额外原生桥接、媒体/段评和全编码覆盖保留为已知能力缺口，参见 [历史兼容性审查](../../../docs/reviews/qysg-2.2.1023.md)。http2/https2 的默认来源头语义仍需原生依据，本 Group 不宣称原生网络验证。
+- Deferred: filter/findfilter/callbackjs、新 Find/Login/Book 模型、额外原生桥接、媒体/段评和全编码覆盖保留为已知能力缺口，现行范围见 [App 能力边界](../../specs/design.md#app-能力边界)与编码契约。http2/https2 的默认来源头语义仍需原生依据，本 Group 不宣称原生网络验证。
 - Deferred: Devframe 仅在实际反复需要 DOM 可视化、长请求链交互或多客户端共享状态时重新评估；优先证明 CLI 无法充分解决的任务及可减少的自研代码。MCP 同样以具体调用需求为前提，不因 AI 使用 CLI 就成为必需。
 
 ## Blockers
