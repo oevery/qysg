@@ -65,7 +65,7 @@ function indexEntry(meta: ResolvedMeta, baseUrl: string) {
   }
 }
 
-async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, pkg: object, candidate: string, config: typeof import('../../qysg.config')) {
+async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: typeof import('../../qysg.config'), buildTime: string) {
   const result = await esbuild.build({
     stdin: {
       contents: `import source from ${JSON.stringify(sourceFile)}; import { installApp } from "#src/app/install"; installApp(source, ${meta.cookieJar});`,
@@ -85,8 +85,7 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     metafile: true,
   })
   const sourceCode = result.outputFiles[0].text
-  const buildTime = `${new Date().toLocaleString('zh-CN', { timeZone: config.TIMEZONE })} (${config.TIMEZONE})`
-  const html = ejs.render(htmlTemplate, { meta, sourceCode, buildTime, pkg })
+  const html = ejs.render(htmlTemplate, { meta, sourceCode, buildTime, baseUrl: config.BASE_URL.replace(/\/+$/, '') }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
   writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([indexEntry(meta, config.BASE_URL)], null, 2)}\n`)
   return {
@@ -96,7 +95,10 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
 }
 
 function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: string[], baseUrl: string) {
-  deepStrictEqual(readdirSync(candidate).sort(), ['html', 'json'])
+  deepStrictEqual(readdirSync(candidate).sort(), ['html', 'index.html', 'json'])
+  const homepage = readFileSync(join(candidate, 'index.html'), 'utf8')
+  if (!homepage.includes('</html>') || metas.some(meta => !homepage.includes(`html/${meta.id}.html`)))
+    throw new Error('首页未包含完整书源列表')
   deepStrictEqual(readdirSync(join(candidate, 'html')).sort(), metas.map(meta => `${meta.id}.html`).sort())
   deepStrictEqual(readdirSync(join(candidate, 'json')).sort(), [...metas.map(meta => `${meta.id}.json`), 'all.json'].sort())
   const all = JSON.parse(readFileSync(join(candidate, 'json', 'all.json'), 'utf8'))
@@ -185,7 +187,8 @@ export async function buildSources(options: { outdir?: string } = {}) {
   }
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const indexTemplate = readFileSync(join(TEMPLATES_DIR, 'index.ejs'), 'utf8')
+  const buildTime = `${new Date().toLocaleString('zh-CN', { timeZone: config.TIMEZONE })} (${config.TIMEZONE})`
   mkdirSync(dirname(outdir), { recursive: true })
   const workspace = mkdtempSync(join(dirname(outdir), `.${basename(outdir)}-build-`))
   const candidate = join(workspace, 'candidate')
@@ -197,7 +200,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
     mkdirSync(join(candidate, 'json'))
     const results = await Promise.allSettled(entries.map(async (file, i) => {
       try {
-        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, pkg, candidate, config)
+        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, buildTime)
       }
       catch (cause) {
         throw new Error(`生成阶段 ${file} 失败`, { cause })
@@ -211,6 +214,12 @@ export async function buildSources(options: { outdir?: string } = {}) {
     protectInputs(outdir, compiled.flatMap(result => result.inputs))
     const bundles = compiled.map(result => result.code)
     writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.BASE_URL)), null, 2)}\n`)
+    writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
+      metas,
+      buildTime,
+      homepage: config.HOMEPAGE,
+      baseUrl: config.BASE_URL.replace(/\/+$/, ''),
+    }, { filename: join(TEMPLATES_DIR, 'index.ejs') }))
     try {
       validateArtifacts(candidate, metas, bundles, config.BASE_URL)
     }

@@ -2,11 +2,31 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= meta.name %></title>
-  <!-- 作者: <%= pkg.author %> | 主页: <%= pkg.homepage %> -->
-  <!-- 构建时间: <%= buildTime %> -->
+  <%- include('page-style.ejs') %>
 </head>
-<body></body>
+<body>
+  <main>
+    <div class="page-topbar">
+      <p class="eyebrow">轻悦时光 · 书源</p>
+      <nav><a href="<%= baseUrl %>/">全部书源 <span aria-hidden="true">↗</span></a></nav>
+    </div>
+    <header>
+      <h1><%= meta.name %></h1>
+      <p class="byline"><%= meta.author %></p>
+      <p class="muted">构建于 <%= buildTime %></p>
+      <p class="hint">复制 JSON 链接，在轻悦时光的「书源管理 → 网络导入」中粘贴。</p>
+    </header>
+    <section aria-label="导入链接">
+      <p class="link-label">当前书源导入链接</p>
+      <%- include('import-link.ejs', { label: '当前书源', url: baseUrl + '/json/' + meta.id + '.json' }) %>
+      <p class="link-label">全部书源导入链接</p>
+      <%- include('import-link.ejs', { label: '全部书源', url: baseUrl + '/json/all.json' }) %>
+      <p class="copy-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+<%- include('copy-links.ejs') %>
 <% if (meta.jquery) { -%>
 <script src="https://registry.npmmirror.com/jquery/3.7.1/files/dist/jquery.min.js"></script>
 <% } -%>
@@ -18,4 +38,5 @@
 <script>
 <%- sourceCode -%>
 </script>
+</body>
 </html>

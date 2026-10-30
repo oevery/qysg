@@ -4,7 +4,9 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { createContext, runInContext } from 'node:vm'
+import { Window } from 'happy-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyTestProject, temporaryDirectories } from './project'
 
 const projects = temporaryDirectories('qysg-build-test-')
@@ -107,9 +109,9 @@ syncBuiltinESMExports();
 }
 
 describe('真实构建入口的产物完整性', () => {
-  it('元数据 JSON 特殊字符逐字往返，完整替换旧输出且不发布 testSeeds', () => {
+  it('元数据安全展示并逐字往返，完整替换旧输出且不发布 testSeeds', async () => {
     const { project, output } = sandbox()
-    const special = `中文 & 双引号" 单引号'\n反斜杠\\`
+    const special = `中文 & 双引号" 单引号'\n反斜杠\\ <img src=x onerror=alert(1)>`
     const metadata = { name: special, group: special, author: special, url: 'https://example.com/?a=1&b=2', enabled: false, enabledFind: false, enabledHelp: false, enabledLogin: true }
     writeFileSync(join(project, 'src', 'sources', 'alpha.ts'), source('alpha', metadata))
     const result = build(project)
@@ -134,6 +136,70 @@ describe('真实构建入口的产物完整性', () => {
     expect(readdirSync(join(output, 'json')).sort()).toEqual(['all.json', 'alpha.json', 'beta.json'])
     expect(existsSync(join(output, 'obsolete.txt'))).toBe(false)
     expect(readdirSync(project).filter(name => name.startsWith('.dist-build-'))).toEqual([])
+    for (const file of ['index.html', 'html/alpha.html']) {
+      const html = readFileSync(join(output, file), 'utf8')
+      const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
+      try {
+        dom.document.write(html)
+        expect(dom.document.querySelector('img')).toBeNull()
+        expect(dom.document.querySelector(file === 'index.html' ? 'h2' : 'h1')?.textContent).toContain(special)
+        const inputs = [...dom.document.querySelectorAll('input')]
+        expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/alpha.json')
+        expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/all.json')
+        expect(dom.document.body.textContent).toContain('Asia/Shanghai')
+        expect(dom.document.querySelector('main')?.textContent).not.toContain('private.example')
+      }
+      finally {
+        await dom.happyDOM.close()
+      }
+    }
+  })
+
+  it.each(['index.html', 'html/alpha.html'])('%s 复制完整链接、更新提示计时，失败时支持手动复制', async (file) => {
+    const { output } = sandbox()
+    const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
+    vi.useFakeTimers()
+    try {
+      dom.document.write(readFileSync(join(output, file), 'utf8'))
+      const inputs = [...dom.document.querySelectorAll('input')]
+      const buttons = [...dom.document.querySelectorAll('button')]
+      const status = dom.document.querySelector('[role="status"]')!
+      const copied: string[] = []
+      const navigator = { clipboard: { async writeText(value: string) {
+        copied.push(value)
+      } } }
+      const script = dom.document.querySelector('script[type="text/javascript"]')!.textContent
+      runInContext(script, createContext({ document: dom.document, navigator, setTimeout, clearTimeout }))
+      for (const button of buttons) {
+        button.click()
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      expect(copied).toEqual(inputs.map(input => input.value))
+      expect(status.textContent).toBe('已复制导入链接')
+      await vi.advanceTimersByTimeAsync(2000)
+      buttons[0].click()
+      expect(status.textContent).toBe('')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(status.textContent).toBe('已复制导入链接')
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(status.textContent).toBe('')
+
+      navigator.clipboard.writeText = async () => {
+        throw new Error('permission denied')
+      }
+      buttons[0].click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(status.textContent).toContain('请手动复制')
+      expect(dom.document.activeElement).toBe(inputs[0])
+      expect(inputs[0].selectionStart).toBe(0)
+      expect(inputs[0].selectionEnd).toBe(inputs[0].value.length)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(status.textContent).toBe('')
+    }
+    finally {
+      vi.useRealTimers()
+      await dom.happyDOM.close()
+    }
   })
 
   it('一个源无法打包时非零退出，保留上次完整输出', () => {

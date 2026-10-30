@@ -1,0 +1,26 @@
+<script type="text/javascript">
+(() => {
+  const status = document.querySelector('.copy-status');
+  let timer;
+  const showStatus = (message, duration) => {
+    clearTimeout(timer);
+    status.textContent = message;
+    timer = setTimeout(() => { status.textContent = ''; }, duration);
+  };
+  document.querySelectorAll('[data-copy-link]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const input = button.parentElement.querySelector('input');
+      clearTimeout(timer);
+      status.textContent = '';
+      try {
+        await navigator.clipboard.writeText(input.value);
+        showStatus('已复制导入链接', 2500);
+      } catch {
+        input.focus();
+        input.select();
+        showStatus('无法自动复制，链接已选中，请手动复制。', 6000);
+      }
+    });
+  });
+})();
+</script>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>轻悦时光 · 书源</title>
+  <%- include('page-style.ejs') %>
+</head>
+<body>
+  <main>
+    <div class="page-topbar">
+      <p class="eyebrow">轻悦时光 · 书源</p>
+      <nav><a href="<%= homepage %>">项目主页 <span aria-hidden="true">↗</span></a></nav>
+    </div>
+    <header>
+      <h1>书源列表</h1>
+      <p class="muted"><%= metas.length %> 个书源 · 构建于 <%= buildTime %></p>
+      <p class="hint">复制 JSON 链接，在轻悦时光的「书源管理 → 网络导入」中粘贴。</p>
+    </header>
+    <section aria-label="全部书源导入">
+      <p class="link-label">全部书源导入链接</p>
+      <%- include('import-link.ejs', { label: '全部书源', url: baseUrl + '/json/all.json' }) %>
+    </section>
+    <section class="sources" aria-label="书源列表">
+      <% metas.forEach(function(meta) { -%>
+      <article>
+        <h2><a href="html/<%= meta.id %>.html"><%= meta.name %> <span class="byline">· <%= meta.author %></span> <span aria-hidden="true">↗</span></a></h2>
+        <%- include('import-link.ejs', { label: meta.name, url: baseUrl + '/json/' + meta.id + '.json' }) %>
+      </article>
+      <% }) -%>
+    </section>
+    <p class="copy-status" role="status" aria-live="polite"></p>
+  </main>
+  <%- include('copy-links.ejs') %>
+</body>
+</html>
