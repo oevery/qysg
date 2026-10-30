@@ -14,7 +14,7 @@ const projects = temporaryDirectories('qysg-build-test-')
 afterEach(() => projects.cleanup())
 
 function source(id: string, overrides: Record<string, unknown> = {}) {
-  return `import { defineSource } from '#src/core/source'
+  return `import { defineSource } from '#src/source-kit/source-definition'
 export default defineSource({
   ...${JSON.stringify({ id, name: id, url: `https://${id}.example/`, ...overrides })},
   testSeeds: { search: { url: 'https://private.example/not-for-release' } },
@@ -57,7 +57,8 @@ function fingerprint(dir: string) {
 
 function sharedInputs(project: string) {
   const shared = projects.create()
-  cpSync(join(project, 'src', 'core'), join(shared, 'src', 'core'), { recursive: true })
+  cpSync(join(project, 'src', 'source-kit'), join(shared, 'src', 'source-kit'), { recursive: true })
+  cpSync(join(project, 'src', 'types'), join(shared, 'src', 'types'), { recursive: true })
   cpSync(join(project, 'package.json'), join(shared, 'package.json'))
   return shared
 }
@@ -324,7 +325,7 @@ export default { id: 'beta', name: 'beta', url: 'https://beta.example/', search:
 export const label = 'before'
 `)
     writeFileSync(join(project, 'src', 'sources', 'alpha.ts'), `
-import { defineSource } from '#src/core/source'
+import { defineSource } from '#src/source-kit/source-definition'
 import { label } from '../labels'
 export default defineSource({
   id: 'alpha', name: label, url: 'https://before.example/',
@@ -402,14 +403,14 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
   it.each(['same', 'parent', 'child'] as const)('拒绝覆盖链接核心目录的实际 %s 路径', (target) => {
     const { project, output } = sandbox()
     const shared = sharedInputs(project)
-    const actualCore = join(shared, 'src', 'core')
-    rmSync(join(project, 'src', 'core'), { recursive: true })
-    symlinkSync(actualCore, join(project, 'src', 'core'), 'dir')
+    const actualKit = join(shared, 'src', 'source-kit')
+    rmSync(join(project, 'src', 'source-kit'), { recursive: true })
+    symlinkSync(actualKit, join(project, 'src', 'source-kit'), 'dir')
     const valid = build(project)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
     const outputBefore = fingerprint(output)
-    const outdir = target === 'same' ? actualCore : target === 'parent' ? join(shared, 'src') : join(actualCore, 'output')
+    const outdir = target === 'same' ? actualKit : target === 'parent' ? join(shared, 'src') : join(actualKit, 'output')
     const result = build(project, { args: ['--outdir', outdir] })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
@@ -420,14 +421,14 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
   it('拒绝覆盖单个链接的核心依赖所在目录', () => {
     const { project, output } = sandbox()
     const shared = sharedInputs(project)
-    const actualHtml = join(shared, 'src', 'core', 'html.ts')
-    rmSync(join(project, 'src', 'core', 'html.ts'))
-    symlinkSync(actualHtml, join(project, 'src', 'core', 'html.ts'))
+    const actualHtml = join(shared, 'src', 'source-kit', 'html.ts')
+    rmSync(join(project, 'src', 'source-kit', 'html.ts'))
+    symlinkSync(actualHtml, join(project, 'src', 'source-kit', 'html.ts'))
     const valid = build(project)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
     const outputBefore = fingerprint(output)
-    const result = build(project, { args: ['--outdir', join(shared, 'src', 'core')] })
+    const result = build(project, { args: ['--outdir', join(shared, 'src', 'source-kit')] })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)

@@ -1,7 +1,5 @@
-import type { Book, Chapter, Find } from '#src/core/source'
-import { percentEncodeGBK } from '#src/core/encoding'
-import { contentIsFailure, extractChapters, extractContent, resolvePagination, resolveUrl } from '#src/core/parsing'
-import { defineSource } from '#src/core/source'
+import type { Book, Find } from '#src/types/index'
+import { bookList, chapterPages, createBook, defineSource, findGroup, percentEncodeGBK, readContent, resolvePagination, resolveUrl } from '#src/source-kit/index'
 
 const baseUrl = 'https://wap.po18x.vip'
 
@@ -19,249 +17,157 @@ export default defineSource({
   },
 
   operations: {
-    async search(ctx, key, page) {
-      if (page > 1)
+    async search(ctx, key, pageNumber) {
+      if (pageNumber > 1)
         return []
 
       const searchUrl = resolveUrl(baseUrl, '/s.php')
       const gbkKey = percentEncodeGBK(key)
       const body = `s=${gbkKey}&type=articlename`
-      const res = await ctx.http.post(searchUrl, {
+      const { page: document } = await ctx.requestPage(searchUrl, {
+        method: 'post',
+        debugType: 'list',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
       })
-      const $tempContainer = ctx.parsePage(res.data, 0)
+      return bookList(ctx, document, (item) => {
+        const titleLink = item.find('a[href*="/book/"]')
+        const name = titleLink.text().replace(/^\[.*?\]\s*/, '').trim()
+        const bookUrl = titleLink.url(baseUrl)
 
-      const books: Book[] = []
-      ctx.require($tempContainer.find('.searchresult').raw, 'search.list')
-      const $items = $tempContainer.findAll('.searchresult .sone')
-
-      $items.forEach(($item) => {
-        const $link = $item.find('a[href*="/book/"]')
-        const name = $link.text().replace(/^\[.*?\]\s*/, '').trim()
-        const bookUrl = resolveUrl(baseUrl, $link.attr('href'))
-        const author = $item.find('.author a').text()
-
-        if (!name || !bookUrl)
-          return
-
-        books.push({
+        return {
           bookUrl,
           name,
-          author,
-          kind: '',
-          coverUrl: '',
-          intro: '',
+          author: item.find('.author a').text(),
           tocUrl: bookUrl,
-          wordCount: '',
-          type: '0',
-          latestChapterTitle: '',
-        })
-      })
-
-      return books
+        }
+      }, { container: '.searchresult', items: '.searchresult .sone', containerField: 'search.list', invalid: 'skip' })
     },
 
     async info(ctx, bookUrl) {
-      const $tempContainer = await ctx.fetchPage(bookUrl, 1)
-
-      const name = $tempContainer.find('.cataloginfo h3').text()
-      const author = $tempContainer.find('.infotype a[href*="/author/"]').text()
+      const document = await ctx.fetchPage(bookUrl, 'info')
 
       // 从 infotype 中提取类型
-      const $infoPs = $tempContainer.findAll('.infotype p')
+      const infoRows = document.findAll('.infotype p')
       let kind = ''
       let latestChapterTitle = ''
-      $infoPs.forEach(($p) => {
-        const text = $p.text()
+      infoRows.forEach((row) => {
+        const text = row.text()
         if (text.startsWith('类型'))
           kind = text.replace(/^类型[：:]/, '').trim()
         if (text.startsWith('最新章节'))
-          latestChapterTitle = $p.find('a').text()
+          latestChapterTitle = row.find('a').text()
       })
 
-      const coverUrl = $tempContainer.find('.infohead .pic img').attr('src')
-      const intro = $tempContainer.find('.intro p').text()
-
       // 获取章节目录 URL
-      const tocUrl = $tempContainer.find('.info_menu1 .gochapter a').attr('href')
+      const tocUrl = document.find('.info_menu1 .gochapter a').url(baseUrl)
 
-      const book: Book = {
+      const book: Book = createBook({
         bookUrl,
-        name,
-        author,
+        name: document.find('.cataloginfo h3').text(),
+        author: document.find('.infotype a[href*="/author/"]').text(),
         kind,
-        coverUrl: resolveUrl(baseUrl, coverUrl),
-        intro,
-        tocUrl: resolveUrl(baseUrl, tocUrl) || bookUrl,
-        wordCount: '',
-        type: '0',
+        coverUrl: document.find('.infohead .pic img').url(baseUrl, 'src'),
+        intro: document.find('.intro p').text(),
+        tocUrl: tocUrl || bookUrl,
         latestChapterTitle,
-      }
+      })
 
       ctx.require(book.name && book.tocUrl, 'book.name')
       return book
     },
 
     async chapter(ctx, tocUrl) {
-      const chapters: Chapter[] = []
-      let currentUrl = tocUrl
-      let pageIndex = 0
-      const visited = new Set<string>()
-      const chapterIds = new Set<string>()
-
-      // 遍历所有分页
-      while (currentUrl) {
-        ctx.require(!visited.has(currentUrl), 'chapter.cycle', 'pagination')
-        ctx.require(visited.size < ctx.maxPages, 'chapter.pages', 'budget')
-        visited.add(currentUrl)
-        const $tempContainer = await ctx.fetchPage(currentUrl, pageIndex === 0 ? 2 : undefined)
-        ctx.require($tempContainer.find('ul.chapters').raw, 'chapter.list')
-
-        const $chapterItems = $tempContainer.findAll('ul.chapters li a')
-        for (const chapter of extractChapters(baseUrl, $chapterItems)) {
-          if (!chapterIds.has(chapter.chapterId)) {
-            chapterIds.add(chapter.chapterId)
-            chapters.push({ ...chapter, index: chapters.length })
-          }
-        }
-
-        // 查找下一页链接
-        const $nextPage = $tempContainer.findAll('.page a')
-        let nextUrl = ''
-        $nextPage.forEach(($a) => {
-          const text = $a.text()
-          if (text.includes('下一页'))
-            nextUrl = $a.attr('href')
-        })
-
-        if (nextUrl) {
-          currentUrl = resolveUrl(currentUrl, nextUrl)
-          pageIndex++
-        }
-        else {
-          break
-        }
-      }
-
-      ctx.require(chapters.length, 'chapter.items')
-      return chapters
+      return chapterPages(ctx, tocUrl, {
+        baseUrl,
+        container: 'ul.chapters',
+        items: 'ul.chapters li a',
+        next(document) {
+          const chapterLinks = document.findAll('.page a').filter(link => link.text().includes('下一页'))
+          return chapterLinks[chapterLinks.length - 1]?.attr('href') ?? ''
+        },
+      })
     },
 
     async content(ctx, url) {
-      const $tempContainer = await ctx.fetchPage(url, 3)
-      const content = extractContent($tempContainer.find('#novelcontent p'))
-      ctx.require(!contentIsFailure($tempContainer, content), 'content.text')
-      return content
+      const document = await ctx.fetchPage(url, 'content')
+      return readContent(ctx, document, '#novelcontent p')
     },
 
     async getfinds() {
-      const ranks: Find[] = [
-        { title: '排行', url: '' },
-        { title: '日点击榜', url: `${baseUrl}/top/dayvisit_{{page}}/`, type: 0 },
-        { title: '周点击榜', url: `${baseUrl}/top/weekvisit_{{page}}/`, type: 0 },
-        { title: '月点击榜', url: `${baseUrl}/top/monthvisit_{{page}}/`, type: 0 },
-        { title: '总点击榜', url: `${baseUrl}/top/allvisit_{{page}}/`, type: 0 },
-        { title: '总收藏榜', url: `${baseUrl}/top/goodnum_{{page}}/`, type: 0 },
-        { title: '字数排行', url: `${baseUrl}/top/size_{{page}}/`, type: 0 },
-        { title: '日推荐榜', url: `${baseUrl}/top/dayvote_{{page}}/`, type: 0 },
-        { title: '周推荐榜', url: `${baseUrl}/top/weekvote_{{page}}/`, type: 0 },
-        { title: '月推荐榜', url: `${baseUrl}/top/monthvote_{{page}}/`, type: 0 },
-        { title: '总推荐榜', url: `${baseUrl}/top/allvote_{{page}}/`, type: 0 },
-        { title: '最新入库', url: `${baseUrl}/top/postdate_{{page}}/`, type: 0 },
-        { title: '最近更新', url: `${baseUrl}/top/lastupdate_{{page}}/`, type: 0 },
-        { title: '完本', url: `${baseUrl}/full/{{page}}/`, type: 0 },
-      ]
-      const kinds: Find[] = [
-        { title: '分类', url: '' },
-        { title: '都市', url: `${baseUrl}/sort/1_{{page}}/`, type: 0 },
-        { title: '浓情', url: `${baseUrl}/sort/2_{{page}}/`, type: 0 },
-        { title: '言情', url: `${baseUrl}/sort/3_{{page}}/`, type: 0 },
-        { title: '校园', url: `${baseUrl}/sort/4_{{page}}/`, type: 0 },
-        { title: '武侠', url: `${baseUrl}/sort/5_{{page}}/`, type: 0 },
-        { title: '玄幻', url: `${baseUrl}/sort/6_{{page}}/`, type: 0 },
-        { title: '穿越', url: `${baseUrl}/sort/7_{{page}}/`, type: 0 },
-        { title: '惊悚', url: `${baseUrl}/sort/8_{{page}}/`, type: 0 },
-        { title: '悬疑', url: `${baseUrl}/sort/9_{{page}}/`, type: 0 },
-        { title: '重生', url: `${baseUrl}/sort/10_{{page}}/`, type: 0 },
-        { title: '历史', url: `${baseUrl}/sort/11_{{page}}/`, type: 0 },
-        { title: '网游', url: `${baseUrl}/sort/12_{{page}}/`, type: 0 },
-        { title: '科幻', url: `${baseUrl}/sort/13_{{page}}/`, type: 0 },
-        { title: '耽美', url: `${baseUrl}/sort/14_{{page}}/`, type: 0 },
-        { title: '高干', url: `${baseUrl}/sort/15_{{page}}/`, type: 0 },
-        { title: '种田', url: `${baseUrl}/sort/16_{{page}}/`, type: 0 },
-        { title: '百合', url: `${baseUrl}/sort/17_{{page}}/`, type: 0 },
-        { title: '其他', url: `${baseUrl}/sort/18_{{page}}/`, type: 0 },
-      ]
+      const ranks: Find[] = findGroup('排行', [
+        ['日点击榜', `${baseUrl}/top/dayvisit_{{page}}/`],
+        ['周点击榜', `${baseUrl}/top/weekvisit_{{page}}/`],
+        ['月点击榜', `${baseUrl}/top/monthvisit_{{page}}/`],
+        ['总点击榜', `${baseUrl}/top/allvisit_{{page}}/`],
+        ['总收藏榜', `${baseUrl}/top/goodnum_{{page}}/`],
+        ['字数排行', `${baseUrl}/top/size_{{page}}/`],
+        ['日推荐榜', `${baseUrl}/top/dayvote_{{page}}/`],
+        ['周推荐榜', `${baseUrl}/top/weekvote_{{page}}/`],
+        ['月推荐榜', `${baseUrl}/top/monthvote_{{page}}/`],
+        ['总推荐榜', `${baseUrl}/top/allvote_{{page}}/`],
+        ['最新入库', `${baseUrl}/top/postdate_{{page}}/`],
+        ['最近更新', `${baseUrl}/top/lastupdate_{{page}}/`],
+        ['完本', `${baseUrl}/full/{{page}}/`],
+      ])
+      const kinds: Find[] = findGroup('分类', [
+        ['都市', `${baseUrl}/sort/1_{{page}}/`],
+        ['浓情', `${baseUrl}/sort/2_{{page}}/`],
+        ['言情', `${baseUrl}/sort/3_{{page}}/`],
+        ['校园', `${baseUrl}/sort/4_{{page}}/`],
+        ['武侠', `${baseUrl}/sort/5_{{page}}/`],
+        ['玄幻', `${baseUrl}/sort/6_{{page}}/`],
+        ['穿越', `${baseUrl}/sort/7_{{page}}/`],
+        ['惊悚', `${baseUrl}/sort/8_{{page}}/`],
+        ['悬疑', `${baseUrl}/sort/9_{{page}}/`],
+        ['重生', `${baseUrl}/sort/10_{{page}}/`],
+        ['历史', `${baseUrl}/sort/11_{{page}}/`],
+        ['网游', `${baseUrl}/sort/12_{{page}}/`],
+        ['科幻', `${baseUrl}/sort/13_{{page}}/`],
+        ['耽美', `${baseUrl}/sort/14_{{page}}/`],
+        ['高干', `${baseUrl}/sort/15_{{page}}/`],
+        ['种田', `${baseUrl}/sort/16_{{page}}/`],
+        ['百合', `${baseUrl}/sort/17_{{page}}/`],
+        ['其他', `${baseUrl}/sort/18_{{page}}/`],
+      ])
       return [...ranks, ...kinds]
     },
 
-    async find(ctx, url, page) {
-      const finalUrl = resolvePagination(url, page)
-      const $tempContainer = await ctx.fetchPage(finalUrl)
-
-      const books: Book[] = []
+    async find(ctx, url, pageNumber) {
+      const finalUrl = resolvePagination(url, pageNumber)
+      const document = await ctx.fetchPage(finalUrl)
 
       if (url.includes('/sort/')) {
-        ctx.require($tempContainer.find('.branch_menu, .article').raw, 'find.list')
-        const $bookItems = $tempContainer.findAll('.article')
+        return bookList(ctx, document, (item) => {
+          const titleLink = item.find('.content h6 a, h6 a')
+          const bookUrl = titleLink.url(baseUrl)
 
-        $bookItems.forEach(($item) => {
-          const $titleLink = $item.find('.content h6 a, h6 a')
-          const name = $titleLink.text().trim()
-          const bookUrl = resolveUrl(baseUrl, $titleLink.attr('href'))
-
-          if (!name || !bookUrl)
-            return
-
-          const author = $item.find('.author a').text()
-          const coverUrl = $item.find('.pic img').attr('src')
-          const intro = $item.find('.simple').text()
-
-          books.push({
+          return {
             bookUrl,
-            name,
-            author,
-            kind: '',
-            coverUrl: resolveUrl(baseUrl, coverUrl),
-            intro,
+            name: titleLink.text(),
+            author: item.find('.author a').text(),
+            coverUrl: item.find('.pic img').url(baseUrl, 'src'),
+            intro: item.find('.simple').text(),
             tocUrl: bookUrl,
-            wordCount: '',
-            type: '0',
-            latestChapterTitle: '',
-          })
-        })
+          }
+        }, { container: '.branch_menu, .article', items: '.article', containerField: 'find.list', invalid: 'skip' })
       }
       else {
-        ctx.require($tempContainer.find('.branch_menu, .articlegeneral').raw, 'find.list')
-        const $bookItems = $tempContainer.findAll('.articlegeneral')
-        $bookItems.forEach(($item) => {
-          const $titleLink = $item.find('.p2 a')
-          const name = $titleLink.text()
-          const bookUrl = resolveUrl(baseUrl, $titleLink.attr('href'))
+        return bookList(ctx, document, (item) => {
+          const titleLink = item.find('.p2 a')
+          const bookUrl = titleLink.url(baseUrl)
 
-          if (!name || !bookUrl)
-            return
+          const kind = item.find('.p1').text().replace(/\[\]/g, '').trim()
 
-          const author = $item.find('.p3 a').text()
-          const kind = $item.find('.p1').text().replace(/\[\]/g, '').trim()
-
-          books.push({
+          return {
             bookUrl,
-            name,
-            author,
+            name: titleLink.text(),
+            author: item.find('.p3 a').text(),
             kind,
-            coverUrl: '',
-            intro: '',
             tocUrl: bookUrl,
-            wordCount: '',
-            type: '0',
-            latestChapterTitle: '',
-          })
-        })
+          }
+        }, { container: '.branch_menu, .articlegeneral', items: '.articlegeneral', containerField: 'find.list', invalid: 'skip' })
       }
-
-      return books
     },
   },
 })

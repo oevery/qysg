@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Http } from '#src/app/bridge'
-import { createRuntime, SourceError } from '#src/core/runtime'
 import { runSource } from '#src/node/run'
+import { SourceError } from '#src/source-kit/errors'
+import { createRuntime } from '#src/source-kit/runtime'
 import source from '#src/sources/fqsk'
 import liveExpected from '../fixtures/fqsk/content-live.expected.json'
 import { assertRecordedResult, recordedCases } from './recorded'
@@ -128,7 +129,7 @@ describe('fqsk 内部模型与真实桥接', () => {
     callHandler.mockRejectedValue(cause)
     const error = await runtime.execute('info', seeds!.info!).catch(error => error)
     expect(error).toBeInstanceOf(SourceError)
-    expect(error.cause).toBe(cause)
+    expect(error.cause).toMatchObject({ name: 'BridgeError', handler: 'http', cause })
     expect(error.diagnostic()).toMatchObject({ code: 'transport', sourceId: 'fqsk', operation: 'info' })
     expect(JSON.stringify(error.diagnostic())).not.toContain(cause.message)
   })

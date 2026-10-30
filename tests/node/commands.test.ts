@@ -87,8 +87,14 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
       expect(scope.find).toBeUndefined()
     }
     if (login) {
-      expect(await scope.getloginurl()).toBe('https://example.com/login.html')
-      expect(await scope.login()).toBe(true)
+      calls.mockClear()
+      expect(await scope.getloginurl()).toBe('')
+      expect(await scope.login()).toBe(false)
+      expect(calls.mock.calls.filter(([name]) => name === 'log').map(([, diagnostic]) => JSON.parse(diagnostic as string))).toEqual([
+        expect.objectContaining({ operation: 'getloginurl', field: 'implementation.todo' }),
+        expect.objectContaining({ operation: 'login', field: 'implementation.todo' }),
+      ])
+      expect(calls.mock.calls.some(([name]) => name === 'http' || name === 'cookie.get')).toBe(false)
     }
     else {
       expect(scope.getloginurl).toBeUndefined()
@@ -104,7 +110,7 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
   it('录制入口从 src/sources 读取种子并写入隔离 fixtures，只替代 fetch', () => {
     const project = sandbox()
     writeFileSync(join(project, 'src/sources/demo.ts'), `
-import { defineSource } from '#src/core/source'
+import { defineSource } from '#src/source-kit/source-definition'
 export default defineSource({
   id: 'demo', name: '示例', url: 'https://example.com',
   testSeeds: {

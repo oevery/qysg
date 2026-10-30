@@ -1,4 +1,4 @@
-import type { SourceMeta } from '#src/core/source'
+import type { SourceMeta } from '#src/types/index'
 import { author, homepage } from './package.json'
 
 /** 部署后 HTML 文件的 URL 前缀，可通过环境变量覆盖 */

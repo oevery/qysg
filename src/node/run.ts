@@ -1,11 +1,10 @@
-import type { HttpOptions, HttpResponse, HttpTransport } from '#src/core/http'
-import type { SourceDefinition, SourceMethods } from '#src/core/source'
+import type { HttpOptions, HttpResponse, HttpTransport, SourceDefinition, SourceMethods } from '#src/types/index'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { Window } from 'happy-dom'
-import { EncodingError } from '#src/core/encoding'
-import { requestHeaders } from '#src/core/http'
-import { createRuntime, SourceError } from '#src/core/runtime'
+import { EncodingError, SourceError } from '#src/source-kit/errors'
+import { requestHeaders } from '#src/source-kit/http'
+import { createRuntime } from '#src/source-kit/runtime'
 import { DEFAULT_UA } from '../../qysg.config'
 
 export type Operation = keyof SourceMethods

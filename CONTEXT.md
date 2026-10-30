@@ -7,12 +7,16 @@ qysg 把 TypeScript 书源打包为供轻悦时光 App 加载的 HTML，以及�
 | 内容 | 归属 |
 | --- | --- |
 | 现有书源 | `src/sources/`：alicesw、69xku、po18x、fqsk |
-| 纯源定义、元数据、内部模型与 App 函数类型 | [src/core/source.ts](src/core/source.ts) |
-| 调用级请求检查、错误与页面上下文、HTTP 契约 | [src/core/runtime.ts](src/core/runtime.ts)、[src/core/http.ts](src/core/http.ts) |
+| 共享纯类型 | [src/types/index.ts](src/types/index.ts)：模型、源定义/操作、运行上下文与服务、HTTP、DOM 查询和错误码；不依赖实现 |
+| 书源作者入口与纯定义工厂 | [src/source-kit/index.ts](src/source-kit/index.ts)、[src/source-kit/source-definition.ts](src/source-kit/source-definition.ts) |
+| 调用级请求检查、错误与 HTTP 策略 | [src/source-kit/runtime.ts](src/source-kit/runtime.ts)、[src/source-kit/errors.ts](src/source-kit/errors.ts)、[src/source-kit/http.ts](src/source-kit/http.ts) |
+| App 函数类型、名称与协议 | [src/app/protocol.ts](src/app/protocol.ts) |
 | App 注册、序列化、就绪与协议兜底 | [src/app/install.ts](src/app/install.ts) |
 | 原生桥接、HTTP 实现、缓存、Cookie | [src/app/bridge.ts](src/app/bridge.ts)，服务通过上下文传给源，不注册旧全局服务 |
-| DOM、纯解析、编码工具 | [src/core/html.ts](src/core/html.ts)、[src/core/parsing.ts](src/core/parsing.ts)、[src/core/encoding.ts](src/core/encoding.ts) |
-| 本地执行与请求回放 | [src/node/run.ts](src/node/run.ts)：独立 DOM、请求匹配、预算、取消及摘要；App 和 Node 均调用 core/runtime |
+| DOM、URL、编码工具 | [src/source-kit/html.ts](src/source-kit/html.ts)、[src/source-kit/url.ts](src/source-kit/url.ts)、[src/source-kit/encoding.ts](src/source-kit/encoding.ts) |
+| 领域解析与组合 | [books.ts](src/source-kit/parsing/books.ts)：模型默认值、书单映射与发现分组；[chapters.ts](src/source-kit/parsing/chapters.ts)：目录提取与分页；[content.ts](src/source-kit/parsing/content.ts)：正文提取与清理 |
+| 平台 SDK 命名参数与安全错误 | [src/app/native.ts](src/app/native.ts)：浏览器接口及原生调用边界，旧桥接入口保留兼容约定 |
+| 本地执行与请求回放 | [src/node/run.ts](src/node/run.ts)：独立 DOM、请求匹配、预算、取消及摘要；App 和 Node 均调用 source-kit/runtime |
 | 初始样本与录制 | [src/node/samples.ts](src/node/samples.ts)：导入、失败候选和场景文件；[src/node/record.ts](src/node/record.ts) 从操作输入录制 |
 | Agent 材料与独立预期 | [src/node/evidence.ts](src/node/evidence.ts)：统一清单导入、fixture 冻结与正文预期核对；[流程说明](docs/guides/fixtures.md#agent-材料清单与-fixture-冻结) |
 | 开发命令入口 | [scripts/source.ts](scripts/source.ts)、[src/node/cli.ts](src/node/cli.ts)：帮助、非交互生成/预览、导入、运行/回放、录制及验证汇总 |

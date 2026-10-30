@@ -37,7 +37,7 @@ pnpm --silent source new demo --name '示例书源' --url https://example.com --
 
 `pnpm new <id>` 保留交互方式，带完整命令选项时也可非交互运行。四源和生成器统一使用 operations：源返回对象、数组或正文，App 安装器负责协议序列化。骨架请求页面后报告 implementation.todo，完成解析后才移除该检查，不能把默认空结果当作已完成。接口例子见 [fqsk](src/sources/fqsk.ts) 与 [项目设计](.rsp/specs/design.md)。
 
-跨目录导入使用唯一的 `#src/*` 映射，例如 `import { defineSource } from '#src/core/source'`；同模块文件使用相对导入。无需添加 `@` 别名或逐目录的 `index.ts`。
+跨目录导入使用唯一的 `#src/*` 映射。书源从 `#src/source-kit/index` 选择作者能力，从 `#src/types/index` 通过 `import type` 获取共享纯类型；同模块文件使用相对导入。无需添加 `@` 别名或逐目录的 `index.ts`，source-kit 内部不回引作者入口。
 
 ### 填写测试相关变量
 
@@ -45,7 +45,34 @@ pnpm --silent source new demo --name '示例书源' --url https://example.com --
 
 ### 完成书源
 
-根据保存的页面实现 `src/sources/<id>.ts` 的 operations，再移除对应 `implementation.todo`。通过 `ctx` 请求和解析页面，用 `ctx.require` 检查页面特征与必需字段；返回内部模型或正文字符串，不自行做 App 协议的 JSON 序列化。上下文接口见 [core/runtime.ts](src/core/runtime.ts)，稳定约束见[源定义与 App 出口](.rsp/specs/design.md#源定义与-app-出口)。
+根据保存的页面实现 `src/sources/<id>.ts` 的 operations，再移除对应 `implementation.todo`。通过 `ctx` 请求和解析页面，用 `ctx.require` 检查页面特征与必需字段；返回内部模型或正文字符串，不自行做 App 协议的 JSON 序列化。上下文接口见 [types/runtime.ts](src/types/runtime.ts)，稳定约束见[源定义与 App 出口](.rsp/specs/design.md#源定义与-app-出口)。
+
+#### 复用解析组合
+
+优先使用 [source-kit 作者入口](src/source-kit/index.ts) 中的组合能力；实现按 [books](src/source-kit/parsing/books.ts)、[chapters](src/source-kit/parsing/chapters.ts)、[content](src/source-kit/parsing/content.ts) 归属，站点只保留字段选择、转换和特殊请求：
+
+- `createBook(fields)`：显式提供 `name`、`bookUrl`，可选展示字段使用统一默认值。它不校验页面，也不猜测目录地址；`tocUrl` 及必填检查仍由源负责。
+- `bookList(ctx, document, fields, { container, items, containerField, invalid, itemField })`：先按 `container` 检查页面特征，失败使用 `containerField`；再按 `items` 选取并映射书单。`invalid: 'error'` 必须提供 `itemField`，用于拒绝缺书名或地址的条目；`'skip'` 明确忽略它们，无须提供条目诊断字段。容器存在而条目为空仍是合法空列表。
+- `extractChapters(ctx, document, { baseUrl, container, items, validation })`：单页目录共享检查与提取。`links` 要求原始链接非空，但允许无效条目被忽略后为空；`named-items` 逐条拒绝缺名，并要求有效结果非空；`container` 仅检查容器，供分页复用。三种策略保留各源既有的 `chapter.list/name/items` 错误边界，不自动改判站点数据。
+- `chapterPages(ctx, url, { baseUrl, container, items, next })`：复用同一目录提取流程，允许容器存在的空中间页；负责页数上限、防循环、按章节地址去重、连续索引及最终非空检查。源仍提供下一页识别，不自动排序或猜测地址。
+- `readContent(ctx, document, container, { exclude, sanitize })`：`container` 可为页面内选择器或已经解码的 Q 片段；在副本中排除指定节点，复用正文提取与失败提示检查。额外广告文本过滤须显式开启；动态正文的 token、后续请求、站点标记去除与回退仍留在源内。
+- `findGroup(title, entries)`：用 `[名称, URL]` 条目生成分组标题和 type 0 发现项，不改变 URL。
+
+四源和生成器不使用 `$` 前缀：整页命名为 `document`，局部节点按 `container`、`item`、`row`、`titleLink`、`chapterLinks`、`contentNode` 等职责命名；页码为 `pageNumber`。`Q.text()` 已 trim，无需重复 `.trim()` 或 `|| ''`；去除站点前缀后确需再次 trim 的地方仍保留。`exists()` 读取节点存在性，`attr('src', 'data-src')` 按顺序取第一个非空属性且不修改其文本；`url(baseUrl, 'src', 'data-src')` 按调用者显式基准解析地址，缺省属性为 href，不从页面猜测基准。
+
+`ctx.requestPage(url, { method, headers, body, debugType })` 同时返回 `{ response, page }`，可用 `{ response, page: document }` 解构。POST 搜索无需再手动串联请求和解析；脚本数据从 `response.data` 提取，页面仍剔除 script/style，不执行站点脚本。简单 GET 可继续使用 `ctx.fetchPage`。两种入口都经过同一 runtime 请求检查。严格 Base64/UTF-8 解码使用 `decodeBase64Utf8`；站点脚本变量识别仍由源负责。
+
+调试类别使用 `list`、`info`、`chapter`、`content`，例如 `ctx.fetchPage(url, 'list')`；`list` 表示列表，可由搜索或发现显式选择。省略类别时不输出，不按当前操作名自动推断；App 安装边界才映射回原生 0/1/2/3，`FlutterJSBridge.text` 保留数值兼容入口。四源原来不输出发现页调试的位置仍不输出。
+
+生成器提供这些组合的多行示例选择器，而不是可直接使用的站点规则；详情示例即使移除未完成检查，仍校验书名与目录地址。只有确认详情页可兼作目录页时才保留 `bookUrl` 回退，否则须调整目录选择器与回退规则；非空地址并不证明它确实是目录。发现示例完整映射书单，登录骨架仍保留 `implementation.todo`，不能靠 Cookie 长度推断新站点已经登录。
+
+#### 平台 SDK 与兼容入口
+
+书源通过 `ctx` 使用服务，不直接导入 App SDK。需要维护 App 适配层时，使用 [app/native.ts](src/app/native.ts) 的 `AppBrowser`：`open(url, { mimeType })`、`start({ url, title, headers, intercept })`、`load({ url, script, html, body, headers, capture })`；`capture` 明确选择 URL 或源码匹配，内部处理原生位置参数、空值占位和 JSON 序列化。`intercept: true` 仍要求调用环境实现上游拦截回调，不能视为项目已支持该源操作。
+
+新浏览器入口失败抛出 `BridgeError`；`code` 区分平台未就绪/不可用与原生拒绝，`diagnostic()` 仅暴露 code/handler，原始异常只保留在 cause 中，不应直接输出。它不自动等待就绪，也不保证原生返回结构经过运行时校验。
+
+原 `FlutterJSBridge` 方法保留历史兜底，内部复用新入口。`AppCache`、`AppCookie` 默认保持旧空值约定，可通过 `{ failure: 'throw' }` 使用严格失败语义；正式安装器已选择严格模式，因此缓存/Cookie 调用失败不再被误当作正常空结果。正常返回 `null` 仍是正常返回。runtime 为服务失败提供操作上下文，App 全局出口继续既有兼容兜底，不新增原生错误协议。
 
 书源测试放在 `tests/sources/<id>.test.ts`，以独立确认的书名、链接、章节或正文作为预期。运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；跨源改动运行 `pnpm test`，改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`。
 
@@ -86,7 +113,7 @@ verify 汇总两套现有类型检查、tests/sources/<id>.test.ts、所选场�
 维护者与命令型 AI 使用同一顺序：
 
 1. 外部保存页面后 import，保留真实、合成和未知信息；没有源或解析器也可开始。
-2. new --preview 检查骨架，再写入。参照 core/source.ts 的内部模型和现有源实现 operations。
+2. new --preview 检查骨架，再写入。参照 types/models.ts、types/source.ts 的内部模型与操作契约和现有源实现 operations。
 3. 根据独立请求证据建立场景，使用 run/replay；需要保留响应时加 --record --outdir。不能为了跑通而捏造请求或响应。
 4. 通过诊断与候选响应定位 TODO、编码或字段错误，修正后用同一冻结场景再次运行。
 5. 为关键结果补独立测试，再 verify；failed 或 incomplete 都不能当作完成。发布仍是另行授权的动作。
@@ -119,6 +146,6 @@ verify 汇总两套现有类型检查、tests/sources/<id>.test.ts、所选场�
 
 ## 部分函数介绍
 
-接口签名、参数和返回值随源码类型与 TSDoc 维护：内部模型与 operations 见 [core/source.ts](src/core/source.ts)，操作上下文见 [core/runtime.ts](src/core/runtime.ts)，DOM、纯解析、编码分别见 [core/html.ts](src/core/html.ts)、[core/parsing.ts](src/core/parsing.ts)、[core/encoding.ts](src/core/encoding.ts)。原生封装见 [app/bridge.ts](src/app/bridge.ts)，由 App 适配层装配，源不直接导入。
+接口签名、参数和返回值随源码类型与 TSDoc 维护：共享纯契约见 [types/index.ts](src/types/index.ts)，作者能力见 [source-kit/index.ts](src/source-kit/index.ts)，具体职责由[项目导航](CONTEXT.md)定位。App 函数协议见 [app/protocol.ts](src/app/protocol.ts)，原生封装见 [app/bridge.ts](src/app/bridge.ts)，由 App 适配层装配，源不直接导入。
 
 需要判断兼容性与保证范围时，查阅[项目设计](.rsp/specs/design.md)中的 App 能力边界和稳定契约，不从函数名或上游示例推断支持能力。

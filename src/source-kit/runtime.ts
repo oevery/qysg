@@ -1,58 +1,8 @@
-import type { Q } from './html'
-import type { DebugType, HttpOptions, HttpResponse, HttpTransport } from './http'
-import type { SourceDefinition, SourceMethods } from './source'
-import { EncodingError } from './encoding'
+import type { HttpOptions, HttpResponse } from '#src/types/http'
+import type { ErrorContext, RuntimeServices, SourceContext } from '#src/types/runtime'
+import type { SourceDefinition, SourceMethods } from '#src/types/source'
+import { EncodingError, SourceError } from './errors'
 import { q, sanitizeHtml } from './html'
-
-export interface ErrorContext {
-  sourceId: string
-  operation: keyof SourceMethods
-  requestId?: number
-  statusCode?: number
-  field?: string
-}
-
-export class SourceError extends Error {
-  constructor(
-    readonly code: 'transport' | 'response' | 'http' | 'parse' | 'operation' | 'encoding' | 'pagination' | 'budget' | 'mismatch' | 'timeout' | 'cancelled' | 'unsupported' | 'io',
-    readonly context: ErrorContext,
-    cause?: unknown,
-  ) {
-    super(code, { cause })
-    this.name = 'SourceError'
-  }
-
-  /** 不输出原生异常、URL、正文或 headers，避免诊断泄露凭据。 */
-  diagnostic() {
-    return { code: this.code, ...this.context }
-  }
-}
-
-export interface RuntimeServices {
-  transport: HttpTransport
-  debug?: (type: DebugType, data: string) => unknown
-  document?: Document
-  check?: () => void
-  maxPages?: number
-  cookie?: { get: (url: string) => Promise<string | null> }
-  cache?: { set: (key: string, value: string) => Promise<unknown> }
-  notify?: (message: string) => unknown
-}
-
-export interface SourceContext {
-  http: {
-    get: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
-    head: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
-    post: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
-  }
-  parsePage: (data: string, debugType?: DebugType) => Q
-  fetchPage: (url: string, debugType?: DebugType) => Promise<Q>
-  require: (condition: unknown, field: string, code?: SourceError['code']) => void
-  maxPages: number
-  cookie: NonNullable<RuntimeServices['cookie']>
-  cache: NonNullable<RuntimeServices['cache']>
-  notify: (message: string) => void
-}
 
 /** 每次调用拥有独立上下文；并发操作不共享当前操作或最后请求。 */
 export function createRuntime(source: SourceDefinition, services: RuntimeServices) {
@@ -63,6 +13,21 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
       ...args: Parameters<SourceMethods[K]>
     ): Promise<Awaited<ReturnType<SourceMethods[K]>>> {
       const context: ErrorContext = { sourceId: source.id, operation }
+      const service = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
+        services.check?.()
+        if (!invoke)
+          throw new SourceError('unsupported', { ...context, field })
+        try {
+          const result = await invoke()
+          services.check?.()
+          return result
+        }
+        catch (cause) {
+          if (cause instanceof SourceError)
+            throw cause
+          throw new SourceError('transport', { ...context, field }, cause)
+        }
+      }
       const request = async (method: 'get' | 'head' | 'post', url: string, opts?: HttpOptions) => {
         services.check?.()
         const requestContext = { ...context, requestId: ++requestSequence }
@@ -97,8 +62,13 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             services.debug?.(debugType, data)
           return q(sanitizeHtml(data), services.document)
         },
+        async requestPage(url, options = {}) {
+          const { method = 'get', debugType, ...httpOptions } = options
+          const response = await ctx.http[method](url, httpOptions)
+          return { response, page: ctx.parsePage(response.data, debugType) }
+        },
         async fetchPage(url, debugType) {
-          return ctx.parsePage((await ctx.http.get(url)).data, debugType)
+          return (await ctx.requestPage(url, { debugType })).page
         },
         require(condition, field, code = 'parse') {
           services.check?.()
@@ -106,8 +76,8 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             throw new SourceError(code, { ...context, field })
         },
         maxPages: services.maxPages ?? 100,
-        cookie: services.cookie ?? { async get() { throw new SourceError('unsupported', { ...context, field: 'cookie' }) } },
-        cache: services.cache ?? { async set() { throw new SourceError('unsupported', { ...context, field: 'cache' }) } },
+        cookie: { get: url => service('cookie', services.cookie ? () => services.cookie!.get(url) : undefined) },
+        cache: { set: (key, value) => service('cache', services.cache ? () => services.cache!.set(key, value) : undefined) },
         notify(message) { services.notify?.(message) },
       }
       try {

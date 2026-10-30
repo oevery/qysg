@@ -1,8 +1,10 @@
-import type { DebugType, HttpOptions, HttpResponse } from '#src/core/http'
-import { requestHeaders } from '#src/core/http'
+import type { HttpOptions, HttpResponse } from '#src/types/index'
+import type { NativeDebugType } from './protocol'
+import { requestHeaders } from '#src/source-kit/http'
+import { DEFAULT_UA, HOMEPAGE, META_DEFAULTS } from '../../qysg.config'
 /* eslint-disable unused-imports/no-unused-vars */
 
-import { DEFAULT_UA, HOMEPAGE, META_DEFAULTS } from '../../qysg.config'
+import { AppBrowser, BridgeError, callNative } from './native'
 
 /**
  * 轻悦时光 WebView 运行时桥接代码
@@ -25,6 +27,8 @@ declare global {
 
 /** JS 与 Flutter 原生层通信桥接器 */
 export class FlutterJSBridge {
+  readonly browser = new AppBrowser()
+
   /** 桥接器是否已就绪 */
   isReady = false
 
@@ -60,10 +64,10 @@ export class FlutterJSBridge {
    */
   async CookieJar() {
     try {
-      await window.flutter_inappwebview.callHandler('CookieJar', this.cookieJar)
+      await callNative('CookieJar', this.cookieJar)
     }
     catch (error) {
-      console.error('汇报完成准备失败:', error)
+      console.error('汇报完成准备失败:', error instanceof BridgeError ? error.diagnostic() : { code: 'unknown' })
     }
   }
 
@@ -72,7 +76,7 @@ export class FlutterJSBridge {
   /** 获取应用编译版本 */
   async getBuildNumber(): Promise<number> {
     try {
-      return await window.flutter_inappwebview.callHandler('buildNumber')
+      return await callNative('buildNumber')
     }
     catch (error) {
       return 0
@@ -82,7 +86,7 @@ export class FlutterJSBridge {
   /** 获取应用版本（如 `"1.2.3"`） */
   async getVersion(): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('version')
+      return await callNative('version')
     }
     catch {
       return '0.0.0'
@@ -92,7 +96,7 @@ export class FlutterJSBridge {
   /** 获取设备唯一 ID */
   async getDeviceId(): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('id')
+      return await callNative('id')
     }
     catch {
       return ''
@@ -102,7 +106,7 @@ export class FlutterJSBridge {
   /** 获取设备平台（返回 windows/macos/ios/ohos/android） */
   async getDevice(): Promise<'windows' | 'macos' | 'ios' | 'ohos' | 'android' | string> {
     try {
-      return await window.flutter_inappwebview.callHandler('device')
+      return await callNative('device')
     }
     catch {
       return ''
@@ -112,7 +116,7 @@ export class FlutterJSBridge {
   /** 获取默认 User-Agent（webview 里禁止使用，请用 `navigator.userAgent`） */
   async getWebViewUA() {
     try {
-      return await window.flutter_inappwebview.callHandler('getWebViewUA')
+      return await callNative('getWebViewUA')
     }
     catch {
       return ''
@@ -124,7 +128,7 @@ export class FlutterJSBridge {
   /** 将简体字转成繁体字 */
   async toTraditional(str: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('toTraditional', str)
+      return await callNative('toTraditional', str)
     }
     catch {
       return ''
@@ -134,7 +138,7 @@ export class FlutterJSBridge {
   /** 将繁体字转成简体字 */
   async toSimplified(str: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('toSimplified', str)
+      return await callNative('toSimplified', str)
     }
     catch {
       return ''
@@ -144,7 +148,7 @@ export class FlutterJSBridge {
   /** 将 UTF-8 字符串转到 GBK 并 URL 编码 */
   async utf8ToGbkUrlEncoded(str: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('utf8ToGbkUrlEncoded', str)
+      return await callNative('utf8ToGbkUrlEncoded', str)
     }
     catch {
       return ''
@@ -154,7 +158,7 @@ export class FlutterJSBridge {
   /** UTF-8 字符串转 Base64 */
   async base64Encode(str: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('base64encode', str)
+      return await callNative('base64encode', str)
     }
     catch {
       return ''
@@ -164,7 +168,7 @@ export class FlutterJSBridge {
   /** Base64 转 UTF-8 字符串 */
   async base64Decode(str: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('base64decode', str)
+      return await callNative('base64decode', str)
     }
     catch {
       return ''
@@ -177,7 +181,7 @@ export class FlutterJSBridge {
   async log(str: any): Promise<boolean> {
     try {
       const logStr = typeof str === 'string' ? str : JSON.stringify(str)
-      return await window.flutter_inappwebview.callHandler('log', logStr)
+      return await callNative('log', logStr)
     }
     catch {
       return false
@@ -186,12 +190,12 @@ export class FlutterJSBridge {
 
   /**
    * 书源调试时可输出 HTML 代码到前台
-   * @param type - 调试输出类型
+   * @param type - 原生数值调试类型，保留此兼容入口
    * @param str - HTML 代码字符串
    */
-  async text(type: DebugType, str: string): Promise<boolean> {
+  async text(type: NativeDebugType, str: string): Promise<boolean> {
     try {
-      return await window.flutter_inappwebview.callHandler('text', type, str)
+      return await callNative('text', type, str)
     }
     catch {
       return false
@@ -201,7 +205,7 @@ export class FlutterJSBridge {
   /** Toast 弹窗 */
   async showToast(str: string): Promise<boolean> {
     try {
-      return await window.flutter_inappwebview.callHandler('showToast', str)
+      return await callNative('showToast', str)
     }
     catch {
       return false
@@ -213,7 +217,7 @@ export class FlutterJSBridge {
   /** 通过 URL 打开外部应用 */
   async openUrl(url: string): Promise<boolean> {
     try {
-      return await window.flutter_inappwebview.callHandler('openurl', url, '')
+      return await this.browser.open(url)
     }
     catch {
       return false
@@ -223,7 +227,7 @@ export class FlutterJSBridge {
   /** 通过 URL 打开外部应用并附带 MIME 类型 */
   async openUrlWithMimeType(url: string, mimeType: string): Promise<boolean> {
     try {
-      return await window.flutter_inappwebview.callHandler('openurl', url, mimeType)
+      return await this.browser.open(url, { mimeType })
     }
     catch {
       return false
@@ -238,7 +242,7 @@ export class FlutterJSBridge {
    */
   async startBrowser(url: string, title: string, headers: Record<string, string>): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('startBrowser', url, title, JSON.stringify(headers))
+      return await this.browser.start({ url, title, headers })
     }
     catch {
       return ''
@@ -253,7 +257,7 @@ export class FlutterJSBridge {
    */
   async startBrowserWithShouldOverrideUrlLoading(url: string, title: string, headers: Record<string, string>): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('startBrowserWithShouldOverrideUrlLoading', url, title, JSON.stringify(headers))
+      return await this.browser.start({ url, title, headers, intercept: true })
     }
     catch {
       return ''
@@ -263,7 +267,7 @@ export class FlutterJSBridge {
   /** 专门为段评设置的半屏显示，不返回任何东西 */
   async startBrowserDp(url: string, title: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('startBrowserDp', url, title)
+      return await callNative('startBrowserDp', url, title)
     }
     catch {
       return ''
@@ -273,7 +277,7 @@ export class FlutterJSBridge {
   /** 仅前台 webview 可以使用，返回按钮，返回上一个页面 */
   async back() {
     try {
-      return await window.flutter_inappwebview.callHandler('back')
+      return await callNative('back')
     }
     catch {
       return false
@@ -292,7 +296,7 @@ export class FlutterJSBridge {
    */
   async webview(url: string, js: string, html: string, body: string, headers: Record<string, string>): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('webview', url, js, html, body, JSON.stringify(headers), '', '')
+      return await this.browser.load({ url, script: js, html, body, headers })
     }
     catch {
       return ''
@@ -310,7 +314,7 @@ export class FlutterJSBridge {
    */
   async webViewGetOverrideUrl(url: string, js: string, html: string, body: string, headers: Record<string, string>, overrideUrlRegex: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('webview', url, js, html, body, JSON.stringify(headers), overrideUrlRegex, '')
+      return await this.browser.load({ url, script: js, html, body, headers, capture: { kind: 'url', pattern: overrideUrlRegex } })
     }
     catch {
       return ''
@@ -328,7 +332,7 @@ export class FlutterJSBridge {
    */
   async webViewGetSource(url: string, js: string, html: string, body: string, headers: Record<string, string>, urlregex: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('webview', url, js, html, body, JSON.stringify(headers), '', urlregex)
+      return await this.browser.load({ url, script: js, html, body, headers, capture: { kind: 'source', pattern: urlregex } })
     }
     catch {
       return ''
@@ -345,7 +349,7 @@ export class FlutterJSBridge {
    */
   async getVerificationCode(str: string, header: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('getVerificationCode', str, header)
+      return await callNative('getVerificationCode', str, header)
     }
     catch {
       return ''
@@ -355,7 +359,7 @@ export class FlutterJSBridge {
   /** 提交 bookUrl，App 会调用书源 info 函数来获取这本书的信息 */
   async addbook(bookUrl: string): Promise<string> {
     try {
-      return await window.flutter_inappwebview.callHandler('addbook', bookUrl)
+      return await callNative('addbook', bookUrl)
     }
     catch {
       return ''
@@ -367,7 +371,7 @@ export class FlutterJSBridge {
 export class Http {
   async request(method: 'get' | 'head' | 'post', url: string, opts: HttpOptions = {}): Promise<HttpResponse | null> {
     const { headers, contentType } = requestHeaders(url, opts, method === 'post', DEFAULT_UA)
-    return await window.flutter_inappwebview.callHandler(
+    return await callNative(
       'http',
       method,
       url,
@@ -393,14 +397,16 @@ export class Http {
 
 /** 持久化键值缓存（App 内部 Storage） */
 export class AppCache {
-  constructor() { }
+  constructor(private readonly options: { failure: 'throw' | 'fallback' } = { failure: 'fallback' }) {}
 
   /** 读取缓存 */
   async get(key: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cache.get', key)
+      return await callNative('cache.get', key)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -408,9 +414,11 @@ export class AppCache {
   /** 写入缓存 */
   async set(key: string, value: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cache.set', key, value)
+      return await callNative('cache.set', key, value)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -418,9 +426,11 @@ export class AppCache {
   /** 删除缓存 */
   async remove(key: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cache.remove', key)
+      return await callNative('cache.remove', key)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -448,14 +458,16 @@ export class AppCache {
 
 /** Cookie 管理器 */
 export class AppCookie {
-  constructor() { }
+  constructor(private readonly options: { failure: 'throw' | 'fallback' } = { failure: 'fallback' }) {}
 
   /** 通过 URL 获取当前 URL 的所有 Cookie */
   async get(url: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cookie.get', url)
+      return await callNative('cookie.get', url)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -463,9 +475,11 @@ export class AppCookie {
   /** 通过 URL 删除当前 URL 的所有 Cookie */
   async remove(url: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cookie.remove', url)
+      return await callNative('cookie.remove', url)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -473,9 +487,11 @@ export class AppCookie {
   /** 通过 URL 保存当前 URL 的所有 Cookie */
   async set(url: string, value: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cookie.set', url, value)
+      return await callNative('cookie.set', url, value)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -483,9 +499,11 @@ export class AppCookie {
   /** 设置单独一个 Cookie */
   async setCookie(url: string, key: string, value: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cookie.setcookie', url, key, value)
+      return await callNative('cookie.setcookie', url, key, value)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }
@@ -493,9 +511,11 @@ export class AppCookie {
   /** 通过 URL 获取单个 Cookie 的值 */
   async getCookie(url: string, value: string): Promise<string | null> {
     try {
-      return await window.flutter_inappwebview.callHandler('cookie.getCookie', url, value)
+      return await callNative('cookie.getCookie', url, value)
     }
-    catch {
+    catch (error) {
+      if (this.options.failure === 'throw')
+        throw error
       return null
     }
   }

@@ -31,7 +31,7 @@ describe('69xku 真实操作的请求感知回放', () => {
     expect(result.data).toBe('中文\r\n\r\nHello world')
   })
 
-  it.each(['%%%', '/w=='])('无效正文编码不能变成成功内容：%s', async (encoded) => {
+  it.each(['', '%%%', '/w=='])('空值或无效正文编码不能变成成功内容：%s', async (encoded) => {
     const url = 'https://www.69xku.com/book/3571/599078.html'
     const html = `<div id="rtext"></div><script>var encoded = "${encoded}"; document.getElementById("rtext").innerHTML = decodeBase64Utf8(encoded);</script>`
     const scenario = { version: 1 as const, sourceId: source.id, operation: 'content' as const, args: [url], provenance: 'synthetic' as const, exchanges: [exchange('get', url, html)] }

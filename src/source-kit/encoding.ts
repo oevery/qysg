@@ -1,3 +1,5 @@
+import { EncodingError } from './errors'
+
 /**
  * 纯 TypeScript 编码转换工具
  *
@@ -30,13 +32,6 @@ export type EncodingLabel
 
 /** 缓存已构建的 Unicode → 目标编码 字节映射表 */
 const encodingTables = new Map<string, Map<string, number[]>>()
-
-export class EncodingError extends Error {
-  constructor() {
-    super('unsupported encoding or unrepresentable input')
-    this.name = 'EncodingError'
-  }
-}
 
 /**
  * 构建 Unicode 字符 → 目标编码字节序列的映射表
@@ -171,4 +166,26 @@ export function percentEncode(bytes: Uint8Array): string {
  */
 export function percentEncodeGBK(str: string): string {
   return percentEncode(encodeText(str, 'gbk'))
+}
+
+/** 严格解码现有 Base64/UTF-8 格式；不依赖 atob、Node 或原生 handler。 */
+export function decodeBase64Utf8(encoded: string): string {
+  if (!encoded || !/^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded))
+    throw new EncodingError()
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  const bytes = new Uint8Array(encoded.length / 4 * 3 - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0))
+  let offset = 0
+  for (let i = 0; i < encoded.length; i += 4) {
+    let bits = 0
+    for (let j = 0; j < 4; j++)
+      bits = (bits << 6) | (encoded[i + j] === '=' ? 0 : alphabet.indexOf(encoded[i + j]))
+    for (const shift of [16, 8, 0]) {
+      if (offset < bytes.length)
+        bytes[offset++] = (bits >> shift) & 0xFF
+    }
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  }
+  catch { throw new EncodingError() }
 }

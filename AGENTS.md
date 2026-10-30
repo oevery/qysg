@@ -22,10 +22,10 @@ This project pins RSP `4.0.0` in `.rsp/version`. For every CLI operation use `np
 
 ## 开发与验证
 
-- 在仓库根目录使用 Node.js 24 和 `package.json` 固定的 pnpm 11.4.0。沿用现有依赖和锁文件。`pnpm typecheck:runtime` 对 core、app、全部四源与定义接口回归执行 strict 检查；`pnpm typecheck:tools` 检查 Node 服务、薄命令及其测试，沿用基础非 strict 配置。两者不代表所有运行时测试均已完成类型检查，构建也不能替代类型检查。
-- 新增书源使用 `pnpm new <id>`；实现位于 `src/sources/<id>.ts`，纯契约由 `src/core/source.ts` 管理，App 注册由 `src/app/install.ts` 显式执行。源和生成器均使用 operations 与显式上下文，骨架中的 implementation.todo 必须在完成解析后移除。优先复用 core 的 html、parsing、encoding 与 runtime，不安装全局 HTTP/缓存/DOM mock。
+- 在仓库根目录使用 Node.js 24 和 `package.json` 固定的 pnpm 11.4.0。沿用现有依赖和锁文件。`pnpm typecheck:runtime` 对 types、source-kit、app、全部四源与定义接口回归执行 strict 检查；`pnpm typecheck:tools` 检查 Node 服务、薄命令及其测试，沿用基础非 strict 配置。两者不代表所有运行时测试均已完成类型检查，构建也不能替代类型检查。
+- 新增书源使用 `pnpm new <id>`；实现位于 `src/sources/<id>.ts`，共享纯契约由 `src/types/` 管理，作者能力入口为 `src/source-kit/index.ts`，App 注册由 `src/app/install.ts` 显式执行。源和生成器均使用 operations 与显式上下文，骨架中的 implementation.todo 必须在完成解析后移除。优先复用 source-kit 的解析、HTML、URL、编码与 runtime，不安装全局 HTTP/缓存/DOM mock。
 - 非交互生成使用 `pnpm --silent source new <id> --name <名称> --url <网址>`，可加 `--preview` 检查骨架而不写盘；已有文件拒绝覆盖。完整命令见 `pnpm --silent source help`，开发顺序见[教程](guide.md)。生成骨架和 JSON 入口可用不等于书源实现完成。
-- 跨目录导入统一使用 `package.json#imports` 的 `#src/*`，模块内使用相对路径；不配置第二套 paths/alias，不逐目录添加聚合 `index.ts`。core 不依赖 App/Node/站点；App 不依赖 Node 工具；书源不直接导入 App 适配或 Node 工具。ESLint 约束静态导入及核心全局使用，不代替完整依赖图或运行时沙箱。
+- 跨目录导入统一使用 `package.json#imports` 的 `#src/*`，模块内使用相对路径；不配置第二套 paths/alias。仅 source-kit 的显式作者入口和 types 的纯类型入口使用 `index.ts`，不逐目录增设聚合入口；source-kit 内部不回引作者入口。types 不依赖实现；source-kit 不依赖 App/Node/站点；App 不依赖 Node 工具；书源不直接导入 App 适配或 Node 工具。ESLint 约束静态导入及核心全局使用，不代替完整依赖图或运行时沙箱。
 - `src/node/` 拥有构建、生成、录制服务，HTML 模板在 `src/node/templates/`；`scripts/` 仅作命令入口。路径由 `src/node/paths.ts` 统一定位。
 - 书源解析修改先运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；公共工具或跨源修改运行 `pnpm test`。App 边界和命令回归分别在 `tests/app/`、`tests/node/`。必需 fixture 缺失时应失败，不减少用例或静默跳过；测试所需种子也不能因缺失而免除检查。报告通过、失败、跳过数量及覆盖缺口。
 - 对改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`；项目全量检查为 `pnpm lint`。不对无关文件执行自动修复。

@@ -5,8 +5,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
+import { generateTemplate } from '#src/node/new'
 import { runSource } from '#src/node/run'
+import { createRuntime } from '#src/source-kit/runtime'
 import { exchange } from '../sources/scenarios'
 import { copyTestProject, temporaryDirectories } from './project'
 
@@ -31,7 +34,7 @@ function run(project: string, args: string[], script = 'scripts/source.ts') {
 function contentSandbox(operations = 'async content(ctx, url) { return (await ctx.fetchPage(url)).text() }') {
   const project = sandbox()
   const sourceFile = join(project, 'src/sources/demo.ts')
-  writeFileSync(sourceFile, `import { defineSource } from '#src/core/source'
+  writeFileSync(sourceFile, `import { defineSource } from '#src/source-kit/source-definition'
 export default defineSource({ id: 'demo', name: '正文测试源', url: 'https://example.com', enabledFind: false, operations: { ${operations} } })
 `)
   const file = join(project, 'content.scenario.json')
@@ -55,6 +58,59 @@ it('正文符合独立预期', async () => {
 
 const matrix = ['GET', 'POST'].flatMap(method => [false, true].flatMap(find => [false, true].map(login => ({ method, find, login }))))
 describe('非交互生成与源开发流程', () => {
+  it('生成示例保留未完成保护，完成后检查详情必填并实际映射发现书单', async () => {
+    const project = sandbox()
+    const sourceFile = join(project, 'src/sources/demo.ts')
+    const template = generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: true })
+    async function load(content: string, name: string) {
+      writeFileSync(sourceFile, content)
+      const bundled = await build({ entryPoints: [sourceFile], bundle: true, platform: 'node', format: 'esm', write: false })
+      const file = join(project, `${name}.mjs`)
+      writeFileSync(file, bundled.outputFiles[0].text)
+      return (await import(pathToFileURL(file).href)).default
+    }
+    const pending = await load(template, 'pending')
+    const completed = await load(template.replace(/^ +ctx\.require\(false, 'implementation\.todo'\)\n/gm, ''), 'completed')
+    const dom = new Window()
+    let html = '<h1 class="title">书名</h1><div class="toc"><a href="/toc">目录</a></div>'
+    const requests: string[] = []
+    const services = {
+      document: dom.document as unknown as Document,
+      transport: {
+        async request(method: string, url: string) {
+          requests.push(url)
+          return { data: html, method, statusCode: 200, headers: {}, body: '', statusMessage: '' }
+        },
+      },
+    }
+    try {
+      const pendingRuntime = createRuntime(pending, services)
+      await expect(pendingRuntime.execute('info', 'https://example.com/book')).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
+      await expect(pendingRuntime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
+      const runtime = createRuntime(completed, services)
+      expect(await runtime.execute('info', 'https://example.com/book')).toMatchObject({ name: '书名', tocUrl: 'https://example.com/toc' })
+      html = '<div class="toc"><a href="/toc">目录</a></div>'
+      await expect(runtime.execute('info', 'https://example.com/book')).rejects.toMatchObject({ code: 'parse', context: { field: 'book.name' } })
+      html = '<h1 class="title">书名</h1>'
+      await expect(runtime.execute('info', '')).rejects.toMatchObject({ code: 'parse', context: { field: 'book.tocUrl' } })
+      expect(await runtime.execute('info', 'https://example.com/book')).toMatchObject({ tocUrl: 'https://example.com/book' })
+      html = '<main class="books"><div class="book"><a href="/book/1">一本书</a></div></main>'
+      expect(await runtime.execute('find', 'https://example.com/list/{{page}}', 2)).toEqual([
+        { bookUrl: 'https://example.com/book/1', name: '一本书', tocUrl: 'https://example.com/book/1', author: '', kind: '', coverUrl: '', intro: '', wordCount: '', type: '0', latestChapterTitle: '' },
+      ])
+      expect(requests.at(-1)).toBe('https://example.com/list/2')
+      html = '<main class="books"></main>'
+      expect(await runtime.execute('find', 'https://example.com/list/{{page}}', 2)).toEqual([])
+      html = '<div></div>'
+      await expect(runtime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'find.list' } })
+      html = '<main class="books"><div class="book"><a>缺地址</a></div></main>'
+      await expect(runtime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'find.book' } })
+    }
+    finally {
+      await dom.happyDOM.close()
+    }
+  })
+
   it.each(matrix)('$method find=$find login=$login：预览与写入一致，实际骨架执行明确未完成', async ({ method, find, login }) => {
     const project = sandbox()
     const name = '示例 "书源" \ 路径'
@@ -158,10 +214,10 @@ describe('非交互生成与源开发流程', () => {
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
     expect(readFileSync(join(todo.report.path, 'response-1.html'), 'utf8')).toBe(html)
-    const implementation = `import type { SourceContext } from '#src/core/runtime'
-import type { Q } from '#src/core/html'
-import { defineSource } from '#src/core/source'
-import { resolveUrl } from '#src/core/parsing'
+    const implementation = `import type { SourceContext } from '#src/types/index'
+import type { Q } from '#src/types/index'
+import { defineSource } from '#src/source-kit/source-definition'
+import { resolveUrl } from '#src/source-kit/url'
 function book(ctx: SourceContext, page: Q) {
   const name = page.find('h1').text()
   ctx.require(name, 'book.name')

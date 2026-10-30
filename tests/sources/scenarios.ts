@@ -1,5 +1,5 @@
-import type { HttpOptions } from '#src/core/http'
 import type { Operation, Scenario } from '#src/node/run'
+import type { HttpOptions } from '#src/types/index'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

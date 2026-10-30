@@ -1,5 +1,5 @@
 import type { ScopedImport } from 'tsx/esm/api'
-import type { SourceMeta } from '#src/core/source'
+import type { SourceMeta } from '#src/types/index'
 import type { ResolvedMeta } from '../../qysg.config'
 import { deepStrictEqual } from 'node:assert'
 import { randomUUID } from 'node:crypto'
@@ -147,7 +147,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const outdir = resolveOutput(options.outdir ?? join(ROOT, 'dist'))
   const entries = readdirSync(SOURCES_DIR).filter(file => file.endsWith('.ts')).sort()
   const inputs = [
-    ...['src', 'src/core', 'src/app', 'src/node', 'scripts', 'tests', 'docs', 'node_modules', '.agents', '.codex', '.rsp', '.git', 'qysg.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'].map(path => join(ROOT, path)),
+    ...['src', 'src/source-kit', 'src/types', 'src/app', 'src/node', 'scripts', 'tests', 'docs', 'node_modules', '.agents', '.codex', '.rsp', '.git', 'qysg.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'].map(path => join(ROOT, path)),
     SOURCES_DIR,
     TEMPLATES_DIR,
     ...entries.map(file => join(SOURCES_DIR, file)),

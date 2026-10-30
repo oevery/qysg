@@ -11,7 +11,7 @@
 
 ### App 能力边界
 
-源能力由 [SourceMethods / SourceOperations](../../src/core/source.ts) 定义，经 [App 安装器](../../src/app/install.ts) 注册；App 类型或名称列表中出现某个函数，不等于源已可实现或原生已验收。
+源能力由 [SourceMethods / SourceOperations](../../src/types/source.ts) 定义，经 [App 安装器](../../src/app/install.ts) 注册；[App 类型或名称列表](../../src/app/protocol.ts)中出现某个函数，不等于源已可实现或原生已验收。
 
 | 范围 | 当前边界 |
 | --- | --- |
@@ -36,6 +36,11 @@
 - `getBuildNumber()` 原样返回原生 buildNumber，不自动归一化。上游提到大于 1000 去首位及 iOS TestFlight 显示版本可能不变，版本比较须核实约定，不能仅依赖显示版本。
 - HTTP 头以大小写不敏感方式合并，显式头优先于默认值；POST 的显式 contentType 选项优先于头并同步到原生参数。仅普通 HTTP(S) URL 合成默认 Origin/Referer；http2/https2 原样传原生，不合成伪 null 来源。原生网络行为另行验收。
 - App 安装器先建立服务、默认或源级帮助及已实现函数，再执行平台就绪通知；已就绪时立即通知，延迟平台事件只通知一次。
+- 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；原生数值与映射只由 App 持有。安装边界映射成 text handler 的 0/1/2/3，FlutterJSBridge.text 保留旧数值入口。省略类别不输出，不按操作自动推断，也不增加调试事件。
+- 平台 SDK 与解析组合分属独立方向：`app/native.ts` 的命名参数浏览器入口隐藏原生位置参数并抛出带安全诊断的 BridgeError；旧桥接入口保留历史兜底。安装器为 Cache/Cookie 选择严格失败模式，runtime 将服务拒绝关联到操作，App 出口仍兼容兜底。爱丽丝在源内明确降级 Cookie/辅助缓存的 transport/unsupported 服务错误：Cookie 失败返回登录页，缓存失败不否定页面已确认的登录且仍按序尝试两次写入；取消、预算、超时及登录 HTTP 失败不降级。正常 null 不被改判为失败；原生返回形状未新增全面校验。
+- `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、发现分组、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
+- 书单组合在同一流程中检查源指定容器、选择条目并执行原有 skip/error 策略；containerField 明确容器诊断，error 要求 itemField 明确条目诊断，skip 无须条目字段，不隐藏诊断默认值。容器存在的空列表合法。单页/分页共用目录提取，分别保留原始链接非空、逐条名称与有效结果非空、仅分页容器检查三种既有边界，不把空中间页改判失败。正文组合统一选择器或解码片段的选取和副本清理，特殊动态正文的标记及回退仍归站点。
+- `requestPage` 组合 GET/POST 请求与页面解析，同时保留原响应供特殊正文提取；`fetchPage` 复用该入口。脚本仍不执行。生成器示例复用组合函数，解析与登录未完成时保留 implementation.todo。
 
 ### 本地执行与回放
 
@@ -55,6 +60,7 @@
 ### 开发命令与验证
 
 - 生成预览与写入使用相同骨架；预览不写盘，创建时校验身份、元数据、GET/POST 与能力开关，拒绝保留 ID、已有文件和大小写冲突，独占写入。未完成解析明确报告 implementation.todo，不用默认空结果冒充完成。
+- 生成器详情示例保留书名与目录地址的必填检查，目录回退需作者确认详情页确实兼作目录；发现示例使用公共书单映射，登录和解析仍有未完成保护。示例为多行可读代码，不声明占位选择器或回退适用于新站点。
 - verify 组合两套类型检查、目标源测试、显式或默认顶层场景、完整隔离构建及实际 HTML 的装配/请求/序列化检查；源测试负责独立语义预期。缺测试、缺场景、空测试或跳过必要检查均非通过；默认 dist 与历史 fixture 不变，临时构建清理。
 - 场景旁同名 .expected.json 绑定输入摘要、正文摘要/长度/段落数，在 Node 和实际 HTML 分别核对。支持 browser-accessibility-tree 观察及 fqsk 既有规范化；trim-lines-preserve-whitespace 统一换行并 trim 每行和整体首尾，保留行内空格及同名协议文本。非正文由源测试或冻结材料的字段/链接独立断言保障。
 - 默认缺预期或规则不支持如实报告 missing/unsupported，不单因此改变本地检查状态；--require-evidence 要求全部所选场景具备完整 recorded 交换和实际独立核对，缺项 incomplete，资料或核对错误 failed。live/device 的 not-run 不由时间、来源声明或本地 passed 推断升级。
@@ -64,8 +70,9 @@
 
 - UTF-8/GBK 编码拒绝不可表示字符和非法代理字符，不静默删除；旧编码标签签名保留，其他目标或非 UTF-8 源参数明确拒绝，不承诺全编码支持。网络响应按声明字符集严格解码，已知字符集和原始字节可随响应记录。
 - `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱；正文提取按容器与启发式过滤，不保证去除任意广告或判断 CSS 可见性，隐藏节点与独立预期仍由源负责。`extractContent` 保留段落/换行并在图片后换行；上游同行图片有段评语义，图片源须另验布局。
+- Q 的文本读取已 trim；属性 fallback 取首个非空原值，不额外 trim；地址读取使用显式基准和原 resolveUrl 规则，不推测站点地址。四源与生成器采用 document 与职责节点命名，pageNumber 表示页码；站点作者前缀、目录 fallback 和各字段原有地址基准不因字段读取收敛而改变。
 - fqsk 静态与动态正文均拒绝已知加载、验证/受限提示或对应标题页，不因正常叙述含提示词而失败；动态正文移除 aria-hidden="true" 子树，不承诺识别所有未知验证页。
-- 69xku 兼容静态正文及已确认的 Base64 UTF-8 脚本数据格式，只取数据、严格解码，不执行站点脚本，不依赖 Node、atob 或新增 handler；未知格式/无效编码失败，POST 搜索参数与实际表单一致。
+- 69xku 兼容静态正文及已确认的 Base64 UTF-8 脚本数据格式，只取数据；通用严格解码归 encoding，脚本变量识别仍留源，不执行站点脚本，不依赖 Node、atob 或新增 handler。空值/无效编码仍失败，POST 搜索参数与实际表单一致。
 - po18x 目录检查已访问 URL、页数预算与后续页失败，章节按地址去重并保持连续索引；循环或未完成目录不能作为部分成功返回。
 
 ### 构建与输出
@@ -79,8 +86,9 @@
 - 同一目标由调用者串行构建，不保证并发写入、断电恢复或跨文件系统事务。
 
 ## Structure
-- sources 只依赖 core 的定义、模型与上下文，不直接依赖 App/Node；core 不依赖 App、Node 或站点，DOM 仅在执行时使用宿主环境。
-- App 拥有浏览器装配、原生桥接与序列化，Node 拥有本地运行、样本、构建、生成与命令编排；两端共用 core 运行时和 HTTP 策略，Node 工具不进入 App bundle，App 不依赖 Node。
+- `types` 只拥有真正共享的纯类型：内部模型、源元数据/定义/操作、运行上下文与服务、HTTP 请求响应/transport、DOM 查询结构契约和错误码；不依赖任何实现。模块私有类型仍归 App、Node 或具体源，简短局部参数就地维护。
+- sources 消费 `source-kit/index.ts` 的明确作者能力和 `types/index.ts` 的纯类型，不直接依赖 App/Node；source-kit 不依赖 App、Node 或站点，内部不回引公共入口。HTML、URL、编码、运行时、错误和定义工厂各按职责维护，DOM 仅在执行时使用宿主环境。
+- App 拥有函数协议/名称、浏览器装配、原生桥接与序列化，源契约仅保留拒绝旧顶层字段与 operations 混合的键约束，不引用 App 签名。Node 拥有本地运行、样本、构建、生成与命令编排；两端共用 source-kit 运行时和 HTTP 策略，Node 工具不进入 App bundle，App 不依赖 Node。
 - Node 命令复用执行、构建与样本服务，验证只组合已有能力，不复制站点解析、另建断言引擎或内置浏览器、模型、常驻服务；scripts 仅处理命令入口和退出码。
 
 实现与接口入口见 [CONTEXT](../../CONTEXT.md)，导入约定、依赖和检查规则见 [AGENTS](../../AGENTS.md)，根配置入口保留现有相对引用，开发步骤见[教程](../../guide.md)。接口签名随源码类型与 TSDoc 维护，验收证据保留在原 Change，不另建接口摘要或历史审查目录。

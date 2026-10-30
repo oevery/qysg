@@ -10,8 +10,8 @@ import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '#src/app/bridge'
-import { defineSource } from '#src/core/source'
 import { replayTransport } from '#src/node/run'
+import { defineSource } from '#src/source-kit/source-definition'
 import { assertRecordedResult, recordedCases } from '../sources/recorded'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -94,6 +94,7 @@ function loadPage(
 
   return {
     scope,
+    context,
     callHandler,
     availableAtReady,
     ready() {
@@ -185,6 +186,28 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(requests).toBe(2)
     const error = cycle.callHandler.mock.calls.find(([name]) => name === 'log')!
     expect(JSON.parse(error[1] as string)).toMatchObject({ code: 'pagination', field: 'chapter.cycle' })
+  })
+
+  it('po18x 实际 HTML 不依赖 Array.at，并保留最后一个下一页链接的语义', async () => {
+    const chapter = '<ul class="chapters"><li><a href="/read/1">第一章</a></li></ul>'
+    for (const pagination of [
+      '',
+      '<div class="page"><a href="/wrong">下一页</a><a href="/last">下一页</a></div>',
+      '<div class="page"><a href="/wrong">下一页</a><a>下一页</a></div>',
+    ]) {
+      const urls: unknown[] = []
+      const page = loadPage('po18x', (_method, url) => {
+        urls.push(url)
+        return response(urls.length === 1 ? chapter + pagination : '<ul class="chapters"><li><a href="/read/2">第二章</a></li></ul>')
+      })
+      runInContext('delete Array.prototype.at', page.context)
+      const chapters = JSON.parse(await page.scope.chapter('https://wap.po18x.vip/catalog/a'))
+      expect(chapters.map(item => item.name)).toEqual(pagination.includes('/last') ? ['第一章', '第二章'] : ['第一章'])
+      expect(urls).toEqual(pagination.includes('/last')
+        ? ['https://wap.po18x.vip/catalog/a', 'https://wap.po18x.vip/last']
+        : ['https://wap.po18x.vip/catalog/a'])
+      expect(page.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
+    }
   })
 
   it('alicesw 登录保留 App Cookie 和缓存边界，本地不以 fetch 模拟登录能力', async () => {

@@ -14,16 +14,34 @@ export default antfu({
     'no-console': 'off',
   },
 }, {
-  files: ['src/core/**/*.ts'],
+  files: ['src/source-kit/**/*.ts'],
   rules: {
     'no-restricted-imports': ['error', {
       paths: nodeBuiltins,
       patterns: [{
         regex: '^(?:node:|#src/(?:app|node|sources)(?:/|$)|(?:\\.\\.?/)+(?:src/)?(?:app|node|sources)(?:/|$))',
-        message: 'core 只能依赖核心与标准 DOM 契约，不能反向依赖 App、Node 工具或站点。',
+        message: 'source-kit 只能依赖共享类型与标准 DOM 契约，不能反向依赖 App、Node 工具或站点。',
       }],
     }],
     'no-restricted-globals': ['error', 'window', 'flutterBridge', 'http', 'cache', 'cookie', 'process'],
+  },
+}, {
+  files: ['src/types/**/*.ts'],
+  rules: {
+    'no-restricted-imports': ['error', {
+      paths: nodeBuiltins,
+      patterns: [{
+        regex: '^(?:node:|#src/(?!types(?:/|$))|(?:\\.\\.?/)+(?:src/)?(?:source-kit|app|node|sources)(?:/|$))',
+        message: '共享纯类型不能依赖实现模块。',
+      }],
+    }],
+    'no-restricted-syntax': ['error', {
+      selector: 'ImportDeclaration[importKind!="type"]',
+      message: '共享类型只使用 import type，不加载运行时实现。',
+    }, {
+      selector: 'ExportNamedDeclaration[exportKind!="type"]',
+      message: '共享类型不导出运行时值。',
+    }],
   },
 }, {
   files: ['src/sources/**/*.ts'],
@@ -33,7 +51,7 @@ export default antfu({
       paths: nodeBuiltins,
       patterns: [{
         regex: '^(?:node:|#src/(?:node|app)(?:/|$)|(?:\\.\\.?/)+(?:src/)?(?:node|app)(?:/|$))',
-        message: '书源只消费 core 的操作契约，不直接导入 App 适配或 Node 工具。',
+        message: '书源只消费 source-kit 与共享类型，不直接导入 App 适配或 Node 工具。',
       }],
     }],
   },

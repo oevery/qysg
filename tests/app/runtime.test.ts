@@ -1,15 +1,56 @@
 // @vitest-environment node
 
 import { execFileSync } from 'node:child_process'
+import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FlutterJSBridge } from '#src/app/bridge'
 import { installApp } from '#src/app/install'
-import { defineSource } from '#src/core/source'
+import { defineSource } from '#src/source-kit/source-definition'
 
 const meta = { id: 'contract', name: '契约', url: 'https://example.com' }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('源契约与 App 适配', () => {
+  it('具名调试仅在真实安装边界映射数字，不推断或新增调试输出', async () => {
+    const dom = new Window()
+    const callHandler = vi.fn().mockResolvedValue(null)
+    const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
+    vi.stubGlobal('document', dom.document)
+    vi.stubGlobal('window', target)
+    try {
+      installApp(defineSource({
+        ...meta,
+        operations: {
+          async search(ctx) {
+            ctx.parsePage('<p>列表</p>', 'list')
+            ctx.parsePage('<p>详情</p>', 'info')
+            ctx.parsePage('<p>目录</p>', 'chapter')
+            ctx.parsePage('<p>正文</p>', 'content')
+            return []
+          },
+          async info(ctx, bookUrl) {
+            ctx.parsePage('<p>未指定调试</p>')
+            return { bookUrl, name: '无调试', author: '', kind: '', coverUrl: '', intro: '', tocUrl: bookUrl, wordCount: '', type: '0', latestChapterTitle: '' }
+          },
+        },
+      }))
+      expect(await target.search('key', 1)).toBe('[]')
+      await target.info('https://example.com/book')
+      expect(callHandler.mock.calls.filter(([handler]) => handler === 'text')).toEqual([
+        ['text', 0, '<p>列表</p>'],
+        ['text', 1, '<p>详情</p>'],
+        ['text', 2, '<p>目录</p>'],
+        ['text', 3, '<p>正文</p>'],
+      ])
+      await new FlutterJSBridge().text(0, '数值入口兼容')
+      expect(callHandler).toHaveBeenLastCalledWith('text', 0, '数值入口兼容')
+    }
+    finally {
+      await dom.happyDOM.close()
+    }
+  })
+
   it('纯 Node 可导入四源与桥接模块，不创建原生服务或全局函数', () => {
     const script = [
       'const keys = ["window", "http", "flutterBridge", "cache", "cookie", "search"];',

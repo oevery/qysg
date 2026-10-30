@@ -102,35 +102,122 @@ export function generateTemplate(opts: TemplateOptions): string {
     testSeeds: { search: { key: '我的', page: 1 }, info: `${baseUrl}/book/1/`, chapter: `${baseUrl}/book/1/`, content: `${baseUrl}/book/1/1.html`, ...(hasFind ? { find: `${baseUrl}/list/{{page}}/` } : {}) },
   }
   const lines = [
-    'import { defineSource } from \'#src/core/source\'',
-    'import { resolveUrl } from \'#src/core/parsing\'',
+    `import { bookList, createBook, defineSource, extractChapters, ${hasFind ? 'findGroup, ' : ''}readContent, ${hasFind ? 'resolvePagination, ' : ''}resolveUrl } from '#src/source-kit/index'`,
     '',
     `const baseUrl = ${JSON.stringify(baseUrl)}`,
     '',
     'export default defineSource({',
-    ...Object.entries(metadata).map(([key, value]) => `  ${key}: ${JSON.stringify(value)},`),
+    ...Object.entries(metadata).map(([key, value]) => `  ${key}: ${JSON.stringify(value, null, 2).replace(/\n/g, '\n  ')},`),
     '  operations: {',
-    '    async search(ctx, key, page) {',
+    '    async search(ctx, key, pageNumber) {',
     '      // TODO: 根据实际接口与页面完成解析，然后移除 implementation.todo 检查。',
   ]
   if (searchMethod === 'POST') {
-    lines.push('      const res = await ctx.http.post(resolveUrl(baseUrl, \'/search\'), { headers: { \'Content-Type\': \'application/x-www-form-urlencoded\' }, body: \'keyword=\' + encodeURIComponent(key) })')
-    lines.push('      ctx.parsePage(res.data, 0)')
+    lines.push(
+      '      const { page: document } = await ctx.requestPage(resolveUrl(baseUrl, \'/search\'), {',
+      '        method: \'post\',',
+      '        debugType: \'list\',',
+      '        headers: { \'Content-Type\': \'application/x-www-form-urlencoded\' },',
+      '        body: \'keyword=\' + encodeURIComponent(key),',
+      '      })',
+    )
   }
   else {
-    lines.push('      await ctx.fetchPage(resolveUrl(baseUrl, \'/search?q=\' + encodeURIComponent(key) + \'&page=\' + page), 0)')
+    lines.push('      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search?q=\' + encodeURIComponent(key) + \'&page=\' + pageNumber), \'list\')')
   }
-  lines.push('      ctx.require(false, \'implementation.todo\')', '      return []', '    },')
-  for (const [operation, argument, statement, debug] of [['info', 'bookUrl', 'throw new Error("TODO: info")', 1], ['chapter', 'tocUrl', 'return []', 2], ['content', 'url', 'return \'\'', 3]]) {
-    lines.push(`    async ${operation}(ctx, ${argument}) {`, `      await ctx.fetchPage(${argument}, ${debug})`, '      ctx.require(false, \'implementation.todo\')', `      ${statement}`, '    },')
-  }
+  lines.push(
+    '      ctx.require(false, \'implementation.todo\')',
+    '      return bookList(ctx, document, (item) => {',
+    '        const titleLink = item.find(\'a\')',
+    '        return {',
+    '          name: titleLink.text(),',
+    '          bookUrl: titleLink.url(baseUrl),',
+    '        }',
+    '      }, {',
+    '        container: \'.books\',',
+    '        items: \'.book\',',
+    '        containerField: \'search.list\',',
+    '        invalid: \'error\',',
+    '        itemField: \'search.book\',',
+    '      })',
+    '    },',
+    '',
+    '    async info(ctx, bookUrl) {',
+    '      const document = await ctx.fetchPage(bookUrl, \'info\')',
+    '      ctx.require(false, \'implementation.todo\')',
+    '      // TODO: 确认详情页确实兼作目录后再保留 bookUrl 回退，否则改为实际目录地址。',
+    '      const tocUrl = document.find(\'.toc a\').url(baseUrl) || bookUrl',
+    '      const book = createBook({',
+    '        bookUrl,',
+    '        name: document.find(\'.title\').text(),',
+    '        tocUrl,',
+    '      })',
+    '      ctx.require(book.name, \'book.name\')',
+    '      ctx.require(book.tocUrl, \'book.tocUrl\')',
+    '      return book',
+    '    },',
+    '',
+    '    async chapter(ctx, tocUrl) {',
+    '      const document = await ctx.fetchPage(tocUrl, \'chapter\')',
+    '      ctx.require(false, \'implementation.todo\')',
+    '      return extractChapters(ctx, document, {',
+    '        baseUrl,',
+    '        container: \'.chapters\',',
+    '        items: \'.chapters a\',',
+    '        validation: \'links\',',
+    '      })',
+    '    },',
+    '',
+    '    async content(ctx, url) {',
+    '      const document = await ctx.fetchPage(url, \'content\')',
+    '      ctx.require(false, \'implementation.todo\')',
+    '      return readContent(ctx, document, \'.content\')',
+    '    },',
+  )
   if (hasFind) {
-    lines.push('    async getfinds() { return [{ title: \'分类\', url: \'\' }, { title: \'分类一\', url: baseUrl + \'/list/1/{{page}}/\', type: 0 as const }, { title: \'分类二\', url: baseUrl + \'/list/2/{{page}}/\', type: 0 as const }] },')
-    lines.push('    async find(ctx, url, page) {', '      await ctx.fetchPage(url.replace(\'{{page}}\', String(page)))', '      ctx.require(false, \'implementation.todo\')', '      return []', '    },')
+    lines.push(
+      '',
+      '    async getfinds() {',
+      '      return findGroup(\'分类\', [',
+      '        [\'分类一\', baseUrl + \'/list/1/{{page}}/\'],',
+      '        [\'分类二\', baseUrl + \'/list/2/{{page}}/\'],',
+      '      ])',
+      '    },',
+      '',
+      '    async find(ctx, url, pageNumber) {',
+      '      const document = await ctx.fetchPage(resolvePagination(url, pageNumber))',
+      '      ctx.require(false, \'implementation.todo\')',
+      '      return bookList(ctx, document, (item) => {',
+      '        const titleLink = item.find(\'a\')',
+      '        const bookUrl = titleLink.url(baseUrl)',
+      '        return {',
+      '          bookUrl,',
+      '          name: titleLink.text(),',
+      '          tocUrl: bookUrl,',
+      '        }',
+      '      }, {',
+      '        container: \'.books\',',
+      '        items: \'.book\',',
+      '        containerField: \'find.list\',',
+      '        invalid: \'error\',',
+      '        itemField: \'find.book\',',
+      '      })',
+      '    },',
+    )
   }
   if (hasLogin) {
-    lines.push('    async getloginurl(ctx) { const cookies = await ctx.cookie.get(baseUrl); return cookies && cookies.length > 50 ? baseUrl : resolveUrl(baseUrl, \'/login.html\') },')
-    lines.push('    async login(ctx) { const res = await ctx.http.get(baseUrl); return res.data.includes(\'退出登录\') },')
+    lines.push(
+      '',
+      '    async getloginurl(ctx) {',
+      '      ctx.require(false, \'implementation.todo\')',
+      '      return resolveUrl(baseUrl, \'/login.html\')',
+      '    },',
+      '',
+      '    async login(ctx) {',
+      '      ctx.require(false, \'implementation.todo\')',
+      '      return false',
+      '    },',
+    )
   }
   lines.push('  },', '})', '')
   return lines.join('\n')

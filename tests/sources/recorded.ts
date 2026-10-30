@@ -1,5 +1,5 @@
-import type { Book } from '#src/core/source'
 import type { Scenario } from '#src/node/run'
+import type { Book } from '#src/types/index'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'

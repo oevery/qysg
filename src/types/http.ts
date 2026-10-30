@@ -1,6 +1,3 @@
-/** 书源调试输出：搜索、详情、目录、正文。 */
-export type DebugType = 0 | 1 | 2 | 3
-
 /**
  * HTTP 请求响应对象
  *
@@ -45,21 +42,4 @@ export interface HttpOptions {
 /** 由 App 或本地环境提供的请求边界。 */
 export interface HttpTransport {
   request: (method: 'get' | 'head' | 'post', url: string, opts?: HttpOptions) => Promise<HttpResponse | null>
-}
-
-/** App 与本地环境共享显式头、来源与 POST 类型规则。 */
-export function requestHeaders(url: string, opts: HttpOptions, post: boolean, defaultUA: string) {
-  const headers: Record<string, string> = {}
-  for (const [key, value] of Object.entries(opts.headers ?? {}))
-    headers[key.toLowerCase()] = value
-  headers['user-agent'] ??= defaultUA
-  const parsed = new URL(url)
-  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-    headers.origin ??= parsed.origin
-    headers.referer ??= `${parsed.origin}/`
-  }
-  const contentType = post ? opts.contentType ?? headers['content-type'] ?? '' : ''
-  if (post && (opts.contentType !== undefined || 'content-type' in headers))
-    headers['content-type'] = contentType
-  return { headers, contentType }
 }

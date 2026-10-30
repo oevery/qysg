@@ -455,7 +455,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
     writeFileSync(join(project, 'src/evidence-reference.ts'), workingSource)
-    writeFileSync(join(project, 'src/sources/fqsk.ts'), `import { defineSource } from '#src/core/source'
+    writeFileSync(join(project, 'src/sources/fqsk.ts'), `import { defineSource } from '#src/source-kit/source-definition'
 import reference from '../evidence-reference'
 export default defineSource({
   ...reference,

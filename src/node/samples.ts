@@ -1,9 +1,9 @@
-import type { SourceDefinition } from '#src/core/source'
+import type { SourceDefinition } from '#src/types/index'
 import type { Exchange, Operation, RunOptions, RunResult, Scenario } from './run'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { SourceError } from '#src/core/runtime'
+import { SourceError } from '#src/source-kit/errors'
 import { FIXTURES_DIR } from './paths'
 import { runSource } from './run'
 

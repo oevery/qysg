@@ -1,4 +1,4 @@
-import type { SourceDefinition } from '#src/core/source'
+import type { SourceDefinition } from '#src/types/index'
 import type { Operation, RunOptions } from './run'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
