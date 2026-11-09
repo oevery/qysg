@@ -96,4 +96,4 @@
 ## Constraints
 - 开发环境为 Node.js 24、包清单固定的 pnpm 与现有锁文件；运行产物面向 App WebView，不引入 Node 专属能力。默认不依赖远程 jQuery，新增外部脚本须有具体消费需求。
 - 正式 fixture 位于 `tests/fixtures/<id>/`，由默认源测试和实际 HTML 经[显式清单](../../tests/sources/recorded.ts)核对同一独立事实，不依赖忽略目录或临时脚本，缺必需样本失败而非跳过。非正文核对书名、链接和完整目录全部有序标题/链接，正文核对独立预期；正式提升保留响应字节、来源、编码、已知时间及必要脱敏元数据，历史样本和必要合成反例继续保留。
-- 构建不能代替类型检查，离线检查不能代替在线站点或 App 验收，也不证明 AI 效率提升；局部样本不证明其他书籍或站点当前状态。采样授权与离线操作要求见 AGENTS；场景范围与格式见[正式回归说明](../../docs/guides/fixtures.md)，版本化结果与限制见 [source-live-acceptance](../changes/source-live-acceptance.md)。
+- 构建不能代替类型检查，离线检查不能代替在线站点或 App 验收，也不证明 AI 效率提升；局部样本不证明其他书籍或站点当前状态。采样授权与离线操作要求见 AGENTS；场景范围与格式见[正式回归说明](../../docs/guides/fixtures.md)，版本化结果与限制见 [source-live-acceptance](../archives/2026-10-31_source-live-acceptance.md)。
