@@ -29,6 +29,7 @@ qysg 把 TypeScript 书源打包为供轻悦时光 App 加载的 HTML，以及�
 
 ## 知识与工作入口
 
+- [RSP 架构模型](.rsp/architecture.json)：从项目概览进入模块依赖、开发验证、构建交付及 App／Node／平台就绪运行场景；[阅读说明与时序图](docs/architecture.md)区分调用、返回和事件回调。
 - [README](README.md)：项目用途、开发起点与任务入口。
 - [AGENTS.md](AGENTS.md)：操作规则、验证与授权边界、固定版本的 RSP Entry。
 - [项目设计](.rsp/specs/design.md)：当前架构与需要保留的契约。

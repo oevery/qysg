@@ -1,0 +1,857 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "qysg",
+      "title": "qysg",
+      "description": "维护轻悦时光书源、共享运行能力与本地开发工具。"
+    },
+    {
+      "id": "types",
+      "parent": "qysg",
+      "title": "types · 纯类型契约",
+      "description": "src/types：模型、源操作、上下文、HTTP 与 DOM 服务契约，不依赖实现。"
+    },
+    {
+      "id": "source-kit",
+      "parent": "qysg",
+      "title": "source-kit · 共享核心",
+      "description": "src/source-kit：定义工厂、解析组合、HTML、URL、编码、运行时、HTTP 策略和错误处理。"
+    },
+    {
+      "id": "sources",
+      "parent": "qysg",
+      "title": "sources · 四个书源",
+      "description": "src/sources：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。"
+    },
+    {
+      "id": "app",
+      "parent": "qysg",
+      "title": "App 适配",
+      "description": "src/app：拥有浏览器装配、App 协议与原生桥接，不依赖 Node 工具。"
+    },
+    {
+      "id": "install",
+      "parent": "app",
+      "title": "App 适配入口",
+      "description": "src/app/install.ts 与 protocol.ts：注册全局函数、创建运行时、序列化结果、兼容失败兜底并通知平台就绪。"
+    },
+    {
+      "id": "bridge",
+      "parent": "app",
+      "title": "bridge / native",
+      "description": "封装原生 handler、HTTP、Cookie、Cache 与浏览器能力。"
+    },
+    {
+      "id": "node",
+      "parent": "qysg",
+      "title": "Node 工具",
+      "description": "src/node：本地执行、生成、录制、证据、验证和构建；不进入 App bundle。"
+    },
+    {
+      "id": "cli",
+      "parent": "node",
+      "title": "scripts / CLI",
+      "description": "scripts 薄入口调用 Node 服务；source CLI 编排生成、执行、采样与验证命令。"
+    },
+    {
+      "id": "run",
+      "parent": "node",
+      "title": "Node 执行入口",
+      "description": "src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线严格回放，显式授权后可联网。"
+    },
+    {
+      "id": "evidence",
+      "parent": "node",
+      "title": "samples / evidence / record",
+      "description": "材料导入、源操作录制、摘要校验及 fixture 冻结；保留独立预期与来源。"
+    },
+    {
+      "id": "verify",
+      "parent": "node",
+      "title": "verify · 验证编排",
+      "description": "组合类型检查、源测试、场景回放、隔离构建与实际 HTML 契约检查。"
+    },
+    {
+      "id": "build",
+      "parent": "node",
+      "title": "build · 构建服务",
+      "description": "使用 esbuild 与 EJS 打包显式 App 入口，校验完整候选后切换专用输出目录。"
+    },
+    {
+      "id": "config",
+      "parent": "qysg",
+      "title": "qysg.config.ts",
+      "description": "拥有部署 BASE_URL、默认元数据及构建配置。"
+    },
+    {
+      "id": "fixtures",
+      "parent": "qysg",
+      "title": "fixtures · 离线证据",
+      "description": "tests/fixtures：响应、场景与独立预期；导入候选不自动成为正式正确答案。"
+    },
+    {
+      "id": "artifacts",
+      "parent": "qysg",
+      "title": "HTML / JSON 产物",
+      "description": "dist：每源 HTML、单源 JSON、all.json 和导入展示页；构建不自动发布。"
+    },
+    {
+      "id": "native-app",
+      "title": "轻悦时光 App",
+      "description": "外部系统：提供 WebView、原生 handler、网络、登录和阅读界面。"
+    },
+    {
+      "id": "sites",
+      "title": "书源站点",
+      "description": "外部系统：提供在线内容与页面结构；离线回放不能证明当前在线可用。"
+    },
+    {
+      "id": "hosting",
+      "title": "静态托管",
+      "description": "外部部署边界：独立发布 HTML / JSON 后，由配置的部署 URL 提供访问。"
+    }
+  ],
+  "relations": [
+    {
+      "id": "sources-kit",
+      "source": "sources",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "书源只通过明确作者入口复用定义与解析能力。",
+      "label": "复用作者能力"
+    },
+    {
+      "id": "sources-types",
+      "source": "sources",
+      "target": "types",
+      "type": "类型依赖",
+      "description": "使用共享模型及源上下文类型。",
+      "label": "使用源契约"
+    },
+    {
+      "id": "kit-types",
+      "source": "source-kit",
+      "target": "types",
+      "type": "类型依赖",
+      "description": "共享核心实现纯类型契约。",
+      "label": "实现共享契约"
+    },
+    {
+      "id": "install-types",
+      "source": "install",
+      "target": "types",
+      "type": "类型依赖",
+      "description": "按 SourceDefinition 与 SourceMethods 装配出口。",
+      "label": "使用操作类型"
+    },
+    {
+      "id": "run-types",
+      "source": "run",
+      "target": "types",
+      "type": "类型依赖",
+      "description": "使用相同源定义与传输契约。",
+      "label": "使用执行契约"
+    },
+    {
+      "id": "install-kit",
+      "source": "install",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "创建共享运行时并注入 App 服务。",
+      "label": "创建运行时"
+    },
+    {
+      "id": "install-bridge",
+      "source": "install",
+      "target": "bridge",
+      "type": "代码依赖",
+      "description": "装配 HTTP、Cookie、Cache、调试和通知服务。",
+      "label": "注入 App 服务"
+    },
+    {
+      "id": "bridge-kit",
+      "source": "bridge",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "复用共享 HTTP 请求头策略。",
+      "label": "复用 HTTP 策略"
+    },
+    {
+      "id": "cli-run",
+      "source": "cli",
+      "target": "run",
+      "type": "命令调用",
+      "description": "执行源操作或离线场景。",
+      "label": "执行操作"
+    },
+    {
+      "id": "cli-evidence",
+      "source": "cli",
+      "target": "evidence",
+      "type": "命令调用",
+      "description": "导入、录制并冻结样本。",
+      "label": "导入与录制"
+    },
+    {
+      "id": "cli-verify",
+      "source": "cli",
+      "target": "verify",
+      "type": "命令调用",
+      "description": "执行源验证汇总。",
+      "label": "验证书源"
+    },
+    {
+      "id": "cli-build",
+      "source": "cli",
+      "target": "build",
+      "type": "命令调用",
+      "description": "scripts/build.ts 调用构建服务。",
+      "label": "启动构建"
+    },
+    {
+      "id": "run-kit",
+      "source": "run",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "注入独立 DOM 与 transport，共用运行时及 HTTP 策略。",
+      "label": "创建运行时"
+    },
+    {
+      "id": "run-fixtures",
+      "source": "run",
+      "target": "fixtures",
+      "type": "离线回放",
+      "description": "消费加载后的场景与响应，严格匹配请求和次序，不回退网络。",
+      "label": "回放响应"
+    },
+    {
+      "id": "evidence-run",
+      "source": "evidence",
+      "target": "run",
+      "type": "代码依赖",
+      "description": "录制通过实际源操作获得请求与响应。",
+      "label": "录制实际操作"
+    },
+    {
+      "id": "evidence-fixtures",
+      "source": "evidence",
+      "target": "fixtures",
+      "type": "材料写入",
+      "description": "独占创建样本与正式冻结材料，不覆盖历史 fixture。",
+      "label": "冻结材料"
+    },
+    {
+      "id": "verify-run",
+      "source": "verify",
+      "target": "run",
+      "type": "代码依赖",
+      "description": "复用场景运行和回放 transport。",
+      "label": "回放场景"
+    },
+    {
+      "id": "verify-evidence",
+      "source": "verify",
+      "target": "evidence",
+      "type": "代码依赖",
+      "description": "核对场景来源及正文独立预期。",
+      "label": "核对独立预期"
+    },
+    {
+      "id": "verify-build",
+      "source": "verify",
+      "target": "build",
+      "type": "隔离构建",
+      "description": "在临时输出中生成完整产物并验证实际 HTML，不替换默认 dist。",
+      "label": "构建临时产物"
+    },
+    {
+      "id": "verify-fixtures",
+      "source": "verify",
+      "target": "fixtures",
+      "type": "证据核对",
+      "description": "读取场景与独立预期，缺少必要材料不算通过。",
+      "label": "读取验证证据"
+    },
+    {
+      "id": "build-source",
+      "source": "build",
+      "target": "sources",
+      "type": "构建输入",
+      "description": "发现全部源、校验元数据并打包源及其 source-kit 依赖。",
+      "label": "打包源定义"
+    },
+    {
+      "id": "build-install",
+      "source": "build",
+      "target": "install",
+      "type": "构建输入",
+      "description": "生成显式调用 installApp(source) 的浏览器入口。",
+      "label": "装配 App 入口"
+    },
+    {
+      "id": "build-config",
+      "source": "build",
+      "target": "config",
+      "type": "构建输入",
+      "description": "读取最新部署 URL 与默认元数据。",
+      "label": "读取构建配置"
+    },
+    {
+      "id": "build-artifacts",
+      "source": "build",
+      "target": "artifacts",
+      "type": "产物生成",
+      "description": "完整候选校验通过后整目录切换 HTML、JSON 和展示页。",
+      "label": "生成 HTML / JSON"
+    },
+    {
+      "id": "artifacts-hosting",
+      "source": "artifacts",
+      "target": "hosting",
+      "type": "独立发布",
+      "description": "托管发布需要单独执行，不由构建成功触发。",
+      "label": "独立发布"
+    },
+    {
+      "id": "native-hosting",
+      "source": "native-app",
+      "target": "hosting",
+      "type": "导入加载",
+      "description": "消费 JSON 导入索引并加载对应 HTML 到 WebView。",
+      "label": "导入 JSON / 加载 HTML"
+    },
+    {
+      "id": "install-source",
+      "source": "install",
+      "target": "sources",
+      "type": "运行装配",
+      "label": "装配源操作",
+      "description": "src/app/install.ts 接收源定义，注册全局出口，经共享运行时执行操作。"
+    },
+    {
+      "id": "run-source",
+      "source": "run",
+      "target": "sources",
+      "type": "运行装配",
+      "label": "执行源操作",
+      "description": "src/node/run.ts 接收源定义，经共享运行时执行操作；verify.ts 复用该入口验证结果。"
+    }
+  ],
+  "views": [
+    {
+      "id": "overview",
+      "title": "项目概览",
+      "node": "qysg",
+      "include": [
+        "sources",
+        "source-kit",
+        "install",
+        "run"
+      ],
+      "relationIds": [
+        "sources-kit",
+        "install-kit",
+        "run-kit",
+        "install-source",
+        "run-source"
+      ],
+      "boundary": "exclude"
+    },
+    {
+      "id": "runtime",
+      "title": "模块结构与依赖",
+      "node": "qysg",
+      "include": [
+        "types",
+        "source-kit",
+        "sources",
+        "install",
+        "bridge",
+        "run"
+      ],
+      "boundary": "exclude",
+      "relationTypes": [
+        "代码依赖",
+        "类型依赖"
+      ]
+    },
+    {
+      "id": "devloop",
+      "title": "本地开发与证据验证",
+      "node": "node",
+      "include": [
+        "cli",
+        "run",
+        "evidence",
+        "verify",
+        "build",
+        "fixtures"
+      ],
+      "boundary": "exclude"
+    },
+    {
+      "id": "delivery",
+      "title": "构建与交付",
+      "node": "qysg",
+      "include": [
+        "sources",
+        "source-kit",
+        "install",
+        "bridge",
+        "config",
+        "build",
+        "artifacts",
+        "hosting",
+        "native-app"
+      ],
+      "boundary": "exclude",
+      "relationTypes": [
+        "构建输入",
+        "产物生成",
+        "独立发布",
+        "导入加载",
+        "代码依赖"
+      ]
+    },
+    {
+      "id": "app-flow",
+      "title": "App 操作：调用与返回",
+      "node": "app",
+      "scenario": {
+        "participants": [
+          {
+            "id": "caller",
+            "node": "native-app",
+            "title": "App 调用方"
+          },
+          {
+            "id": "entry",
+            "node": "install",
+            "title": "App 全局出口"
+          },
+          {
+            "id": "runtime",
+            "node": "source-kit",
+            "title": "运行时实例"
+          },
+          {
+            "id": "source",
+            "node": "sources",
+            "title": "源操作函数"
+          },
+          {
+            "id": "transport",
+            "node": "bridge",
+            "title": "App HTTP 服务"
+          },
+          {
+            "id": "native",
+            "node": "native-app",
+            "title": "原生 HTTP handler"
+          }
+        ],
+        "steps": [
+          {
+            "id": "invoke",
+            "source": "caller",
+            "target": "entry",
+            "type": "call",
+            "label": "源函数调用",
+            "description": "App 按全局函数协议传入操作参数。"
+          },
+          {
+            "id": "execute",
+            "source": "entry",
+            "target": "runtime",
+            "type": "call",
+            "label": "execute",
+            "description": "全局出口等待共享运行时完成。"
+          },
+          {
+            "id": "dispatch",
+            "source": "runtime",
+            "target": "source",
+            "type": "call",
+            "label": "operations(ctx)",
+            "description": "将调用级上下文传给源操作函数。"
+          },
+          {
+            "id": "request",
+            "source": "source",
+            "target": "runtime",
+            "type": "call",
+            "label": "请求页面",
+            "description": "通过注入的 ctx.http 或 requestPage 请求页面。"
+          },
+          {
+            "id": "transport-call",
+            "source": "runtime",
+            "target": "transport",
+            "type": "call",
+            "label": "transport.request",
+            "description": "上下文调用注入的 App transport。"
+          },
+          {
+            "id": "native-call",
+            "source": "transport",
+            "target": "native",
+            "type": "call",
+            "label": "callHandler(http)",
+            "description": "按原生协议传递方法、URL、请求体与请求头。"
+          },
+          {
+            "id": "native-return",
+            "source": "native",
+            "target": "transport",
+            "type": "return",
+            "label": "原生响应",
+            "description": "原生调用的 Promise 返回响应；拒绝时沿调用链传播错误。",
+            "replyTo": "native-call"
+          },
+          {
+            "id": "transport-return",
+            "source": "transport",
+            "target": "runtime",
+            "type": "return",
+            "label": "HTTP 响应",
+            "description": "App transport 将响应交回上下文进行状态和形状检查。",
+            "replyTo": "transport-call"
+          },
+          {
+            "id": "response",
+            "source": "runtime",
+            "target": "source",
+            "type": "return",
+            "label": "响应 / 页面",
+            "description": "ctx.http 返回经检查的响应；requestPage 同时解析页面。",
+            "replyTo": "request"
+          },
+          {
+            "id": "source-return",
+            "source": "source",
+            "target": "runtime",
+            "type": "return",
+            "label": "解析结果",
+            "description": "源操作返回内部模型或正文。",
+            "replyTo": "dispatch"
+          },
+          {
+            "id": "runtime-return",
+            "source": "runtime",
+            "target": "entry",
+            "type": "return",
+            "label": "操作结果",
+            "description": "运行时检查后返回结果；失败时抛出带上下文的错误。",
+            "replyTo": "execute"
+          },
+          {
+            "id": "result",
+            "source": "entry",
+            "target": "caller",
+            "type": "return",
+            "label": "协议结果",
+            "description": "列表等 JSON 序列化，正文、帮助、登录地址和登录结果按原契约返回。",
+            "replyTo": "invoke"
+          }
+        ]
+      }
+    },
+    {
+      "id": "replay-flow",
+      "title": "Node 回放：调用与返回",
+      "node": "node",
+      "scenario": {
+        "participants": [
+          {
+            "id": "runner",
+            "node": "run",
+            "title": "本地运行器"
+          },
+          {
+            "id": "runtime",
+            "node": "source-kit",
+            "title": "运行时实例"
+          },
+          {
+            "id": "source",
+            "node": "sources",
+            "title": "源操作函数"
+          },
+          {
+            "id": "transport",
+            "node": "run",
+            "title": "回放传输服务"
+          }
+        ],
+        "steps": [
+          {
+            "id": "execute",
+            "source": "runner",
+            "target": "runtime",
+            "type": "call",
+            "label": "execute",
+            "description": "运行器等待操作或停止信号。"
+          },
+          {
+            "id": "dispatch",
+            "source": "runtime",
+            "target": "source",
+            "type": "call",
+            "label": "operations(ctx)",
+            "description": "传入独立 DOM 与调用级服务上下文。"
+          },
+          {
+            "id": "request",
+            "source": "source",
+            "target": "runtime",
+            "type": "call",
+            "label": "请求页面",
+            "description": "通过注入的 ctx.http 或 requestPage 请求页面。"
+          },
+          {
+            "id": "transport-call",
+            "source": "runtime",
+            "target": "transport",
+            "type": "call",
+            "label": "transport.request",
+            "description": "进入预算封装，匹配场景请求和次序。"
+          },
+          {
+            "id": "transport-return",
+            "source": "transport",
+            "target": "runtime",
+            "type": "return",
+            "label": "录制响应",
+            "description": "严格匹配后返回响应；不匹配、缺响应或超时均失败。",
+            "replyTo": "transport-call"
+          },
+          {
+            "id": "response",
+            "source": "runtime",
+            "target": "source",
+            "type": "return",
+            "label": "响应 / 页面",
+            "description": "ctx.http 返回经检查的响应；requestPage 同时解析页面。",
+            "replyTo": "request"
+          },
+          {
+            "id": "source-return",
+            "source": "source",
+            "target": "runtime",
+            "type": "return",
+            "label": "解析结果",
+            "description": "源操作返回内部模型或正文。",
+            "replyTo": "dispatch"
+          },
+          {
+            "id": "runtime-return",
+            "source": "runtime",
+            "target": "runner",
+            "type": "return",
+            "label": "操作结果",
+            "description": "运行器随后检查回放响应全部消费完毕，再形成 RunResult。",
+            "replyTo": "execute"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ready-flow",
+      "title": "平台就绪：事件回调",
+      "node": "app",
+      "scenario": {
+        "participants": [
+          {
+            "id": "events",
+            "node": "native-app",
+            "title": "WebView 事件目标"
+          },
+          {
+            "id": "bridge",
+            "node": "bridge",
+            "title": "桥接就绪监听器"
+          },
+          {
+            "id": "native",
+            "node": "native-app",
+            "title": "原生就绪通知 handler"
+          }
+        ],
+        "steps": [
+          {
+            "id": "subscribe",
+            "source": "bridge",
+            "target": "events",
+            "type": "call",
+            "label": "注册就绪监听",
+            "description": "平台未就绪时使用 addEventListener 注册 ready 回调。"
+          },
+          {
+            "id": "callback",
+            "source": "events",
+            "target": "bridge",
+            "type": "event",
+            "label": "平台就绪事件",
+            "description": "flutterInAppWebViewPlatformReady 事件触发 ready 回调。"
+          },
+          {
+            "id": "notify",
+            "source": "bridge",
+            "target": "native",
+            "type": "call",
+            "label": "CookieJar 通知",
+            "description": "ready 设置 isReady 后通知原生；通知的处理结果不构成就绪判据。"
+          }
+        ]
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "node": "qysg",
+      "file": "CONTEXT.md"
+    },
+    {
+      "node": "qysg",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Boundaries"
+      ]
+    },
+    {
+      "node": "types",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Structure"
+      ]
+    },
+    {
+      "node": "source-kit",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "编码与站点解析"
+      ]
+    },
+    {
+      "node": "sources",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "源定义与 App 出口"
+      ]
+    },
+    {
+      "node": "app",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "源定义与 App 出口"
+      ],
+      "scope": "subtree"
+    },
+    {
+      "node": "node",
+      "file": "guide.md"
+    },
+    {
+      "node": "cli",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "开发命令与验证"
+      ]
+    },
+    {
+      "node": "run",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "本地执行与回放"
+      ]
+    },
+    {
+      "node": "evidence",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "样本与证据"
+      ]
+    },
+    {
+      "node": "verify",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "开发命令与验证"
+      ]
+    },
+    {
+      "node": "fixtures",
+      "file": "docs/guides/fixtures.md"
+    },
+    {
+      "node": "build",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "构建与输出"
+      ]
+    },
+    {
+      "node": "config",
+      "file": "CONTEXT.md",
+      "headings": [
+        "实现入口"
+      ]
+    },
+    {
+      "node": "artifacts",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "构建与输出"
+      ]
+    },
+    {
+      "node": "native-app",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Boundaries",
+        "App 能力边界"
+      ]
+    },
+    {
+      "node": "sites",
+      "file": "docs/guides/sampling.md"
+    },
+    {
+      "node": "hosting",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Boundaries"
+      ]
+    },
+    {
+      "node": "qysg",
+      "file": "docs/architecture.md"
+    },
+    {
+      "node": "app",
+      "file": "docs/architecture.md"
+    },
+    {
+      "node": "source-kit",
+      "file": "docs/architecture.md"
+    },
+    {
+      "node": "run",
+      "file": "docs/architecture.md"
+    },
+    {
+      "node": "bridge",
+      "file": "docs/architecture.md"
+    }
+  ]
+}
