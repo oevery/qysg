@@ -95,9 +95,10 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
       }
     }
   }
-  if (data.oracle?.method !== 'browser-accessibility-tree' || !knownTime(data.oracle?.observedAt))
+  const readerLines = data.oracle?.method === 'reader-dom-lines' && data.oracle.normalization === 'visible-reader-lines'
+  if ((!readerLines && data.oracle?.method !== 'browser-accessibility-tree') || !knownTime(data.oracle?.observedAt))
     missing.push('expected.oracle')
-  if (!contentNormalizations.includes(data.oracle?.normalization))
+  if (!readerLines && !contentNormalizations.includes(data.oracle?.normalization))
     missing.push('expected.normalization')
   if (missing.length)
     return { missing: [...new Set(missing)], status: 'unsupported' as const }
@@ -108,9 +109,11 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
 /** 独立预期只比较冻结事实，不调用站点解析器或生成新答案。 */
 export function checkContentExpectation(value: unknown, expected: ContentExpectation) {
   requireEvidence(typeof value === 'string', 'evidence.content')
-  requireEvidence(contentNormalizations.includes(expected.oracle.normalization), 'evidence.normalization')
-  const semantic = expected.oracle.normalization === 'trim-lines-preserve-whitespace'
-    ? value.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim()).join('\n').trim()
+  const readerLines = expected.oracle.method === 'reader-dom-lines' && expected.oracle.normalization === 'visible-reader-lines'
+  requireEvidence(readerLines || contentNormalizations.includes(expected.oracle.normalization), 'evidence.normalization')
+  const visible = readerLines ? value.replace(/[\u200B\u200C\u2063]/g, '') : value
+  const semantic = readerLines || expected.oracle.normalization === 'trim-lines-preserve-whitespace'
+    ? visible.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim()).join('\n').trim()
     : value.replace(/^aabook_readfile\s*/i, '').replace(/\s+/g, '')
   requireEvidence(semantic.length === expected.semanticLength && digest(semantic) === expected.semanticSha256 && value.split('\r\n\r\n').length === expected.paragraphCount, 'evidence.content')
 }
@@ -231,7 +234,7 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
   loadScenario(join(input.root, input.manifest.evidence.scenarioFile!))
   const scenario = input.scenario
   const outdir = resolve(options.outdir ?? join(FIXTURES_DIR, scenario.sourceId))
-  const responses = scenario.exchanges.map((_, index) => `${name}-response-${index + 1}.html`)
+  const responses = scenario.exchanges.map((exchange, index) => `${name}-response-${index + 1}.${exchange.response.file?.toLowerCase().endsWith('.json') ? 'json' : 'html'}`)
   const files = [...responses, `${name}.expected.json`, `${name}.scenario.json`]
   if (existsSync(outdir)) {
     const existing = readdirSync(outdir).map(file => file.toLowerCase())

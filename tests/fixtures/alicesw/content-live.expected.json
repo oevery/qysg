@@ -6,11 +6,11 @@
   "semanticSha256": "96883011271ab2c4c8c188569c6741a31397ac2747928a0d7fe287f780333e9b",
   "paragraphCount": 469,
   "oracle": {
-    "method": "browser-accessibility-tree",
-    "observedAt": "2026-10-26T15:19:13.618Z",
-    "normalization": "trim-lines-preserve-whitespace"
+    "method": "reader-dom-lines",
+    "observedAt": "2026-12-01T14:58:31.789875+00:00",
+    "normalization": "visible-reader-lines"
   },
   "responseSha256": {
-    "content-live-response-1.html": "8c1bd755137c8ca50305ae806848dbae530c1a9b387ad33ed46d4b3905391bda"
+    "content-live-response-1.json": "b4513b5c6f5a97c4bf2ed507268a823d07701e37a0d3fffdea437b0f1b453c90"
   }
 }

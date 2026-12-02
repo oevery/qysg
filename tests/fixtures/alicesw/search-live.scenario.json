@@ -3,7 +3,7 @@
   "sourceId": "alicesw",
   "operation": "search",
   "args": [
-    "我的",
+    "明月",
     1
   ],
   "provenance": "recorded",
@@ -11,52 +11,38 @@
     {
       "request": {
         "method": "get",
-        "address": "https://www.alicesw.com/search.html?q=[redacted]&f=[redacted]&p=[redacted]",
-        "fingerprint": "626155149aaad7eb1e05fc9c9e9851c72fc63a1c20f6ee5eb743b9a633d233a2"
+        "address": "https://www.alicesw.com/api/v1/search/books?q=[redacted]&sort=[redacted]&page=[redacted]&page_size=[redacted]&zh=[redacted]",
+        "fingerprint": "2b354f33a66bc67f4431e130bc9adc9926089c70edb463a699ba042be0e41dd9"
       },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-01T15:11:48.218Z",
       "response": {
         "method": "get",
         "body": "",
+        "headers": {},
         "statusCode": 200,
         "statusMessage": "",
-        "headers": {
-          "content-type": [
-            "text/html; charset=utf-8"
-          ]
-        },
-        "file": "search-live-response-1.html",
-        "fileEncoding": "utf-8",
-        "charset": "utf-8"
-      },
-      "charset": "utf-8",
-      "capturedAt": "2026-10-26T15:29:35.352384+00:00"
+        "file": "search-live-response-1.json",
+        "fileEncoding": "utf-8"
+      }
     }
   ],
   "evidence": {
     "version": 1,
     "materials": [
       {
-        "file": "search-live-response-1.html",
+        "file": "search-live-response-1.json",
         "kind": "response",
         "provenance": "recorded",
-        "sha256": "f05f2ca274f3c124bd7971bc45f4137b7989395875e97098c9e861166b43cf6a",
-        "origin": {
-          "file": "imports/playwright/three-source-20261026/alicesw/prepared/search/response-1.html",
-          "sha256": "f05f2ca274f3c124bd7971bc45f4137b7989395875e97098c9e861166b43cf6a"
-        }
+        "sha256": "6901339bcdbb22e7119ec0fdb1aef0b214623a20356aff065aac4aa337d2e3c4"
       }
     ],
     "transformations": [
-      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
-      "capturedAt is MCP response-body export completion time, not network arrival time.",
-      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
-      "原始独立页面观察采集于源首次执行前；搜索书名在首次验收失败后经独立 DOM 序号审计修正，未从解析结果反推答案，正文预期未变。具体审计时间未记录。",
-      "Public pages were sampled using an isolated browser without personal login state.",
-      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+      "公开 GET；响应正文按原字节保留。时间取本机采样写盘时间；请求指纹按书源运行时默认头归一，未采集响应头。"
     ],
     "observation": {
       "file": "live.observations.json",
-      "sha256": "4909bfe53d1554f527f302f311b41ad2f609a5c3c14644261593e0f17b488ecf"
+      "sha256": "1d812b69294aab0056d16d1afee8eca82cfb7b81914959516bb3c39b06c99f68"
     }
   }
 }

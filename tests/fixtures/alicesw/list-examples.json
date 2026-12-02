@@ -1,0 +1,291 @@
+{
+  "note": "从 2026-12-01 公开响应摘取导航字段和各页第一本书；空页保留空数组。仅用于定向测试，不代表完整响应。",
+  "data": {
+    "categories": [
+      {
+        "id": 17,
+        "is_active": true,
+        "name": "校园",
+        "sort_order": 0
+      },
+      {
+        "id": 18,
+        "is_active": true,
+        "name": "玄幻",
+        "sort_order": 0
+      },
+      {
+        "id": 19,
+        "is_active": true,
+        "name": "乡村",
+        "sort_order": 0
+      },
+      {
+        "id": 20,
+        "is_active": true,
+        "name": "都市",
+        "sort_order": 0
+      },
+      {
+        "id": 21,
+        "is_active": true,
+        "name": "乱伦",
+        "sort_order": 0
+      },
+      {
+        "id": 22,
+        "is_active": true,
+        "name": "武侠",
+        "sort_order": 0
+      },
+      {
+        "id": 23,
+        "is_active": true,
+        "name": "系统",
+        "sort_order": 0
+      },
+      {
+        "id": 24,
+        "is_active": true,
+        "name": "穿越",
+        "sort_order": 0
+      },
+      {
+        "id": 25,
+        "is_active": true,
+        "name": "科幻",
+        "sort_order": 0
+      },
+      {
+        "id": 27,
+        "is_active": true,
+        "name": "同人",
+        "sort_order": 0
+      },
+      {
+        "id": 28,
+        "is_active": true,
+        "name": "奇幻",
+        "sort_order": 0
+      },
+      {
+        "id": 26,
+        "is_active": true,
+        "name": "明星",
+        "sort_order": 13
+      },
+      {
+        "id": 7,
+        "is_active": true,
+        "name": "百合",
+        "sort_order": 14
+      },
+      {
+        "id": 4,
+        "is_active": true,
+        "name": "重口",
+        "sort_order": 15
+      },
+      {
+        "id": 5,
+        "is_active": true,
+        "name": "反差",
+        "sort_order": 16
+      },
+      {
+        "id": 3,
+        "is_active": true,
+        "name": "纯爱",
+        "sort_order": 17
+      },
+      {
+        "id": 8,
+        "is_active": true,
+        "name": "萝莉",
+        "sort_order": 18
+      },
+      {
+        "id": 10,
+        "is_active": true,
+        "name": "伪娘",
+        "sort_order": 20
+      },
+      {
+        "id": 6,
+        "is_active": true,
+        "name": "凌辱",
+        "sort_order": 21
+      },
+      {
+        "id": 11,
+        "is_active": true,
+        "name": "媚黑",
+        "sort_order": 22
+      },
+      {
+        "id": 12,
+        "is_active": true,
+        "name": "NTR",
+        "sort_order": 23
+      },
+      {
+        "id": 13,
+        "is_active": true,
+        "name": "熟女",
+        "sort_order": 24
+      },
+      {
+        "id": 16,
+        "is_active": true,
+        "name": "言情",
+        "sort_order": 25
+      },
+      {
+        "id": 15,
+        "is_active": true,
+        "name": "调教",
+        "sort_order": 26
+      },
+      {
+        "id": 30,
+        "is_active": true,
+        "name": "耽美",
+        "sort_order": 27
+      },
+      {
+        "id": 2,
+        "is_active": true,
+        "name": "堕落",
+        "sort_order": 28
+      },
+      {
+        "id": 29,
+        "is_active": true,
+        "name": "经典",
+        "sort_order": 29
+      },
+      {
+        "id": 14,
+        "is_active": true,
+        "name": "其他",
+        "sort_order": 30
+      }
+    ],
+    "rank-blocks": [
+      {
+        "id": 18,
+        "is_active": true,
+        "periods": [
+          "day",
+          "week",
+          "month"
+        ],
+        "sort_order": 10,
+        "title": "热度榜"
+      },
+      {
+        "id": 19,
+        "is_active": true,
+        "periods": [
+          "day",
+          "week",
+          "month"
+        ],
+        "sort_order": 20,
+        "title": "新书榜"
+      },
+      {
+        "id": 20,
+        "is_active": true,
+        "periods": [
+          "day",
+          "week",
+          "month"
+        ],
+        "sort_order": 30,
+        "title": "飙升榜"
+      },
+      {
+        "id": 21,
+        "is_active": true,
+        "periods": [
+          "day",
+          "week",
+          "month",
+          "total"
+        ],
+        "sort_order": 40,
+        "title": "收藏榜"
+      },
+      {
+        "id": 22,
+        "is_active": true,
+        "periods": [],
+        "sort_order": 50,
+        "title": "字数榜"
+      }
+    ],
+    "search2": {
+      "items": [
+        {
+          "author_name": "撸撸截屏",
+          "book_no": 209653,
+          "id": 28464,
+          "original_author": "撸撸截屏",
+          "title": "无限穿书之明月",
+          "word_count": 158346
+        }
+      ]
+    },
+    "category2": {
+      "books": [
+        {
+          "book_no": 647865,
+          "id": 49356,
+          "is_imported": true,
+          "original_author": "会叫的火星",
+          "title": "全班地铁求生，只有我一个男生，多子多福(原作者重修版)",
+          "word_count": 33102
+        }
+      ]
+    },
+    "system-tag": {
+      "books": [
+        {
+          "book_no": 639926,
+          "id": 50422,
+          "title": "山村猎艳记"
+        }
+      ]
+    },
+    "rank2": {
+      "books": [
+        {
+          "book_no": 664801,
+          "id": 50302,
+          "is_imported": true,
+          "original_author": "KeepKong",
+          "title": "高冷又强势的妻子，成了黄毛小混混的飞机杯",
+          "word_count": 240931
+        }
+      ]
+    },
+    "latest": {
+      "books": [
+        {
+          "book_no": 980071,
+          "id": 49051,
+          "is_imported": false,
+          "title": "李富贵的幸福生活",
+          "word_count": 804055
+        }
+      ]
+    },
+    "empty-search": {
+      "items": []
+    },
+    "category-past-end": {
+      "books": []
+    }
+  }
+}

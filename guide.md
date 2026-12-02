@@ -74,6 +74,8 @@ pnpm --silent source new demo --name '示例书源' --url https://example.com --
 
 原 `FlutterJSBridge` 方法保留历史兜底，内部复用新入口。`AppCache`、`AppCookie` 默认保持旧空值约定，可通过 `{ failure: 'throw' }` 使用严格失败语义；正式安装器已选择严格模式，因此缓存/Cookie 调用失败不再被误当作正常空结果。正常返回 `null` 仍是正常返回。runtime 为服务失败提供操作上下文，App 全局出口继续既有兼容兜底，不新增原生错误协议。
 
+书源通过 `ctx.cache.get(key)` 和 `ctx.cache.set(key, value)` 读写 App 字符串存储。持久化键应带源标识，失效时间由书源根据数据更新频率决定。`ctx.cache.memory` 用于在同一运行时的操作之间复用临时字符串，书源负责限制数量；新实例从空表开始。Node 默认回放不注入原生缓存。
+
 书源测试放在 `tests/sources/<id>.test.ts`，以独立确认的书名、链接、章节或正文作为预期。运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；跨源改动运行 `pnpm test`，改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`。
 
 `pnpm typecheck:runtime` 严格检查核心、App 适配与全部四源，`pnpm typecheck:tools` 检查 Node 工具与相关测试，后者沿用基础非 strict 设置。当前两个命令不代表所有运行时测试均完成类型检查；打包成功也不等于类型正确。

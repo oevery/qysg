@@ -17,18 +17,27 @@ export interface ErrorContext {
 
 export interface RuntimeServices {
   transport: HttpTransport
+  sessionGet?: (url: string, session: WebViewSession) => Promise<SessionResponse | null>
   debug?: (type: DebugType, data: string) => unknown
   document?: Document
   check?: () => void
   maxPages?: number
   cookie?: { get: (url: string) => Promise<string | null> }
-  cache?: { set: (key: string, value: string) => Promise<unknown> }
+  cache?: {
+    get?: (key: string) => Promise<string | null>
+    set: (key: string, value: string) => Promise<unknown>
+  }
   notify?: (message: string) => unknown
 }
+
+/** 在书源站点的页面中使用 localStorage 凭据，请求结果不包含凭据。 */
+export interface WebViewSession { page: string, tokenKey: string, retryUnauthorizedAsGuest?: boolean }
+export type SessionResponse = Pick<HttpResponse, 'statusCode' | 'data'>
 
 export interface SourceContext {
   http: {
     get: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
+    getWithSession: (url: string, session: WebViewSession) => Promise<SessionResponse>
     head: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
     post: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
   }
@@ -38,6 +47,11 @@ export interface SourceContext {
   require: (condition: unknown, field: string, code?: SourceErrorCode) => void
   maxPages: number
   cookie: NonNullable<RuntimeServices['cookie']>
-  cache: NonNullable<RuntimeServices['cache']>
+  cache: {
+    /** 同一运行时实例的临时数据；书源限制自身键的数量。 */
+    memory: Map<string, string>
+    get: (key: string) => Promise<string | null>
+    set: (key: string, value: string) => Promise<unknown>
+  }
   notify: (message: string) => void
 }

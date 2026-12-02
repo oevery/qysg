@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createContext, runInContext } from 'node:vm'
+import { createContext, runInContext, runInNewContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '#src/app/bridge'
@@ -143,11 +143,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it.each([
-    ['alicesw', 'https://www.alicesw.com/novel/49989.html', '明月传'],
+    ['alicesw', 'https://www.alicesw.com/api/v1/books/47802', '明月传'],
     ['69xku', 'https://www.69xku.com/book/3571/', '我有墙头千千万'],
     ['po18x', 'https://wap.po18x.vip/book/123027/', '赌 （校园，1V1）'],
   ])('%s 迁移后详情通过实际 HTML，失败保持 App 兜底及诊断', async (id, url, name) => {
-    const fixture = readFileSync(new URL(`../fixtures/${id}/info.html`, import.meta.url), 'utf8')
+    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw' ? 'info-live-response-2.json' : 'info.html'}`, import.meta.url), 'utf8')
     const success = loadPage(id, () => response(fixture))
     expect(JSON.parse(await success.scope.info(url)).name).toBe(name)
     expect(success.scope.http).toBeUndefined()
@@ -160,11 +160,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it.each([
-    ['alicesw', 'https://www.alicesw.com/search.html?q=A%26B%2BC%23D&f=_all&p=1', ''],
+    ['alicesw', 'https://www.alicesw.com/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans', ''],
     ['69xku', 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
     ['po18x', 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
   ])('%s 实际 HTML 的特殊关键词请求没有截断', async (id, url, body) => {
-    const fixture = readFileSync(new URL(`../fixtures/${id}/search.html`, import.meta.url), 'utf8')
+    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw' ? 'search-live-response-1.json' : 'search.html'}`, import.meta.url), 'utf8')
     const page = loadPage(id, () => response(fixture))
     expect(JSON.parse(await page.scope.search('A&B+C#D', 1)).length).toBeGreaterThan(0)
     const call = page.callHandler.mock.calls.find(([name]) => name === 'http')!
@@ -210,12 +210,84 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     }
   })
 
-  it('alicesw 登录保留 App Cookie 和缓存边界，本地不以 fetch 模拟登录能力', async () => {
-    const page = loadPage('alicesw', () => response('<p>退出登录</p>'))
-    expect(await page.scope.getloginurl()).toBe('https://www.alicesw.com/login.html')
+  it('alicesw 仅为身份、目录和正文使用同源令牌，过期后仍可匿名阅读免费章', async () => {
+    const origin = 'https://www.alicesw.com'
+    const calls: [string, string | undefined][] = []
+    let token = 'test-session'
+    const page = loadPage('alicesw')
+    page.callHandler.mockImplementation(async (handler, ...args) => {
+      if (handler === 'http') {
+        const path = new URL(String(args[1])).pathname
+        calls.push([path, JSON.parse(String(args[3])).authorization])
+        if (path === '/api/v1/search/books')
+          return response(JSON.stringify({ data: { items: [] } }))
+        if (path === '/api/v1/chapters/23')
+          return response(JSON.stringify({ data: { can_read: true, content: '免费正文' } }))
+        return response('{}', 404)
+      }
+      if (handler !== 'webview')
+        return null
+      expect(args[0]).toBe(`${origin}/robots.txt`)
+      return runInNewContext(String(args[1]), {
+        document: page.scope.document,
+        location: { origin },
+        localStorage: { getItem: (key: string) => key === 'access_token' ? token : null },
+        XMLHttpRequest: class {
+          path = ''
+          status = 200
+          responseText = ''
+          open(_method: string, url: string) { this.path = new URL(url).pathname }
+          setRequestHeader(key: string, value: string) {
+            expect(key).toBe('Authorization')
+            calls.push([this.path, value])
+          }
+
+          send() {
+            if (token === 'expired') {
+              this.status = 401
+              return
+            }
+            switch (this.path) {
+              case '/api/v1/users/me':
+                this.responseText = JSON.stringify({ data: { id: 7 } })
+                break
+              case '/api/v1/books/17/chapters':
+                this.responseText = JSON.stringify({ data: [
+                  { chapter_no: 22, title: '已解锁', is_free: false, is_unlocked: true },
+                  { chapter_no: 23, title: '免费章', is_free: true, is_unlocked: false },
+                ] })
+                break
+              case '/api/v1/chapters/22':
+                this.responseText = JSON.stringify({ data: { can_read: true, content: '已解锁正文' } })
+                break
+              default:
+                this.status = 404
+            }
+          }
+        },
+      })
+    })
+    expect(await page.scope.getloginurl()).toBe('https://www.alicesw.com/login?redirect=%2F')
     expect(await page.scope.login()).toBe(true)
-    expect(page.callHandler.mock.calls).toContainEqual(['cookie.get', 'https://www.alicesw.com'])
-    expect(page.callHandler.mock.calls).toContainEqual(['cache.set', 'alicesw_login_status', 'true'])
+    const [paid, free] = JSON.parse(await page.scope.chapter(`${origin}/api/v1/books/17/chapters`))
+    expect(paid.isPay).toBe(true)
+    expect(await page.scope.content(paid.chapterId)).toBe('已解锁正文')
+    await page.scope.search('明月', 1)
+    token = 'expired'
+    expect(await page.scope.content(free.chapterId)).toBe('免费正文')
+    expect(await page.scope.login()).toBe(false)
+    expect(calls).toEqual([
+      ['/api/v1/users/me', 'Bearer test-session'],
+      ['/api/v1/books/17/chapters', 'Bearer test-session'],
+      ['/api/v1/chapters/22', 'Bearer test-session'],
+      ['/api/v1/search/books', undefined],
+      ['/api/v1/chapters/23', 'Bearer expired'],
+      ['/api/v1/chapters/23', undefined],
+      ['/api/v1/users/me', 'Bearer expired'],
+    ])
+    const guest = loadPage('alicesw', () => response('{}', 401))
+    expect(await guest.scope.login()).toBe(false)
+    expect(guest.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
   })
 
   it.each(['sort/1_1/', 'top/dayvisit_1/'])('po18x %s 实际 HTML 区分无效发现页与有效空列表', async (path) => {

@@ -6,7 +6,6 @@
     "https://www.alicesw.com/novel/49989.html"
   ],
   "provenance": "synthetic",
-  "note": "历史 HTML 的显式离线适配。请求为人工指定预期，200 为合成响应；原始网络状态、请求证据、字符集和采集时间未知，不证明在线或完整采集。",
   "exchanges": [
     {
       "request": {
@@ -14,16 +13,52 @@
         "address": "https://www.alicesw.com/novel/49989.html",
         "fingerprint": "25c26973aa46be3f8e9944b1f5c2f0ac889b08e44b0c418265a1d2cf46839965"
       },
+      "charset": null,
+      "capturedAt": null,
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "info-redirect.html"
+      }
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.alicesw.com/api/v1/books/by-no/766346?zh=[redacted]",
+        "fingerprint": "aa088ab63dba1704f5c2f221f567ad1643306b2cbf1fb3c3bb90d513cb98e0bb"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-01T15:11:44.862Z",
       "response": {
         "method": "get",
         "body": "",
         "headers": {},
         "statusCode": 200,
         "statusMessage": "",
-        "file": "info.html"
+        "file": "info-live-response-1.json",
+        "fileEncoding": "utf-8"
+      }
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.alicesw.com/api/v1/books/47802?zh=[redacted]",
+        "fingerprint": "81a6282d6e90e281408cbceabfe07398629499ab4def1b12a806bb30b4d966c2"
       },
-      "charset": null,
-      "capturedAt": null
+      "charset": "utf-8",
+      "capturedAt": "2026-12-01T15:11:46.269Z",
+      "response": {
+        "method": "get",
+        "body": "",
+        "headers": {},
+        "statusCode": 200,
+        "statusMessage": "",
+        "file": "info-live-response-2.json",
+        "fileEncoding": "utf-8"
+      }
     }
   ]
 }

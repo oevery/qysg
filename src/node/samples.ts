@@ -71,7 +71,7 @@ export function readScenario(file: string): ScenarioFile {
     if (!exchange?.request || !['get', 'head', 'post'].includes(exchange.request.method) || !/^[a-f0-9]{64}$/.test(exchange.request.fingerprint) || !Number.isInteger(exchange.response?.statusCode))
       throw new Error('无效请求或响应元数据')
     if (exchange.response.file !== undefined) {
-      if (!/^[\w-]+\.html$/i.test(exchange.response.file))
+      if (!/^[\w-]+\.(?:html|json)$/i.test(exchange.response.file))
         throw new Error('响应路径越界')
     }
     if (exchange.response.fileEncoding !== undefined) {

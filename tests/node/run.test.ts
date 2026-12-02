@@ -2,7 +2,7 @@
 
 import type { Scenario } from '#src/node/run'
 import type { HttpResponse } from '#src/types/index'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -28,9 +28,19 @@ function response(data: string, statusCode = 200): HttpResponse {
 
 describe('操作执行、匹配和诊断', () => {
   it.each([alice, xku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
-    const scenario: Scenario = source.id === 'fqsk'
-      ? { version: 1, sourceId: 'fqsk', operation: 'info', args: ['https://aabook.xyz/book-6580.html'], provenance: 'synthetic', exchanges: [exchange('get', 'https://aabook.xyz/book-6580.html', fixture('fqsk', 'info'))] }
-      : legacyScenario(source.id, 'info')
+    let scenario: Scenario
+    if (source.id === 'alicesw') {
+      const url = `${alice.url}/api/v1/books/47802`
+      const detail = readFileSync(new URL('../fixtures/alicesw/info-live-response-2.json', import.meta.url), 'utf8')
+      scenario = { version: 1, sourceId: source.id, operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', `${url}?zh=hans`, detail)] }
+    }
+    else if (source.id === 'fqsk') {
+      const url = 'https://aabook.xyz/book-6580.html'
+      scenario = { version: 1, sourceId: source.id, operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, fixture('fqsk', 'info'))] }
+    }
+    else {
+      scenario = legacyScenario(source.id, 'info')
+    }
     const recorded = await runSource(source, 'info', scenario.args, { transport: { request: vi.fn(async () => scenario.exchanges[0].response) } })
     const replayed = await runSource(source, 'info', scenario.args, { scenario })
     expect(recorded.status).toBe('success')
@@ -39,12 +49,12 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it.each([
-    [alice, 'https://www.alicesw.com/search.html?q=A%26B%2BC%23D&f=_all&p=1', undefined],
+    [alice, 'https://www.alicesw.com/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans', undefined],
     [xku, 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
     [po, 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
     [fqsk, 'https://aabook.xyz/search.html?searchword=A%26B%2BC%23D&page=1', undefined],
   ] as const)('$id 搜索保留特殊关键词的实际 URL/body', async (source, expectedUrl, expectedBody) => {
-    const request = vi.fn(async () => response(fixture(source.id, 'search')))
+    const request = vi.fn(async () => response(source.id === 'alicesw' ? readFileSync(new URL('../fixtures/alicesw/search-live-response-1.json', import.meta.url), 'utf8') : fixture(source.id, 'search')))
     const result = await runSource(source, 'search', ['A&B+C#D', 1], { transport: { request } })
     expect(result.status).toBe('success')
     const [method, url, opts] = request.mock.calls[0] as unknown as [string, string, { body?: string }]

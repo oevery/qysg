@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AppCache, FlutterJSBridge } from '#src/app/bridge'
 import { installApp } from '#src/app/install'
 import { AppBrowser, BridgeError } from '#src/app/native'
-import { SourceError } from '#src/source-kit/errors'
 import { createRuntime } from '#src/source-kit/runtime'
 import { defineSource } from '#src/source-kit/source-definition'
 import alicesw from '#src/sources/alicesw'
@@ -69,56 +68,55 @@ it('真实装配不会把缓存写失败当作登录成功，原生正常空返�
   expect(await target.login()).toBe(true)
 })
 
-it.each(['alicesw_login_status', 'alicesw_login_time'])('爱丽丝实际装配的辅助缓存 %s 失败不影响已确认登录', async (failedKey) => {
-  const callHandler = vi.fn(async (name: string, ...args: unknown[]) => {
-    if (name === 'http')
-      return { data: '<p>退出登录</p>', statusCode: 200, headers: {}, method: 'get', body: '', statusMessage: '' }
-    if (name === 'cache.set' && args[0] === failedKey)
-      throw new Error('private native failure')
-    return null
-  })
-  const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
-  vi.stubGlobal('window', target)
-  installApp(alicesw)
-  expect(await target.login()).toBe(true)
-  expect(callHandler.mock.calls.filter(([name]) => name === 'http' || name === 'cache.set')).toEqual([
-    ['http', 'get', alicesw.url, '', expect.any(String), true, ''],
-    ['cache.set', 'alicesw_login_status', 'true'],
-    ['cache.set', 'alicesw_login_time', expect.stringMatching(/^\d+$/)],
-  ])
-})
-
-it.each([null, '', 'a'.repeat(50), 'a'.repeat(51), new Error('private cookie failure')])('爱丽丝实际装配按 Cookie 结果选择登录入口：%s', async (cookie) => {
-  const callHandler = vi.fn(async (name: string) => {
-    if (name === 'cookie.get') {
-      if (cookie instanceof Error)
-        throw cookie
-      return cookie
-    }
-    return null
-  })
-  const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
-  vi.stubGlobal('window', target)
-  installApp(alicesw)
-  expect(await target.getloginurl()).toBe(typeof cookie === 'string' && cookie.length > 50 ? alicesw.url : `${alicesw.url}/login.html`)
-  expect(callHandler.mock.calls.filter(([name]) => name === 'cookie.get')).toEqual([['cookie.get', alicesw.url]])
-})
-
-it.each(['cancelled', 'budget', 'timeout'] as const)('爱丽丝服务降级不吞 %s 控制错误', async (code) => {
-  const transport = {
-    async request() {
-      return { data: '个人中心', statusCode: 200, headers: {}, method: 'get', body: '', statusMessage: '' }
+it('运行时缓存区分未命中、不可用和失败，实例内存独立', async () => {
+  const source = defineSource({ ...alicesw, operations: {
+    async gethelp(ctx) {
+      const previous = ctx.cache.memory.get('last') ?? 'cold'
+      ctx.cache.memory.set('last', 'warm')
+      return `${previous}/${await ctx.cache.get('key')}`
     },
+  } })
+  const transport = { request: vi.fn() }
+  const cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn() }
+  const runtime = createRuntime(source, { transport, cache })
+  expect(await runtime.execute('gethelp')).toBe('cold/null')
+  cache.get.mockResolvedValue('stored')
+  expect(await runtime.execute('gethelp')).toBe('warm/stored')
+  expect(await createRuntime(source, { transport, cache }).execute('gethelp')).toBe('cold/stored')
+  await expect(createRuntime(source, { transport }).execute('gethelp')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cache' } })
+  cache.get.mockRejectedValue(new Error('read failure'))
+  await expect(runtime.execute('gethelp')).rejects.toMatchObject({ code: 'transport', context: { field: 'cache' } })
+})
+
+it('重新安装书源后复用原生发现缓存，存储失败时仍返回在线导航', async () => {
+  const stored = new Map<string, string>()
+  let unavailable = false
+  const callHandler = vi.fn(async (name: string, key: string, value: string) => {
+    if (name === 'http') {
+      const items = value.includes('/categories') ? [{ name: '科幻', id: 25 }] : [{ title: '字数榜', periods: [], id: 22 }]
+      return { data: JSON.stringify({ data: items.map(item => ({ ...item, sort_order: 1, is_active: true })) }), statusCode: 200, headers: {}, method: 'get', body: '', statusMessage: '' }
+    }
+    if (unavailable && name.startsWith('cache.'))
+      throw new Error('storage unavailable')
+    if (name === 'cache.get')
+      return stored.get(key) ?? null
+    if (name === 'cache.set')
+      stored.set(key, value)
+    return null
+  })
+  const install = () => {
+    const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
+    vi.stubGlobal('window', target)
+    installApp(alicesw)
+    return target
   }
-  for (const field of ['cookie', 'cache'] as const) {
-    const error = new SourceError(code, { sourceId: alicesw.id, operation: field === 'cookie' ? 'getloginurl' : 'login', field })
-    const runtime = createRuntime(alicesw, {
-      transport,
-      cookie: { async get() { throw error } },
-      cache: { async set() { throw error } },
-    })
-    await expect(runtime.execute(field === 'cookie' ? 'getloginurl' : 'login')).rejects.toBe(error)
-  }
+  const cold = await install().getfinds()
+  expect(JSON.parse(cold).map((item: { title: string }) => item.title)).toContain('科幻')
+  expect(await install().getfinds()).toBe(cold)
+  expect(callHandler.mock.calls.filter(([name]) => name === 'http')).toHaveLength(2)
+  unavailable = true
+  expect(await install().getfinds()).toBe(cold)
+  expect(callHandler.mock.calls.filter(([name]) => name === 'http')).toHaveLength(4)
 })
 
 it('爱丽丝实际装配不降级登录 HTTP 失败，也不写入成功缓存', async () => {

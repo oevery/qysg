@@ -1,186 +1,286 @@
-import type { Book, Find } from '#src/types/index'
-import { bookList, createBook, defineSource, extractChapters, findGroup, readContent, resolvePagination, resolveUrl, SourceError } from '#src/source-kit/index'
+import type { Book, Find, SourceContext } from '#src/types/index'
+import type { WebViewSession } from '#src/types/runtime'
+import { createBook, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '#src/source-kit/index'
 
 const baseUrl = 'https://www.alicesw.com'
+const api = `${baseUrl}/api/v1`
+const siteSession = { page: '/robots.txt', tokenKey: 'access_token' }
+const readingSession = { ...siteSession, retryUnauthorizedAsGuest: true }
+const pageSize = 12
+const navigationTtl = 30 * 60 * 1000
+const periodNames: Record<string, string> = { day: '日榜', week: '周榜', month: '月榜', total: '总榜' }
+const discoveryTags = ['系统', '末日', '剧情', '重生', '后宫', '纯爱', '爽文', '制服']
 
-/** 仅降级本源可选服务的不可用或调用失败，取消、预算等控制错误继续传播。 */
-function serviceCanDegrade(error: unknown, field: 'cookie' | 'cache'): boolean {
-  return error instanceof SourceError && error.context.field === field && (error.code === 'transport' || error.code === 'unsupported')
+function endpoint(path: string) {
+  return `${api}${path}${path.includes('?') ? '&' : '?'}zh=hans`
 }
 
-/** 页面目录链接优先，否则仅按本源已知小说地址推导，最终保留书籍地址兜底。 */
-function resolveTocUrl(bookUrl: string, href = ''): string {
-  const match = bookUrl.match(/\/novel\/(\d+)\.html/)
-  const tocUrl = href || (match ? `/other/chapters/id/${match[1]}.html` : '')
-  return resolveUrl(baseUrl, tocUrl) || bookUrl
+async function data<T>(ctx: SourceContext, url: string, session?: WebViewSession): Promise<T> {
+  const { data: body } = session ? await ctx.http.getWithSession(url, session) : await ctx.http.get(url)
+  const result = JSON.parse(body)
+  ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), 'api.data')
+  return result.data
+}
+
+function validId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+interface ApiBook {
+  id: number
+  book_no: number
+  title: string
+  author_name?: string
+  author?: { pen_name: string }
+  original_author?: string
+  is_imported?: boolean
+  category?: { name: string }
+  synopsis?: string
+  tags?: { name?: string, is_active?: boolean }[]
+  last_chapter_at?: string
+  chapter_count?: number
+  cover_url?: string
+  word_count?: number
+}
+
+function escapeText(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function detailIntro(row: ApiBook) {
+  const names = new Set<string>()
+  for (const tag of row.tags ?? []) {
+    const name = tag.name?.trim()
+    if (name && tag.is_active !== false && name !== row.category?.name?.trim())
+      names.add(name)
+  }
+  const date = row.last_chapter_at?.match(/^\d{4}-\d{2}-\d{2}(?=T|\s|$)/)?.[0]
+  const update = [
+    date && `更新于 ${date}`,
+    row.chapter_count != null && Number.isSafeInteger(row.chapter_count) && row.chapter_count >= 0 && `共 ${row.chapter_count} 章`,
+  ].filter(Boolean).join(' · ')
+  if (!names.size)
+    return [row.synopsis, update].filter(Boolean).join('\n\n')
+
+  const links = Array.from(names, name => `<a href="${baseUrl}/search?tag=${encodeURIComponent(name)}">${escapeText(name)}</a>`)
+  const synopsis = escapeText(row.synopsis ?? '').replace(/\r\n?|\n/g, '<br>')
+  return `@html: ${[synopsis, `题材：${links.join(' · ')}`, update].filter(Boolean).map(line => `<p>${line}</p>`).join('')}`
+}
+
+function rememberBook(ctx: SourceContext, number: number | string, id: number) {
+  const { memory } = ctx.cache
+  memory.set(String(number), String(id))
+  if (memory.size > 256)
+    memory.delete(memory.keys().next().value!)
+}
+
+function toBook(ctx: SourceContext, row: ApiBook, bookUrl = `${baseUrl}/books/${row.book_no}`): Book {
+  ctx.require(validId(row.id) && validId(row.book_no) && typeof row.title === 'string' && row.title.trim(), 'book.identity')
+  rememberBook(ctx, row.book_no, row.id)
+  return createBook({
+    bookUrl,
+    name: row.title,
+    author: (row.is_imported && row.original_author) || row.author_name || row.author?.pen_name || row.original_author || '',
+    intro: row.synopsis ?? '',
+    kind: row.category?.name ?? '',
+    coverUrl: resolveUrl(baseUrl, row.cover_url ?? ''),
+    wordCount: String(row.word_count ?? ''),
+    tocUrl: endpoint(`/books/${row.id}/chapters`),
+  })
+}
+
+async function canonicalPath(ctx: SourceContext, input: string, legacy: RegExp) {
+  let url = new URL(input, baseUrl)
+  ctx.require(url.origin === baseUrl, 'source.url')
+  if (legacy.test(url.pathname)) {
+    const document = await ctx.fetchPage(url.href)
+    const canonical = document.find('link[rel="canonical"]').attr('href')
+    ctx.require(canonical, 'source.canonical')
+    url = new URL(canonical, baseUrl)
+    ctx.require(url.origin === baseUrl, 'source.canonical')
+  }
+  return url.pathname
+}
+
+async function bookId(ctx: SourceContext, input: string) {
+  const path = await canonicalPath(ctx, input, /^\/(?:novel\/\d+|other\/chapters\/id\/\d+)\.html$/)
+  const internal = path.match(/^\/api\/v1\/books\/(\d+)(?:\/chapters)?$/)
+  if (internal)
+    return internal[1]
+  const number = path.match(/^\/books\/(\d+)$/)?.[1] ?? ''
+  ctx.require(number, 'book.url')
+  const cached = ctx.cache.memory.get(number)
+  if (cached)
+    return cached
+  const result = await data<{ id: number, book_no: number }>(ctx, endpoint(`/books/by-no/${number}`))
+  ctx.require(validId(result.id) && String(result.book_no) === number, 'book.id')
+  rememberBook(ctx, number, result.id)
+  return String(result.id)
+}
+
+function optionalCacheError(error: unknown) {
+  return error instanceof SourceError && error.context.field === 'cache' && (error.code === 'unsupported' || error.code === 'transport')
+}
+
+interface NavigationItem { id: number, name?: string, title?: string, slug?: string, source?: string, is_active: boolean, sort_order: number, periods?: string[] }
+type Navigation = 'categories' | 'rankings'
+function isNavigation(items: unknown, kind: Navigation): items is NavigationItem[] {
+  return Array.isArray(items) && items.every(item => item && validId(item.id) && typeof item.is_active === 'boolean' && Number.isFinite(item.sort_order)
+    && (kind === 'categories' ? typeof item.name === 'string' : typeof item.title === 'string' && Array.isArray(item.periods) && item.periods.every((period: unknown) => typeof period === 'string')))
+}
+
+async function navigation(ctx: SourceContext, kind: Navigation): Promise<NavigationItem[]> {
+  const key = `alicesw:v1:hans:${kind}`
+  try {
+    const stored = await ctx.cache.get(key)
+    if (stored) {
+      const entry = JSON.parse(stored)
+      if (Number.isFinite(entry?.expires) && entry.expires > Date.now() && isNavigation(entry.items, kind))
+        return entry.items
+    }
+  }
+  catch (error) {
+    if (!(error instanceof SyntaxError) && !optionalCacheError(error))
+      throw error
+  }
+  const items = await data<NavigationItem[]>(ctx, endpoint(kind === 'categories' ? '/categories' : '/operations/blocks?placement=ranking'))
+  ctx.require(isNavigation(items, kind), 'find.navigation')
+  const active = items.filter(item => item.is_active).sort((a, b) => a.sort_order - b.sort_order)
+  try {
+    await ctx.cache.set(key, JSON.stringify({ expires: Date.now() + navigationTtl, items: active }))
+  }
+  catch (error) {
+    if (!optionalCacheError(error))
+      throw error
+  }
+  return active
+}
+
+function skipUnavailableGroup(error: unknown): NavigationItem[] {
+  if (error instanceof SyntaxError || (error instanceof SourceError && ['http', 'transport', 'response', 'parse', 'encoding'].includes(error.code)))
+    return []
+  throw error
+}
+
+interface ApiChapter { chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
+function listUrl(path: string) {
+  return endpoint(`${path}${path.includes('?') ? '&' : '?'}page={{page}}&page_size=${pageSize}`)
+}
+
+async function findTarget(ctx: SourceContext, url: string, page: number) {
+  let target = new URL(resolvePagination(url, page), baseUrl)
+  ctx.require(target.origin === baseUrl, 'find.url')
+  const rank = target.pathname.match(/^\/other\/rank_hits\/order\/hits(?:_(day|week|month))?\.html$/)
+  const category = target.pathname.match(/^\/lists\/(\d+)\.html$/)
+  if (rank) {
+    const period = rank[1]
+    if (period) {
+      const hot = (await navigation(ctx, 'rankings')).find(item => item.source === 'hot' && item.periods?.includes(period))
+      if (!hot)
+        return null
+      target = new URL(listUrl(`/operations/blocks/${hot.id}/books?period=${period}`))
+    }
+    else {
+      target = new URL(listUrl('/books?sort_by=view_count&sort_order=desc'))
+    }
+  }
+  else if (category) {
+    const item = (await navigation(ctx, 'categories')).find(item => item.slug === `legacy-${category[1]}`)
+    if (!item)
+      return null
+    target = new URL(listUrl(`/books?category_id=${item.id}`))
+  }
+  else {
+    ctx.require(/^\/api\/v1\/(?:books|operations\/blocks\/\d+\/books)$/.test(target.pathname), 'find.url')
+  }
+  target.searchParams.set('page', String(page))
+  return target.href
 }
 
 export default defineSource({
-  name: '爱丽丝书屋',
   id: 'alicesw',
+  name: '爱丽丝书屋',
   url: baseUrl,
+  cookieJar: false,
   enabledLogin: true,
-
   testSeeds: {
-    search: { key: '我的', page: 1 },
-    info: `${baseUrl}/novel/49989.html`,
-    chapter: `${baseUrl}/other/chapters/id/49989.html`,
-    content: `${baseUrl}/book/51226/7c7c49563a3ec.html`,
-    find: `${baseUrl}/other/rank_hits/order/hits_day.html`,
+    search: { key: '明月', page: 1 },
+    info: `${baseUrl}/books/766346`,
+    chapter: endpoint('/books/47802/chapters'),
+    content: `${baseUrl}/read/71323298`,
+    find: listUrl('/operations/blocks/18/books?period=day'),
   },
-
   operations: {
-    async search(ctx, key, pageNumber) {
-      const searchUrl = resolveUrl(baseUrl, `/search.html?q=${encodeURIComponent(key)}&f=_all&p=${pageNumber}`)
-      const document = await ctx.fetchPage(searchUrl, 'list')
-
-      return bookList(ctx, document, (item) => {
-        const titleLink = item.find('h5 a')
-
-        const name = titleLink.text().replace(/^\d+\.\s*/, '')
-        const bookUrl = titleLink.url(baseUrl)
-
-        return {
-          bookUrl,
-          name,
-          author: item.find('a[href*=\'f=author\']').text(),
-          intro: item.find('.content-txt').text(),
-          tocUrl: resolveTocUrl(bookUrl),
-        }
-      }, { container: '.searchForm, .list-group-item', items: '.list-group-item', containerField: 'search.list', invalid: 'skip' })
+    async search(ctx, key, page) {
+      const url = listUrl(`/search/books?q=${encodeURIComponent(key)}&sort=relevance`)
+      const result = await data<{ items: ApiBook[] }>(ctx, resolvePagination(url, page))
+      ctx.require(Array.isArray(result.items), 'search.list')
+      return result.items.map(row => toBook(ctx, row))
     },
-
-    async info(ctx, bookUrl) {
-      const document = await ctx.fetchPage(bookUrl, 'info')
-      const book: Book = createBook({
-        bookUrl,
-        name: document.find('.novel_title').text(),
-        author: document.find('.novel_info a[href*=\'f=author\']').text(),
-        kind: document.find('.novel_info a[href*=\'/lists/\']').text(),
-        intro: document.find('.jianjie p').text(),
-        tocUrl: '',
+    async info(ctx, url) {
+      const id = await bookId(ctx, url)
+      const row = await data<ApiBook>(ctx, endpoint(`/books/${id}`))
+      ctx.require(String(row.id) === id, 'book.id')
+      return { ...toBook(ctx, row, url), intro: detailIntro(row) }
+    },
+    async chapter(ctx, url) {
+      const id = await bookId(ctx, url)
+      const rows = await data<ApiChapter[]>(ctx, endpoint(`/books/${id}/chapters`), readingSession)
+      ctx.require(Array.isArray(rows) && rows.length, 'chapter.list')
+      return rows.map((row, index) => {
+        const name = row.display_title || row.title
+        ctx.require(validId(row.chapter_no) && typeof name === 'string' && name.trim() && typeof row.is_free === 'boolean', 'chapter.item')
+        return { name, chapterId: `${baseUrl}/read/${row.chapter_no}`, index, isVip: !row.is_free, isPay: !row.is_free && row.is_unlocked === true, isVolume: false, tag: '' }
       })
-
-      book.tocUrl = resolveTocUrl(bookUrl, document.find('a[href*=\'/other/chapters/id/\']').attr('href'))
-      book.coverUrl = document.find('.box_intro img.lazyload_book_cover').url(baseUrl, 'src', 'data-src')
-
-      ctx.require(book.name && book.tocUrl, 'book.name')
-      return book
     },
-
-    async chapter(ctx, tocUrl) {
-      const document = await ctx.fetchPage(tocUrl, 'chapter')
-      return extractChapters(ctx, document, { baseUrl, container: '.mulu_list', items: '.mulu_list a[href^=\'/book/\']', validation: 'links' })
-    },
-
     async content(ctx, url) {
-      const document = await ctx.fetchPage(url, 'content')
-      return readContent(ctx, document, 'div.read-content, .j_readContent, .user_ad_content', {
-        exclude: '#user_ad, .author-say-wrap',
-      })
+      const path = await canonicalPath(ctx, url, /^\/book\/\d+\/[\w-]+\.html$/)
+      const number = path.match(/^\/read\/(\d+)$/)?.[1]
+      ctx.require(number, 'chapter.url')
+      const result = await data<{ can_read: boolean, content: string }>(ctx, endpoint(`/chapters/${number}`), readingSession)
+      ctx.require(result.can_read === true, 'content.access')
+      ctx.require(typeof result.content === 'string' && result.content.trim(), 'content.text')
+      return result.content.replace(/\r\n?|\n/g, '\r\n\r\n')
     },
-
-    async getfinds() {
-      const ranks: Find[] = findGroup('排行榜', [
-        ['本日排行', `${baseUrl}/other/rank_hits/order/hits_day.html`],
-        ['本周排行', `${baseUrl}/other/rank_hits/order/hits_week.html`],
-        ['本月排行', `${baseUrl}/other/rank_hits/order/hits_month.html`],
-        ['总排行', `${baseUrl}/other/rank_hits/order/hits.html`],
+    async getfinds(ctx) {
+      const [ranks, kinds] = await Promise.all([
+        navigation(ctx, 'rankings').catch(skipUnavailableGroup),
+        navigation(ctx, 'categories').catch(skipUnavailableGroup),
       ])
-      const kinds: Find[] = findGroup('分类', [
-        ['科幻', `${baseUrl}/lists/71.html?page={{page}}`],
-        ['校园', `${baseUrl}/lists/61.html?page={{page}}`],
-        ['玄幻', `${baseUrl}/lists/62.html?page={{page}}`],
-        ['乡村', `${baseUrl}/lists/63.html?page={{page}}`],
-        ['都市', `${baseUrl}/lists/64.html?page={{page}}`],
-        ['乱伦', `${baseUrl}/lists/65.html?page={{page}}`],
-        ['历史', `${baseUrl}/lists/67.html?page={{page}}`],
-        ['武侠', `${baseUrl}/lists/68.html?page={{page}}`],
-        ['系统', `${baseUrl}/lists/69.html?page={{page}}`],
-        ['明星', `${baseUrl}/lists/72.html?page={{page}}`],
-        ['同人', `${baseUrl}/lists/73.html?page={{page}}`],
-        ['强奸', `${baseUrl}/lists/74.html?page={{page}}`],
-        ['奇幻', `${baseUrl}/lists/75.html?page={{page}}`],
-        ['经典', `${baseUrl}/lists/79.html?page={{page}}`],
-        ['穿越', `${baseUrl}/lists/70.html?page={{page}}`],
-        ['凌辱', `${baseUrl}/lists/46.html?page={{page}}`],
-        ['反差', `${baseUrl}/lists/22.html?page={{page}}`],
-        ['堕落', `${baseUrl}/lists/18.html?page={{page}}`],
-        ['纯爱', `${baseUrl}/lists/19.html?page={{page}}`],
-        ['伪娘', `${baseUrl}/lists/52.html?page={{page}}`],
-        ['萝莉', `${baseUrl}/lists/48.html?page={{page}}`],
-        ['熟女', `${baseUrl}/lists/56.html?page={{page}}`],
-        ['禁忌', `${baseUrl}/lists/51.html?page={{page}}`],
-        ['NTR', `${baseUrl}/lists/54.html?page={{page}}`],
-        ['媚黑', `${baseUrl}/lists/53.html?page={{page}}`],
-        ['绿帽', `${baseUrl}/lists/55.html?page={{page}}`],
-        ['调教', `${baseUrl}/lists/58.html?page={{page}}`],
-        ['女主', `${baseUrl}/lists/59.html?page={{page}}`],
-        ['正太', `${baseUrl}/lists/50.html?page={{page}}`],
-        ['下克上', `${baseUrl}/lists/43.html?page={{page}}`],
-        ['百合', `${baseUrl}/lists/47.html?page={{page}}`],
-        ['重口', `${baseUrl}/lists/21.html?page={{page}}`],
-        ['其他', `${baseUrl}/lists/57.html?page={{page}}`],
-      ])
-      const finds = [...ranks, ...kinds]
-      return finds
+      const finds: Find[] = [{ title: '最近更新', url: listUrl('/books?sort_by=last_chapter_at&sort_order=desc'), type: 0 }]
+      for (const rank of ranks) {
+        const path = `/operations/blocks/${rank.id}/books`
+        const periods = rank.periods ?? []
+        if (periods.length)
+          finds.push(...findGroup(rank.title!, periods.map(period => [periodNames[period] ?? period, listUrl(`${path}?period=${encodeURIComponent(period)}`)])))
+        else
+          finds.push({ title: rank.title!, url: listUrl(path), type: 0 })
+      }
+      return [
+        ...finds,
+        ...(kinds.length ? findGroup('分类', kinds.map(item => [item.name!, listUrl(`/books?category_id=${item.id}`)])) : []),
+        ...findGroup('题材标签', discoveryTags.map(name => [name, listUrl(`/books?tag=${encodeURIComponent(name)}`)])),
+      ]
     },
-
-    async find(ctx, url, pageNumber) {
-      const finalUrl = resolvePagination(url, pageNumber)
-      const document = await ctx.fetchPage(finalUrl, 'list')
-
-      return bookList(ctx, document, (item) => {
-        const titleLink = item.find('li.two a')
-
-        const bookUrl = titleLink.url(baseUrl)
-
-        return {
-          bookUrl,
-          name: titleLink.text(),
-          author: item.find('li.four').text(),
-          kind: item.find('li.sev').text(),
-          tocUrl: bookUrl,
-          latestChapterTitle: item.find('li.three').text(),
-        }
-      }, { container: '.rec_rullist', items: '.rec_rullist ul', containerField: 'find.list', invalid: 'skip' })
+    async find(ctx, url, page) {
+      const target = await findTarget(ctx, url, page)
+      if (!target)
+        return []
+      const result = await data<{ books: ApiBook[] }>(ctx, target)
+      ctx.require(Array.isArray(result.books), 'find.list')
+      return result.books.map(row => toBook(ctx, row))
     },
-
-    async getloginurl(ctx) {
-      const loginUrl = resolveUrl(baseUrl, '/login.html')
+    async getloginurl() { return `${baseUrl}/login?redirect=%2F` },
+    async login(ctx) {
       try {
-        const cookies = await ctx.cookie.get(baseUrl)
-        if (cookies && cookies.length > 50)
-          return baseUrl
+        const user = await data<Record<string, unknown>>(ctx, endpoint('/users/me'), siteSession)
+        return validId(user.id) || validId(user.user_no)
       }
       catch (error) {
-        if (!serviceCanDegrade(error, 'cookie'))
-          throw error
+        if (error instanceof SourceError && error.code === 'http' && error.context.statusCode === 401)
+          return false
+        throw error
       }
-      return loginUrl
-    },
-
-    async login(ctx) {
-      const res = await ctx.http.get(baseUrl)
-      if (res.data.includes('退出登录') || res.data.includes('个人中心') || res.data.includes('user/user/logout')) {
-        // 登录已由页面确认，两次辅助写入独立降级，仍按原顺序尝试。
-        try {
-          await ctx.cache.set('alicesw_login_status', 'true')
-        }
-        catch (error) {
-          if (!serviceCanDegrade(error, 'cache'))
-            throw error
-        }
-        try {
-          await ctx.cache.set('alicesw_login_time', Date.now().toString())
-        }
-        catch (error) {
-          if (!serviceCanDegrade(error, 'cache'))
-            throw error
-        }
-        return true
-      }
-      return false
     },
   },
 })

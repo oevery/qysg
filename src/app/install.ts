@@ -2,6 +2,7 @@ import type { SourceDefinition, SourceMethods } from '#src/types/index'
 import { SourceError } from '#src/source-kit/errors'
 import { createRuntime } from '#src/source-kit/runtime'
 import { AppCache, AppCookie, FlutterJSBridge, getHelp, Http } from './bridge'
+import { AppBrowser } from './native'
 import { NATIVE_DEBUG_TYPES, SOURCE_FUNCTIONS } from './protocol'
 
 const fallbacks = {
@@ -20,10 +21,18 @@ const fallbacks = {
 export function installApp(source: SourceDefinition, cookieJar = source.cookieJar ?? true) {
   const bridge = new FlutterJSBridge(cookieJar)
   const http = new Http()
+  const browser = new AppBrowser()
   const target = window as unknown as Record<string, unknown>
   target.gethelp = getHelp
 
-  const runtime = createRuntime(source, { transport: http, debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data), cookie: new AppCookie({ failure: 'throw' }), cache: new AppCache({ failure: 'throw' }), notify: message => bridge.showToast(message) })
+  const runtime = createRuntime(source, {
+    transport: http,
+    sessionGet: (url, session) => browser.sessionGet(source.url, url, session),
+    debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
+    cookie: new AppCookie({ failure: 'throw' }),
+    cache: new AppCache({ failure: 'throw' }),
+    notify: message => bridge.showToast(message),
+  })
   for (const name of SOURCE_FUNCTIONS) {
     if (typeof source.operations[name as keyof SourceMethods] !== 'function')
       continue

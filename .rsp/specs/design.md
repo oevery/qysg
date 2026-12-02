@@ -23,13 +23,15 @@
 
 事件启用字段、select 选项、部分原生返回结构、各方法的前台 WebView/书源/TTS 适用范围，以及新控件和特殊协议行为仍待核实；不从示例、空值兜底或原文大小写疑点补造模型。本地类型、传参和纯文字回归不证明这些能力或图片/段评布局已实机通过。
 
+`ctx.http.getWithSession` 在书源所属的 HTTPS 站点页面内读取指定 localStorage 键并发送同源 GET，只向书源返回状态码与响应文本。没有会话时使用普通 GET；允许游客阅读的调用可选择在认证请求返回 401 后重试一次匿名请求。离线场景通过普通 transport 回放。
+
 ## Contracts
 
 ### 源定义与 App 出口
 
 - `src/sources/*.ts` 默认导出 `defineSource()` 定义。id 用于 HTML/JSON 文件名，只含字母数字、与源文件名严格一致、大小写不敏感判重，禁止 `all`；构建写候选前校验身份、必需元数据字符串与可选字段类型。
 - 定义在 Node/浏览器均无注册或原生副作用，只接受 operations，不允许混入旧顶层函数配置或全局服务。App 显式安装全局出口，可调用类型与注册列表保持一致。
-- operations 通过调用级上下文使用 HTTP 和页面工具，搜索/详情/目录/发现返回内部模型，正文返回字符串；App 适配层负责协议序列化和兼容兜底。search 的 env、chapter 的 bookurl、content 的 bookurl/index 原样透传，未知 env 可用；alicesw 登录通过上下文访问 Cookie/缓存并保留布尔语义。
+- operations 通过调用级上下文使用 HTTP 和页面工具，搜索/详情/目录/发现返回内部模型，正文返回字符串；App 适配层负责协议序列化和兼容兜底。search 的 env、chapter 的 bookurl、content 的 bookurl/index 原样透传，未知 env 可用；alicesw 登录访问当前用户接口，未登录的 401 返回 false。
 - 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断，不承诺 UI 已区分错误。
 - 原生 handler 名称、参数次序及序列化由 `src/app/bridge.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
 - 上游提醒 bookUrl/tocUrl/chapterId 地址参数直接携带 JSON 字符串在 iOS 18 以下可能失败，必要时使用 Base64；这是未实机核实的上游限制，不影响返回模型整体 JSON 序列化的 App 契约。
@@ -37,7 +39,7 @@
 - HTTP 头以大小写不敏感方式合并，显式头优先于默认值；POST 的显式 contentType 选项优先于头并同步到原生参数。仅普通 HTTP(S) URL 合成默认 Origin/Referer；http2/https2 原样传原生，不合成伪 null 来源。原生网络行为另行验收。
 - App 安装器先建立服务、默认或源级帮助及已实现函数，再执行平台就绪通知；已就绪时立即通知，延迟平台事件只通知一次。
 - 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；原生数值与映射只由 App 持有。安装边界映射成 text handler 的 0/1/2/3，FlutterJSBridge.text 保留旧数值入口。省略类别不输出，不按操作自动推断，也不增加调试事件。
-- 平台 SDK 与解析组合分属独立方向：`app/native.ts` 的命名参数浏览器入口隐藏原生位置参数并抛出带安全诊断的 BridgeError；旧桥接入口保留历史兜底。安装器为 Cache/Cookie 选择严格失败模式，runtime 将服务拒绝关联到操作，App 出口仍兼容兜底。爱丽丝在源内明确降级 Cookie/辅助缓存的 transport/unsupported 服务错误：Cookie 失败返回登录页，缓存失败不否定页面已确认的登录且仍按序尝试两次写入；取消、预算、超时及登录 HTTP 失败不降级。正常 null 不被改判为失败；原生返回形状未新增全面校验。
+- 平台 SDK 与解析组合分属独立方向：`app/native.ts` 的命名参数浏览器入口隐藏原生位置参数并抛出带安全诊断的 BridgeError；旧桥接入口保留历史兜底。安装器为 Cache/Cookie 选择严格失败模式，runtime 将服务拒绝关联到操作，App 出口仍兼容兜底。`ctx.cache.get/set` 访问 App 字符串存储，读取返回 `null` 表示未命中。`ctx.cache.memory` 跨同一运行时的操作复用，每个新运行时独立。爱丽丝在实例内最多保留 256 对公开书号和内部 ID；发现导航按源、语言及种类缓存 30 分钟，缓存损坏、过期或服务不可用时重新请求，取消、预算和超时继续传播。
 - `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、发现分组、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
 - 书单组合在同一流程中检查源指定容器、选择条目并执行原有 skip/error 策略；containerField 明确容器诊断，error 要求 itemField 明确条目诊断，skip 无须条目字段，不隐藏诊断默认值。容器存在的空列表合法。单页/分页共用目录提取，分别保留原始链接非空、逐条名称与有效结果非空、仅分页容器检查三种既有边界，不把空中间页改判失败。正文组合统一选择器或解码片段的选取和副本清理，特殊动态正文的标记及回退仍归站点。
 - `requestPage` 组合 GET/POST 请求与页面解析，同时保留原响应供特殊正文提取；`fetchPage` 复用该入口。脚本仍不执行。生成器示例复用组合函数，解析与登录未完成时保留 implementation.todo。
@@ -62,7 +64,7 @@
 - 生成预览与写入使用相同骨架；预览不写盘，创建时校验身份、元数据、GET/POST 与能力开关，拒绝保留 ID、已有文件和大小写冲突，独占写入。未完成解析明确报告 implementation.todo，不用默认空结果冒充完成。
 - 生成器详情示例保留书名与目录地址的必填检查，目录回退需作者确认详情页确实兼作目录；发现示例使用公共书单映射，登录和解析仍有未完成保护。示例为多行可读代码，不声明占位选择器或回退适用于新站点。
 - verify 组合两套类型检查、目标源测试、显式或默认顶层场景、完整隔离构建及实际 HTML 的装配/请求/序列化检查；源测试负责独立语义预期。缺测试、缺场景、空测试或跳过必要检查均非通过；默认 dist 与历史 fixture 不变，临时构建清理。
-- 场景旁同名 .expected.json 绑定输入摘要、正文摘要/长度/段落数，在 Node 和实际 HTML 分别核对。支持 browser-accessibility-tree 观察及 fqsk 既有规范化；trim-lines-preserve-whitespace 统一换行并 trim 每行和整体首尾，保留行内空格及同名协议文本。非正文由源测试或冻结材料的字段/链接独立断言保障。
+- 场景旁同名 .expected.json 绑定输入摘要、正文摘要/长度/段落数，在 Node 和实际 HTML 分别核对。支持 browser-accessibility-tree 观察及 fqsk 既有规范化；trim-lines-preserve-whitespace 统一换行并 trim 每行和整体首尾，保留行内空格及同名协议文本。alicesw 新版另用 reader-dom-lines/visible-reader-lines 核对阅读页可见段落，源测试单独核对 API 原文字符。非正文由源测试或冻结材料的字段/链接独立断言保障。
 - 默认缺预期或规则不支持如实报告 missing/unsupported，不单因此改变本地检查状态；--require-evidence 要求全部所选场景具备完整 recorded 交换和实际独立核对，缺项 incomplete，资料或核对错误 failed。live/device 的 not-run 不由时间、来源声明或本地 passed 推断升级。
 - 外部检查工具各限 30 秒，App 异步检查复用运行预算与取消，不承诺抢占完整构建或同步代码。CLI 默认输出版本化摘要及安全诊断，列明实际回放范围与限制；details 才含解析数据、requests[].match 的脱敏地址/指纹，不打印原始请求头或 body，完整响应从本地文件读取；非通过非零退出，SIGINT 为 130。
 

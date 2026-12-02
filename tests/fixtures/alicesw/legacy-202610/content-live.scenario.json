@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "sourceId": "alicesw",
+  "operation": "content",
+  "args": [
+    "https://www.alicesw.com/book/51226/7c7c49563a3ec.html"
+  ],
+  "provenance": "recorded",
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "content-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "8c1bd755137c8ca50305ae806848dbae530c1a9b387ad33ed46d4b3905391bda",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/alicesw/frozen/content-browser-response-1.html",
+          "sha256": "8c1bd755137c8ca50305ae806848dbae530c1a9b387ad33ed46d4b3905391bda"
+        }
+      }
+    ],
+    "handoff": null,
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.alicesw.com/book/51226/7c7c49563a3ec.html",
+        "fingerprint": "30ba84eb640697620a238244e825f8816fef27ff61f925bc4aa9c216a4b14293"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-10-26T15:19:14.199216+00:00",
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=utf-8"
+          ]
+        },
+        "file": "content-live-response-1.html",
+        "fileEncoding": "utf-8"
+      }
+    }
+  ]
+}

@@ -1,406 +1,417 @@
 {
   "sourceId": "alicesw",
-  "chronology": {
-    "rawObservation": "原始浏览器页面观察采集于源首次执行前。",
-    "searchExpectationCorrection": "首次验收的搜索书名断言失败后，依据独立浏览器 DOM 顺序审计，确认十条链接的 1..10 为界面显示序号，再修正搜索书名预期；未从解析结果反推答案，正文预期未变。",
-    "auditTimestamp": null,
-    "auditTimestampNote": "原始审计未记录具体时间，仅保留上述可确认的先后关系；不把响应导出时间当作审计或最终预期固定时间。"
+  "search": {
+    "href": "https://www.alicesw.com/books/456125",
+    "text": "明月劫"
+  },
+  "find": {
+    "href": "https://www.alicesw.com/books/867041",
+    "text": "我的魔法飞机杯"
   },
   "info": {
+    "bookUrl": "https://www.alicesw.com/books/766346",
     "name": "明月传",
-    "bookUrl": "https://www.alicesw.com/novel/49989.html",
-    "tocUrl": "https://www.alicesw.com/other/chapters/id/49989.html"
+    "tocUrl": "https://www.alicesw.com/api/v1/books/47802/chapters?zh=hans"
   },
   "chapter": {
     "complete": true,
     "items": [
       {
-        "href": "https://www.alicesw.com/book/51226/7c7c49563a3ec.html",
+        "href": "https://www.alicesw.com/read/71323298",
         "text": "第1章 求仙"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/32e564d7275b7.html",
+        "href": "https://www.alicesw.com/read/25744267",
         "text": "第2章 老仆(修)"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/0f751ad3200b7.html",
+        "href": "https://www.alicesw.com/read/86635903",
         "text": "第3章 秘辛"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/d8cb9723ce0dc.html",
+        "href": "https://www.alicesw.com/read/82865777",
         "text": "第4章 琴乱"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/8c6383951f82e.html",
+        "href": "https://www.alicesw.com/read/72957779",
         "text": "第5章 亵渎"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/ba12b8eedaee8.html",
+        "href": "https://www.alicesw.com/read/43286150",
         "text": "第6章 云月"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/052ea88853a75.html",
+        "href": "https://www.alicesw.com/read/63201309",
         "text": "第7章 伤势"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/fb84eab1bcc6c.html",
+        "href": "https://www.alicesw.com/read/34479384",
         "text": "第8章 剑意"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/252d31dd752e2.html",
+        "href": "https://www.alicesw.com/read/59534661",
         "text": "第9章 青龙"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/cdbd2f80552fc.html",
+        "href": "https://www.alicesw.com/read/16562892",
         "text": "第10章 缘生"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/872e7bc92c010.html",
+        "href": "https://www.alicesw.com/read/91085110",
         "text": "第11章 缘灭（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c61731132372f.html",
+        "href": "https://www.alicesw.com/read/19602917",
         "text": "第12章 琴舞（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/271d2a3322126.html",
+        "href": "https://www.alicesw.com/read/32065525",
         "text": "第13章 疏影（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/9c0a354576d34.html",
+        "href": "https://www.alicesw.com/read/94203519",
         "text": "第14章 入幕"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2b5af6a77c667.html",
+        "href": "https://www.alicesw.com/read/72385474",
         "text": "第15章 搬家"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/8671f840b3551.html",
+        "href": "https://www.alicesw.com/read/98257701",
         "text": "第16章 玷污"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/1faa9f733e972.html",
+        "href": "https://www.alicesw.com/read/78786961",
         "text": "第17章 玉足（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c2ef587368203.html",
+        "href": "https://www.alicesw.com/read/97792409",
         "text": "第18章 丹药"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/7fa88f143d701.html",
+        "href": "https://www.alicesw.com/read/84710510",
         "text": "第19章 恨雪"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/61ffc2d652be7.html",
+        "href": "https://www.alicesw.com/read/23524822",
         "text": "第20章 重生"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/70c78192c3446.html",
+        "href": "https://www.alicesw.com/read/56301014",
         "text": "第21章 渡劫"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/bf5dd6a3720ca.html",
+        "href": "https://www.alicesw.com/read/46400297",
         "text": "第22章 我欲将心向明月（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/072964226153f.html",
+        "href": "https://www.alicesw.com/read/76931292",
         "text": "第23章 自渎"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/8f358911235b9.html",
+        "href": "https://www.alicesw.com/read/32067234",
         "text": "第24章 情动（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2345d11946d51.html",
+        "href": "https://www.alicesw.com/read/63988204",
         "text": "第25章 教学（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/faeeb08dfeae3.html",
+        "href": "https://www.alicesw.com/read/43828161",
         "text": "第26章 主仆"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/11e0a75e0a6d9.html",
+        "href": "https://www.alicesw.com/read/54469400",
         "text": "第27章 抢挑明月（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/75b05b3f395f9.html",
+        "href": "https://www.alicesw.com/read/87091876",
         "text": "第28章 素股（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/a91ce7541c3df.html",
+        "href": "https://www.alicesw.com/read/87544774",
         "text": "第29章 菊门（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/39b134c4b9853.html",
+        "href": "https://www.alicesw.com/read/89902349",
         "text": "第30章 外出"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/1fda11f93eac4.html",
+        "href": "https://www.alicesw.com/read/77169420",
         "text": "第31章 仙府"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/733dba53a09c6.html",
+        "href": "https://www.alicesw.com/read/62551196",
         "text": "第32章 鬼雾"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/068524bd1ee85.html",
+        "href": "https://www.alicesw.com/read/78086692",
         "text": "第33章 云清（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/4bf3221868314.html",
+        "href": "https://www.alicesw.com/read/45695452",
         "text": "第34章 嘬嘬"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/fce60fe180c7c.html",
+        "href": "https://www.alicesw.com/read/20483249",
         "text": "第35章 我的了（修）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/7bc5182bfc166.html",
+        "href": "https://www.alicesw.com/read/15043649",
         "text": "第36章 同参"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/d1c4622f31c0f.html",
+        "href": "https://www.alicesw.com/read/26835986",
         "text": "第37章 三人"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/768b78f01223b.html",
+        "href": "https://www.alicesw.com/read/69541851",
         "text": "第37章 鬼王"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2fd55007feb07.html",
+        "href": "https://www.alicesw.com/read/34000151",
         "text": "第38章 寒衣"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/6c4c0d123ce67.html",
+        "href": "https://www.alicesw.com/read/76922282",
         "text": "第39章 师姐"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/f427f32b0581d.html",
+        "href": "https://www.alicesw.com/read/50275286",
         "text": "第40章 魂珠"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/b2a40a038826e.html",
+        "href": "https://www.alicesw.com/read/77885359",
         "text": "第41章 取鼎"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/93246aa0d77a9.html",
+        "href": "https://www.alicesw.com/read/77379959",
         "text": "第42章 山河"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/9ef40b3619179.html",
+        "href": "https://www.alicesw.com/read/33899971",
         "text": "第43章 鬼尊"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/6760820e8274b.html",
+        "href": "https://www.alicesw.com/read/14068425",
         "text": "第44章 朝光"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/eb8c2f47fd0b1.html",
+        "href": "https://www.alicesw.com/read/91667948",
         "text": "第45章 器灵"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/4d32dbc1d3841.html",
+        "href": "https://www.alicesw.com/read/72499244",
         "text": "第46章 疗伤"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/ada6de712b715.html",
+        "href": "https://www.alicesw.com/read/19541287",
         "text": "第47章 出府"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/fb7f7748767d5.html",
+        "href": "https://www.alicesw.com/read/78576509",
         "text": "第48章 天心 第一卷完"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/cccac85e951f9.html",
+        "href": "https://www.alicesw.com/read/95923720",
         "text": "第50章 公主"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/95dd63aee32b0.html",
+        "href": "https://www.alicesw.com/read/52517334",
         "text": "第51章 清清"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/df15e977af5a0.html",
+        "href": "https://www.alicesw.com/read/91213867",
         "text": "第52章 胎息"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/1877e2092825d.html",
+        "href": "https://www.alicesw.com/read/35216395",
         "text": "第53章 少女"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/6e86dabe6430b.html",
+        "href": "https://www.alicesw.com/read/28357114",
         "text": "第54章 入山"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/29b8d9fff8beb.html",
+        "href": "https://www.alicesw.com/read/37873432",
         "text": "第55章 魔蛟"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/cfc97226e6417.html",
+        "href": "https://www.alicesw.com/read/53362058",
         "text": "第56章 余毒"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/a0e4dac03bba4.html",
+        "href": "https://www.alicesw.com/read/94636153",
         "text": "第57章 师徒"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/6521bbd4a96b4.html",
+        "href": "https://www.alicesw.com/read/57159237",
         "text": "第58章 烤肉"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/faf66b42198a4.html",
+        "href": "https://www.alicesw.com/read/73332753",
         "text": "第59章 真相"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c5ad87d16e862.html",
+        "href": "https://www.alicesw.com/read/73541437",
         "text": "第60章 安家"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/893a14a15b362.html",
+        "href": "https://www.alicesw.com/read/87084841",
         "text": "第61章 药浴"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/5718c67b4812f.html",
+        "href": "https://www.alicesw.com/read/57315379",
         "text": "第62章 淬体"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/f863061daa4f6.html",
+        "href": "https://www.alicesw.com/read/24357219",
         "text": "第63章 替身"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c0b1d2dc8d300.html",
+        "href": "https://www.alicesw.com/read/21614867",
         "text": "第64章 解欲"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/cb88a45155aa3.html",
+        "href": "https://www.alicesw.com/read/90584560",
         "text": "第65章 少年"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c7c081c082072.html",
+        "href": "https://www.alicesw.com/read/48206892",
         "text": "第66章 灭蛊"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/046ea34473f6c.html",
+        "href": "https://www.alicesw.com/read/64233276",
         "text": "第67章 解馋"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/885a4caa7b6dc.html",
+        "href": "https://www.alicesw.com/read/12314528",
         "text": "第68章 美妇"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/54c5de66ac615.html",
+        "href": "https://www.alicesw.com/read/76023635",
         "text": "第69章 若兰"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/864f8ef95e1d8.html",
+        "href": "https://www.alicesw.com/read/78453581",
         "text": "第70章 炼气"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/c93fac684faf3.html",
+        "href": "https://www.alicesw.com/read/48348513",
         "text": "第71章 天岚"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/5b651a848d914.html",
+        "href": "https://www.alicesw.com/read/19145925",
         "text": "第72章 学剑"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/9edb262028b80.html",
+        "href": "https://www.alicesw.com/read/91772419",
         "text": "第73章 马战"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2d23ab0a116f4.html",
+        "href": "https://www.alicesw.com/read/47425290",
         "text": "第74章 奴家柳蘅"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/d7a5198e2f287.html",
+        "href": "https://www.alicesw.com/read/87893293",
         "text": "第75章 淫纹"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/37c72cbd2476c.html",
+        "href": "https://www.alicesw.com/read/92860670",
         "text": "第76章 见过公子"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/5fa1c7b82108e.html",
+        "href": "https://www.alicesw.com/read/98112016",
         "text": "第77章 王家秘辛"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/60f6f392b966b.html",
+        "href": "https://www.alicesw.com/read/36210600",
         "text": "第78章 白鹿城风云"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/3e12853fa01f1.html",
+        "href": "https://www.alicesw.com/read/69157905",
         "text": "第79章 唐三寻马"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2ef6a38e75e13.html",
+        "href": "https://www.alicesw.com/read/49148685",
         "text": "第80章 问道？问心？"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/53309b5216ca9.html",
+        "href": "https://www.alicesw.com/read/62368171",
         "text": "第81章 给你的鸡儿卸个甲"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/2d0500ba28d65.html",
+        "href": "https://www.alicesw.com/read/36033297",
         "text": "第82章 驱虎吞狼"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/da6d1ac1db9cc.html",
+        "href": "https://www.alicesw.com/read/85385010",
         "text": "第83章 今晚你们说了算（上）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/1b6764133cc21.html",
+        "href": "https://www.alicesw.com/read/82823965",
         "text": "第84章 今晚你们说了算（下）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/12efb531526a2.html",
+        "href": "https://www.alicesw.com/read/27209219",
         "text": "第85章 阿辰，喜欢吗？"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/f287778ca93de.html",
+        "href": "https://www.alicesw.com/read/54365681",
         "text": "第86章 隐患"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/89079ea2f06e5.html",
+        "href": "https://www.alicesw.com/read/28528805",
         "text": "第87章 渊海沉星录"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/91500fa507bd4.html",
+        "href": "https://www.alicesw.com/read/43330488",
         "text": "第88章 白鹿城乱（一）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/b06cbe902164a.html",
+        "href": "https://www.alicesw.com/read/32836983",
         "text": "第89章 白鹿城乱（二）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/a0e1d9fa53dde.html",
+        "href": "https://www.alicesw.com/read/75486381",
         "text": "第90章 白鹿城乱（三）"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/599f5870bfaef.html",
+        "href": "https://www.alicesw.com/read/98451185",
         "text": "第91章 众生剑"
       },
       {
-        "href": "https://www.alicesw.com/book/51226/e770dc8c3cf9c.html",
-        "text": "第92章 山雨欲来风满楼"
+        "href": "https://www.alicesw.com/read/89913365",
+        "text": "第92章 山雨欲来"
+      },
+      {
+        "href": "https://www.alicesw.com/read/51724321",
+        "text": "第93章 风满楼（重制）"
+      },
+      {
+        "href": "https://www.alicesw.com/read/48112923",
+        "text": "第94章 入府"
+      },
+      {
+        "href": "https://www.alicesw.com/read/16956941",
+        "text": "第95章 青龙渊"
+      },
+      {
+        "href": "https://www.alicesw.com/read/80931163",
+        "text": "第96章 剑名龙渊"
+      },
+      {
+        "href": "https://www.alicesw.com/read/72642423",
+        "text": "第97章 心狐照月"
+      },
+      {
+        "href": "https://www.alicesw.com/read/45706428",
+        "text": "第98章 狐女骑士"
+      },
+      {
+        "href": "https://www.alicesw.com/read/83829610",
+        "text": "第99章 你还没拖鞋厉害"
       }
     ]
-  },
-  "find": {
-    "href": "https://www.alicesw.com/novel/53887.html",
-    "text": "儿子觉醒动漫后宫系统，但受益的居然是我？"
-  },
-  "search": {
-    "href": "https://www.alicesw.com/novel/40558.html",
-    "text": "我的无限翅膀（我的无限水晶宫）"
-  },
-  "searchObservationAudit": {
-    "file": "imports/playwright/three-source-20261026/alicesw/search-final/independent-search-order.json",
-    "originalObservation": "imports/playwright/three-source-20261026/alicesw/prepared/observations-before-order-audit.json",
-    "originalFailure": "imports/playwright/three-source-20261026/alicesw/prepared/acceptance-before-order-audit.json",
-    "note": "路径相对于 tests/fixtures；原始观察、首次失败和独立 DOM 审计均保留在本机忽略目录，正式离线回归不依赖这些路径。"
-  },
-  "origin": {
-    "file": "imports/playwright/three-source-20261026/alicesw/prepared/observations.json",
-    "sha256": "2f265e3c9a5c9c255ccc07e17a63930275b8bf5291280069c2b79cda61a65ed4",
-    "note": "复制自已完成搜索书名序号审计修正的 observations.json，不代表该最终版本在源首次执行前固定；本轮只更正来源与时间说明，独立事实值和正文预期未变。"
   }
 }

@@ -3,53 +3,45 @@
   "sourceId": "alicesw",
   "operation": "content",
   "args": [
-    "https://www.alicesw.com/book/51226/7c7c49563a3ec.html"
+    "https://www.alicesw.com/read/71323298"
   ],
   "provenance": "recorded",
   "evidence": {
     "version": 1,
     "materials": [
       {
-        "file": "content-live-response-1.html",
+        "file": "content-live-response-1.json",
         "kind": "response",
         "provenance": "recorded",
-        "sha256": "8c1bd755137c8ca50305ae806848dbae530c1a9b387ad33ed46d4b3905391bda",
+        "sha256": "b4513b5c6f5a97c4bf2ed507268a823d07701e37a0d3fffdea437b0f1b453c90",
         "origin": {
-          "file": "imports/playwright/three-source-20261026/alicesw/frozen/content-browser-response-1.html",
-          "sha256": "8c1bd755137c8ca50305ae806848dbae530c1a9b387ad33ed46d4b3905391bda"
+          "file": "content-guest2.json",
+          "sha256": "b4513b5c6f5a97c4bf2ed507268a823d07701e37a0d3fffdea437b0f1b453c90"
         }
       }
     ],
     "handoff": null,
     "transformations": [
-      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
-      "capturedAt is MCP response-body export completion time, not network arrival time.",
-      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
-      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
-      "Public pages were sampled using an isolated browser without personal login state.",
-      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+      "公开 GET；响应正文按原字节保留。时间取本机采样写盘时间；请求指纹按书源运行时默认头归一，未采集响应头。",
+      "独立正文预期取同期阅读页可见的 469 行，忽略两份响应间位置不同的三种不可见字符。"
     ]
   },
   "exchanges": [
     {
       "request": {
         "method": "get",
-        "address": "https://www.alicesw.com/book/51226/7c7c49563a3ec.html",
-        "fingerprint": "30ba84eb640697620a238244e825f8816fef27ff61f925bc4aa9c216a4b14293"
+        "address": "https://www.alicesw.com/api/v1/chapters/71323298?zh=[redacted]",
+        "fingerprint": "f5252cca4a2525b5ab3f469032c8f148c6b1455af47b0c521140f986a48d031a"
       },
       "charset": "utf-8",
-      "capturedAt": "2026-10-26T15:19:14.199216+00:00",
+      "capturedAt": "2026-12-01T15:11:45.252Z",
       "response": {
         "method": "get",
         "body": "",
         "statusCode": 200,
         "statusMessage": "",
-        "headers": {
-          "content-type": [
-            "text/html; charset=utf-8"
-          ]
-        },
-        "file": "content-live-response-1.html",
+        "headers": {},
+        "file": "content-live-response-1.json",
         "fileEncoding": "utf-8"
       }
     }
