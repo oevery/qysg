@@ -1,4 +1,4 @@
-import type { Book, Find, SourceContext } from '#src/types/index'
+import type { Book, SourceContext } from '#src/types/index'
 import type { WebViewSession } from '#src/types/runtime'
 import { createBook, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '#src/source-kit/index'
 
@@ -8,8 +8,15 @@ const siteSession = { page: '/robots.txt', tokenKey: 'access_token' }
 const readingSession = { ...siteSession, retryUnauthorizedAsGuest: true }
 const pageSize = 12
 const navigationTtl = 30 * 60 * 1000
-const periodNames: Record<string, string> = { day: '日榜', week: '周榜', month: '月榜', total: '总榜' }
-const discoveryTags = ['系统', '末日', '剧情', '重生', '后宫', '纯爱', '爽文', '制服']
+const rankingShortcuts = [
+  ['热度周榜', 'hot', 'week'],
+  ['新书周榜', 'new_hot', 'week'],
+  ['飙升周榜', 'rising', 'week'],
+  ['收藏总榜', 'favorites', 'total'],
+  ['字数榜', 'words', ''],
+  ['热度日榜', 'hot', 'day'],
+  ['热度月榜', 'hot', 'month'],
+] as const
 
 function endpoint(path: string) {
   return `${api}${path}${path.includes('?') ? '&' : '?'}zh=hans`
@@ -167,6 +174,23 @@ function listUrl(path: string) {
   return endpoint(`${path}${path.includes('?') ? '&' : '?'}page={{page}}&page_size=${pageSize}`)
 }
 
+function rankingEntries(ranks: NavigationItem[], categories: NavigationItem[]) {
+  const entries: [string, string][] = []
+  for (const [title, source, period] of rankingShortcuts) {
+    const rank = ranks.find(item => item.source === source)
+    if (rank && (!period || rank.periods?.includes(period))) {
+      const path = `/operations/blocks/${rank.id}/books`
+      entries.push([title, listUrl(period ? `${path}?period=${period}` : path)])
+    }
+  }
+  const hot = ranks.find(item => item.source === 'hot' && item.periods?.includes('week'))
+  if (hot) {
+    for (const category of categories)
+      entries.push([`${category.name}周榜`, listUrl(`/operations/blocks/${hot.id}/books?period=week&category_id=${category.id}`)])
+  }
+  return entries
+}
+
 async function findTarget(ctx: SourceContext, url: string, page: number) {
   let target = new URL(resolvePagination(url, page), baseUrl)
   ctx.require(target.origin === baseUrl, 'find.url')
@@ -247,19 +271,14 @@ export default defineSource({
         navigation(ctx, 'rankings').catch(skipUnavailableGroup),
         navigation(ctx, 'categories').catch(skipUnavailableGroup),
       ])
-      const finds: Find[] = [{ title: '最近更新', url: listUrl('/books?sort_by=last_chapter_at&sort_order=desc'), type: 0 }]
-      for (const rank of ranks) {
-        const path = `/operations/blocks/${rank.id}/books`
-        const periods = rank.periods ?? []
-        if (periods.length)
-          finds.push(...findGroup(rank.title!, periods.map(period => [periodNames[period] ?? period, listUrl(`${path}?period=${encodeURIComponent(period)}`)])))
-        else
-          finds.push({ title: rank.title!, url: listUrl(path), type: 0 })
-      }
+      const rankings = rankingEntries(ranks, kinds)
+      const latest = '/books?sort_by=last_chapter_at&sort_order=desc'
       return [
-        ...finds,
-        ...(kinds.length ? findGroup('分类', kinds.map(item => [item.name!, listUrl(`/books?category_id=${item.id}`)])) : []),
-        ...findGroup('题材标签', discoveryTags.map(name => [name, listUrl(`/books?tag=${encodeURIComponent(name)}`)])),
+        ...(rankings.length ? findGroup('排行榜', rankings) : []),
+        ...findGroup('分类', [
+          ['全部', listUrl(latest)],
+          ...kinds.map(item => [item.name!, listUrl(`${latest}&category_id=${item.id}`)] as const),
+        ]),
       ]
     },
     async find(ctx, url, page) {

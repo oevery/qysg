@@ -181,6 +181,7 @@
           "month"
         ],
         "sort_order": 10,
+        "source": "hot",
         "title": "热度榜"
       },
       {
@@ -192,6 +193,7 @@
           "month"
         ],
         "sort_order": 20,
+        "source": "new_hot",
         "title": "新书榜"
       },
       {
@@ -203,6 +205,7 @@
           "month"
         ],
         "sort_order": 30,
+        "source": "rising",
         "title": "飙升榜"
       },
       {
@@ -215,6 +218,7 @@
           "total"
         ],
         "sort_order": 40,
+        "source": "favorites",
         "title": "收藏榜"
       },
       {
@@ -222,6 +226,7 @@
         "is_active": true,
         "periods": [],
         "sort_order": 50,
+        "source": "words",
         "title": "字数榜"
       }
     ],

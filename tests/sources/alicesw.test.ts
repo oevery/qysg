@@ -61,15 +61,15 @@ describe('alicesw API', () => {
     expect(request.mock.calls.map(([, address]) => new URL(address).pathname).sort()).toEqual(['/api/v1/categories', '/api/v1/operations/blocks'])
   })
 
-  it('采样的分类、榜单和最新更新入口使用对应 API，末页与无结果搜索可为空', async () => {
+  it('两层发现按顺序展示全站榜和全部分类周榜，各入口保留筛选条件翻页', async () => {
     const responses = new Map(Object.entries({
       '/api/v1/categories': examples.categories,
       '/api/v1/operations/blocks?placement=ranking': examples['rank-blocks'],
-      '/api/v1/books?category_id=25&page=2&page_size=12': examples.category2,
-      '/api/v1/books?category_id=25&page=36&page_size=12': examples['category-past-end'],
+      '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=2&page_size=12': examples.category2,
+      '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=36&page_size=12': examples['category-past-end'],
       '/api/v1/books?sort_by=last_chapter_at&sort_order=desc&page=1&page_size=12': examples.latest,
-      '/api/v1/books?tag=系统&page=1&page_size=12': examples['system-tag'],
       '/api/v1/operations/blocks/18/books?period=day&page=2&page_size=12': examples.rank2,
+      '/api/v1/operations/blocks/18/books?period=week&category_id=25&page=2&page_size=12': { books: [] },
       '/api/v1/search/books?q=%E6%98%8E%E6%9C%88&sort=relevance&page=2&page_size=12': examples.search2,
       '/api/v1/search/books?q=missing&sort=relevance&page=1&page_size=12': examples['empty-search'],
     }).map(([path, body]) => {
@@ -85,31 +85,35 @@ describe('alicesw API', () => {
     })
     const runtime = createRuntime(source, { transport: { request } })
     const finds = await runtime.execute('getfinds')
-    const category = finds.find(item => item.title === '科幻')!.url!
-    const rank = finds.find(item => item.url?.includes('/18/books?period=day'))!.url!
-    const tag = finds.slice(finds.findIndex(item => item.title === '题材标签') + 1).find(item => item.title === '系统')!.url!
-    expect((await runtime.execute('find', tag, 1))[0].bookUrl).toBe(`${base}/books/639926`)
-    expect(finds.filter(item => item.url?.includes('category_id='))).toHaveLength(28)
-    expect(finds.some(item => item.url?.includes('/21/books?period=total'))).toBe(true)
-    expect(finds.some(item => item.url?.includes('/22/books?page='))).toBe(true)
-    for (const [url, page, number] of [[category, 2, 647865], [rank, 2, 664801], [finds[0].url!, 1, 980071]] as const) {
-      const [first] = await runtime.execute('find', url, page)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(finds.filter(item => !item.url).map(item => item.title)).toEqual(['排行榜', '分类'])
+    const categoryNames = examples.categories.map((item: { name: string }) => item.name)
+    const titles = finds.map(item => item.title)
+    const globalRankings = ['热度周榜', '新书周榜', '飙升周榜', '收藏总榜', '字数榜', '热度日榜', '热度月榜']
+    expect(titles.slice(1, titles.indexOf('分类'))).toEqual([...globalRankings, ...categoryNames.map((name: string) => `${name}周榜`)])
+    expect(titles.slice(titles.indexOf('分类') + 1)).toEqual(['全部', ...categoryNames])
+    const urlFor = (title: string) => finds.find(item => item.title === title)!.url!
+    expect(await runtime.execute('find', urlFor('科幻周榜'), 2)).toEqual([])
+    expect(normalizedUrl(request.mock.lastCall![1])).toBe(normalizedUrl(`${api}/operations/blocks/18/books?period=week&category_id=25&page=2&page_size=12&zh=hans`))
+    for (const [title, page, number] of [['科幻', 2, 647865], ['热度日榜', 2, 664801], ['全部', 1, 980071]] as const) {
+      const [first] = await runtime.execute('find', urlFor(title), page)
       expect(first.bookUrl).toBe(`${base}/books/${number}`)
     }
-    expect(await runtime.execute('find', category, 36)).toEqual([])
+    expect(await runtime.execute('find', urlFor('科幻'), 36)).toEqual([])
     expect((await runtime.execute('search', '明月', 2))[0].bookUrl).toBe(`${base}/books/209653`)
     expect(await runtime.execute('search', 'missing', 1)).toEqual([])
   })
 
-  it.each(['分类', '热度榜'])('%s 接口失败时保留可用分组和固定书单', async (missing) => {
+  it.each(['分类', '排行榜'])('%s 接口失败时保留可用分组和固定书单', async (missing) => {
     const runtime = createRuntime(source, { transport: { async request(_method, address) {
       if (new URL(address).pathname.endsWith('/categories'))
         return missing === '分类' ? { ...reply(null), statusCode: 503 } : reply(examples.categories)
-      return missing === '热度榜' ? { ...reply(null), data: '<html></html>' } : reply(examples['rank-blocks'])
+      return missing === '排行榜' ? { ...reply(null), data: '<html></html>' } : reply(examples['rank-blocks'])
     } } })
     const titles = (await runtime.execute('getfinds')).map(item => item.title)
-    expect(titles).toEqual(expect.arrayContaining(['最近更新', '题材标签', '末日', missing === '分类' ? '热度榜' : '分类']))
-    expect(titles).not.toContain(missing)
+    expect(titles).toEqual(expect.arrayContaining(['分类', '全部', missing === '分类' ? '热度周榜' : '校园']))
+    expect(titles).not.toContain('校园周榜')
+    expect(titles).not.toContain(missing === '分类' ? '校园' : '排行榜')
   })
 
   it('详情保留简介换行，题材链接去重并安全编码，同一响应提供更新信息', async () => {
