@@ -1,39 +1,25 @@
 # 书源编写教程
 
-本页面向新增或修复书源的维护者，按“准备样本 → 生成骨架 → 实现解析 → 回放与测试 → 构建”完成本地开发。已有书源可直接从[离线执行与排错](#离线执行与排错)开始。
+在仓库根目录使用 Node.js 24 和 pnpm 11.4.0，安装锁文件声明的依赖。新站、增量更新和故障修复共用以下流程。
 
-## 前置要求
+1. **按需采样。** 先看已有 fixture 或源站材料。材料不足时，用 [Chrome DevTools CLI](docs/guides/sampling.md) 补采授权范围内的响应和页面观察。
+2. **按需新增或更新 fixture。** 已有样本覆盖本次行为就直接复用。需要保留新回归时，固定相关响应和从页面独立确认的结果，例如书名与链接、章节顺序或正文边界。[样本证据与正式回归](docs/guides/fixtures.md)
+3. **编写或更新书源。** 新源[生成骨架](#生成书源)，已有源直接修改 `src/sources/<id>.ts` 中受影响的 operation。可以依据已观察的 HTML 或 API 响应开始编写。
+4. **测试。** 单源改动先跑目标源测试，涉及共享解析、桥接或构建时扩大检查范围。[测试与验证](#测试与验证)
 
-- 在仓库根目录使用 Node.js 24、pnpm 11.4.0，并安装 `package.json` 和锁文件声明的依赖。
-- 准备目标页面或已有场景；仅有网址时，按任务授权用浏览器或已有工具采样。CLI 不内置浏览器、自动登录或过盾，采样工具不是离线开发的前置。
-- 本地检查与真实站点、App 实机验收分开；联网、发布和部署不由开发或构建成功自动授权。
-
-需要采样响应时转到 [Playwright MCP 采样](docs/guides/sampling.md)；需要正式证据验收时转到[样本证据与正式回归](docs/guides/fixtures.md)。
+新站先用同一本书连通搜索、详情、目录和正文，确认前一步的输出能用于下一步。增量更新只补新增行为，例如排行榜翻页只需要相应列表页。修复先用已有场景复现；能复现时直接从第 3 步开始。
 
 ## 编写书源
 
-### 保存页面到本地
-
-> 录制会访问真实网站，需按任务授权执行。已有页面可以先离线导入，不要求解析器完成。原始样本不覆盖，未知采集信息不补造。
-
-`pnpm source import /绝对路径/page.html --outdir /专用候选目录` 只复制已有页面，生成候选 sample.json；源、请求、状态、字符集和时间未知时保持 null。仅 HTML 的导入不能直接作为完整请求回放。
-
-已知信息可加 --source-id、--url、--status、--charset、--captured-at；这些字段只记录提供的信息，不从 HTML 推断采集状态。sample.json 仍没有完整请求证据，不能直接改名为 scenario.json。当解析器尚未完成时，可以先运行实际操作并显式录制，保留已收到的响应作为失败候选；请求失配或网络失败前没有响应时可能没有候选文件。
-
-解析器完成后，`pnpm record <id>` 从 testSeeds 取得操作输入，沿实际操作链取得所有响应，在 `tests/fixtures/<id>/recordings/` 新建 recording 或 candidate 目录。成功场景与失败候选均有 scenario.json 和独立响应文件；请求身份使用方法与完整 URL/body/头的匹配摘要，默认报告不打印这些值，凭据响应头不保存。旧 HTML 保留，生成目录默认忽略，不自动成为测试预期。失败候选可以供修正解析，但不能据此自动生成正确答案。
-
-操作录制的响应文本文件统一以 UTF-8 保存，传输解码使用的 charset 和字节 body 独立记录；完整场景加载时严格检查 UTF-8。初始文件导入则保留原始字节，不猜测未知编码。
-
 ### 生成书源
 
-在仓库根目录可以先预览，再写入：
+新增时运行一次生成命令：
 
 ```sh
-pnpm --silent source new demo --name '示例书源' --url https://example.com --method GET --no-find --no-login --preview
 pnpm --silent source new demo --name '示例书源' --url https://example.com --method GET --no-find --no-login
 ```
 
-预览返回 JSON 的 content 字段，不创建文件或目录。写入默认生成 src/sources/demo.ts；--outdir 选择其他目录，已有文件及大小写冲突均拒绝覆盖。方法支持 GET/POST，发现默认开启、登录默认关闭，分别用 --find/--no-find 和 --login/--no-login 控制。名称的引号和反斜杠按原字符串保留。生成文件依赖本项目的 #src/* 映射，不是独立工程。
+需要检查骨架时加 `--preview`，从返回 JSON 的 `content` 读取代码。写入默认生成 src/sources/demo.ts；--outdir 选择其他目录，已有文件及大小写冲突均拒绝覆盖。方法支持 GET/POST，发现默认开启、登录默认关闭，分别用 --find/--no-find 和 --login/--no-login 控制。名称的引号和反斜杠按原字符串保留。生成文件依赖本项目的 #src/* 映射，不是独立工程。
 
 `pnpm new <id>` 保留交互方式，带完整命令选项时也可非交互运行。四源和生成器统一使用 operations：源返回对象、数组或正文，App 安装器负责协议序列化。骨架请求页面后报告 implementation.todo，完成解析后才移除该检查，不能把默认空结果当作已完成。接口例子见 [fqsk](src/sources/fqsk.ts) 与 [项目设计](.rsp/specs/design.md)。
 
@@ -45,7 +31,7 @@ pnpm --silent source new demo --name '示例书源' --url https://example.com --
 
 ### 完成书源
 
-根据保存的页面实现 `src/sources/<id>.ts` 的 operations，再移除对应 `implementation.todo`。通过 `ctx` 请求和解析页面，用 `ctx.require` 检查页面特征与必需字段；返回内部模型或正文字符串，不自行做 App 协议的 JSON 序列化。上下文接口见 [types/runtime.ts](src/types/runtime.ts)，稳定约束见[源定义与 App 出口](.rsp/specs/design.md#源定义与-app-出口)。
+根据已有 fixture 或已观察的 HTML、JSON 响应实现 `src/sources/<id>.ts` 的 operations，再移除对应 `implementation.todo`。通过 `ctx` 请求和解析页面，用 `ctx.require` 检查页面特征与必需字段；返回内部模型或正文字符串，不自行做 App 协议的 JSON 序列化。上下文接口见 [types/runtime.ts](src/types/runtime.ts)，稳定约束见[源定义与 App 出口](.rsp/specs/design.md#源定义与-app-出口)。
 
 #### 复用解析组合
 
@@ -66,19 +52,17 @@ pnpm --silent source new demo --name '示例书源' --url https://example.com --
 
 生成器提供这些组合的多行示例选择器，而不是可直接使用的站点规则；详情示例即使移除未完成检查，仍校验书名与目录地址。只有确认详情页可兼作目录页时才保留 `bookUrl` 回退，否则须调整目录选择器与回退规则；非空地址并不证明它确实是目录。发现示例完整映射书单，登录骨架仍保留 `implementation.todo`，不能靠 Cookie 长度推断新站点已经登录。
 
-#### 平台 SDK 与兼容入口
+## 测试与验证
 
-书源通过 `ctx` 使用服务，不直接导入 App SDK。需要维护 App 适配层时，使用 [app/native.ts](src/app/native.ts) 的 `AppBrowser`：`open(url, { mimeType })`、`start({ url, title, headers, intercept })`、`load({ url, script, html, body, headers, capture })`；`capture` 明确选择 URL 或源码匹配，内部处理原生位置参数、空值占位和 JSON 序列化。`intercept: true` 仍要求调用环境实现上游拦截回调，不能视为项目已支持该源操作。
+- **单源解析或字段修改**：运行 `pnpm exec vitest run tests/sources/<id>.test.ts`，以独立确认的书名、链接、章节或正文断言结果。需要查看一次操作的请求和输出时再[离线回放](#离线执行与排错)。对改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`。
+- **新源或整站改版**：收尾运行 `pnpm --silent source verify <id>`。新源首次验证前，编写 `tests/sources/<id>.test.ts` 并准备至少一个该源可离线回放的场景。已有场景可直接用 `--scenario <文件>` 指定，无需再次冻结。核对正式正文证据时，再为选定的正文场景加 `--require-evidence`。
+- **共享解析、桥接或构建修改**：运行 `pnpm test` 和受影响的类型检查。涉及桥接、注册、模板或构建时运行 `pnpm build` 并核对生成的 HTML 与 JSON。App 实机登录等行为需要单独验收。
 
-新浏览器入口失败抛出 `BridgeError`；`code` 区分平台未就绪/不可用与原生拒绝，`diagnostic()` 仅暴露 code/handler，原始异常只保留在 cause 中，不应直接输出。它不自动等待就绪，也不保证原生返回结构经过运行时校验。
+verify 汇总两套现有类型检查、tests/sources/<id>.test.ts、所选场景回放、完整候选构建及 App 出口对照。默认场景为 tests/fixtures/<id>/ 顶层的 *.scenario.json；可重复 --scenario 指定多个文件，不自动消费 recordings 中的失败候选。App 检查执行实际 HTML，通过原生边界替身核对初始化、帮助、选定操作的请求和序列化。构建写独立临时目录后清理，默认 dist 不变；类型检查和构建覆盖全仓，其他源错误也可能阻止本次验证。
 
-原 `FlutterJSBridge` 方法保留历史兜底，内部复用新入口。`AppCache`、`AppCookie` 默认保持旧空值约定，可通过 `{ failure: 'throw' }` 使用严格失败语义；正式安装器已选择严格模式，因此缓存/Cookie 调用失败不再被误当作正常空结果。正常返回 `null` 仍是正常返回。runtime 为服务失败提供操作上下文，App 全局出口继续既有兼容兜底，不新增原生错误协议。
+源测试负责独立确认的书名、链接、章节或正文预期；回放只消费给定请求和响应，不自动把解析输出当正确答案。已关联的正文 .expected.json 另由 verify 在 Node 与正式 HTML 核对。各源当前正式场景和独立断言见[默认回归范围](docs/guides/fixtures.md#正式真实-fixture-与默认回归)，默认 verify 还会发现顶层历史场景；这仍不代表所有操作都已在线复测或 App 实机验收。
 
-书源通过 `ctx.cache.get(key)` 和 `ctx.cache.set(key, value)` 读写 App 字符串存储。持久化键应带源标识，失效时间由书源根据数据更新频率决定。`ctx.cache.memory` 用于在同一运行时的操作之间复用临时字符串，书源负责限制数量；新实例从空表开始。Node 默认回放不注入原生缓存。
-
-书源测试放在 `tests/sources/<id>.test.ts`，以独立确认的书名、链接、章节或正文作为预期。运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；跨源改动运行 `pnpm test`，改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`。
-
-`pnpm typecheck:runtime` 严格检查核心、App 适配与全部四源，`pnpm typecheck:tools` 检查 Node 工具与相关测试，后者沿用基础非 strict 设置。当前两个命令不代表所有运行时测试均完成类型检查；打包成功也不等于类型正确。
+全部适用检查通过才返回 passed/退出 0；缺源测试、缺回放场景或有跳过时为 incomplete/退出 1，编译、测试工具报错（包括空测试文件）或其他检查失败为 failed/退出 1。SIGINT 为取消/退出 130。每个外部检查工具等待上限为 30 秒；源回放和 App 异步检查复用请求/操作预算，--operation-ms 不是整条 verify 的总耗时。完整构建和同步代码不承诺强制抢占。工具失败可按 checks[].command 单独运行查看编译或测试详情。
 
 ## 离线执行与排错
 
@@ -98,29 +82,19 @@ pnpm --silent source run fqsk info '["https://aabook.xyz/book-6580.html"]' --sce
 
 失败诊断区分 HTTP/解析/编码、请求不匹配、分页循环、预算、超时、取消及未支持能力，并带请求序号或字段路径。SIGINT 形成非成功取消；超时/取消后忽略迟到响应，不提交成功记录。本地无法模拟 App WebView 登录、过盾和特殊协议时报告 unsupported，不静默使用普通 fetch。
 
-## 验证与 AI 使用顺序
+## 保存页面到本地
 
-```sh
-pnpm --silent source help
-pnpm --silent source verify fqsk
-pnpm --silent source verify fqsk --scenario tests/fixtures/fqsk/info.scenario.json
-```
+已有页面需要保留为候选材料时可以离线导入。
 
-verify 汇总两套现有类型检查、tests/sources/<id>.test.ts、所选场景回放、完整候选构建及 App 出口对照。默认场景为 tests/fixtures/<id>/ 顶层的 *.scenario.json；可重复 --scenario 指定多个文件，不自动消费 recordings 中的失败候选。App 检查执行实际 HTML，通过原生边界替身核对初始化、帮助、选定操作的请求和序列化。构建写独立临时目录后清理，默认 dist 不变；类型检查和构建覆盖全仓，其他源错误也可能阻止本次验证。
+`pnpm source import /绝对路径/page.html --outdir /专用候选目录` 只复制已有页面，生成候选 sample.json；源、请求、状态、字符集和时间未知时保持 null。仅 HTML 的导入不能直接作为完整请求回放。
 
-源测试负责独立确认的书名、链接、章节或正文预期；回放只消费给定请求和响应，不自动把解析输出当正确答案。已关联的正文 .expected.json 另由 verify 在 Node 与正式 HTML 核对。各源当前正式场景和独立断言见[默认回归范围](docs/guides/fixtures.md#正式真实-fixture-与默认回归)，默认 verify 还会发现顶层历史场景；这仍不代表所有操作都已在线复测或 App 实机验收。
+已知信息可加 --source-id、--url、--status、--charset、--captured-at；这些字段只记录提供的信息，不从 HTML 推断采集状态。sample.json 仍没有完整请求证据，不能直接改名为 scenario.json。当解析器尚未完成时，可以先运行实际操作并显式录制，保留已收到的响应作为失败候选；请求失配或网络失败前没有响应时可能没有候选文件。
 
-全部适用检查通过才返回 passed/退出 0；缺源测试、缺回放场景或有跳过时为 incomplete/退出 1，编译、测试工具报错（包括空测试文件）或其他检查失败为 failed/退出 1。SIGINT 为取消/退出 130。每个外部检查工具等待上限为 30 秒；源回放和 App 异步检查复用请求/操作预算，--operation-ms 不是整条 verify 的总耗时。完整构建和同步代码不承诺强制抢占。工具失败可按 checks[].command 单独运行查看编译或测试详情。
+### 按源操作录制
 
-维护者与命令型 AI 使用同一顺序：
+已有实现需要诊断实际请求链，并且任务已授权联网时，`pnpm record <id>` 从 testSeeds 取得操作输入，沿实际操作链取得所有响应，在 `tests/fixtures/<id>/recordings/` 新建 recording 或 candidate 目录。成功场景与失败候选均有 scenario.json 和独立响应文件；请求身份使用方法与完整 URL/body/头的匹配摘要，默认报告不打印这些值，凭据响应头不保存。旧 HTML 保留，生成目录默认忽略，不自动成为测试预期。失败候选可以供修正解析，但不能据此自动生成正确答案。
 
-1. 外部保存页面后 import，保留真实、合成和未知信息；没有源或解析器也可开始。
-2. new --preview 检查骨架，再写入。参照 types/models.ts、types/source.ts 的内部模型与操作契约和现有源实现 operations。
-3. 根据独立请求证据建立场景，使用 run/replay；需要保留响应时加 --record --outdir。不能为了跑通而捏造请求或响应。
-4. 通过诊断与候选响应定位 TODO、编码或字段错误，修正后用同一冻结场景再次运行。
-5. 为关键结果补独立测试，再 verify；failed 或 incomplete 都不能当作完成。发布仍是另行授权的动作。
-
-工具复用现有浏览器、命令和文件；可选的 Playwright MCP 只负责 Agent 采样，离线开发与验收不依赖 MCP 或模型 SDK。当前隔离任务验证了流程可用，没有测量 AI 轮次或耗时收益。源和测试代码仍须遵守离线约定，这些命令不构成任意代码沙箱。
+操作录制的响应文本文件统一以 UTF-8 保存，传输解码使用的 charset 和字节 body 独立记录；完整场景加载时严格检查 UTF-8。初始文件导入则保留原始字节，不猜测未知编码。
 
 ## 产物生成
 
@@ -130,24 +104,18 @@ verify 汇总两套现有类型检查、tests/sources/<id>.test.ts、所选场�
 
 运行 `pnpm build` 命令生成最终的产物，`dist/html` 文件夹中为书源 html，`dist/json` 文件夹为生成的 json 文件。
 
-## 专题与接口入口
-
-细节按任务读取，不是开发主线的额外前置。
-
-### Playwright MCP 采样
-
-取得真实响应、页面观察或处理人工登录交接时，见[采样指南](docs/guides/sampling.md)。
-
-### Agent 材料清单与 fixture 冻结
-
-整理 sample.json、补齐部分材料、预览/冻结和核对严格证据时，见[材料与冻结流程](docs/guides/fixtures.md#agent-材料清单与-fixture-冻结)。
-
-### 正式真实 fixture 与默认回归
-
-查看四源正式场景、独立断言和证据边界时，见[默认回归范围](docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
-
 ## 部分函数介绍
 
 接口签名、参数和返回值随源码类型与 TSDoc 维护：共享纯契约见 [types/index.ts](src/types/index.ts)，作者能力见 [source-kit/index.ts](src/source-kit/index.ts)，具体职责由[项目导航](CONTEXT.md)定位。App 函数协议见 [app/protocol.ts](src/app/protocol.ts)，原生封装见 [app/bridge.ts](src/app/bridge.ts)，由 App 适配层装配，源不直接导入。
 
 需要判断兼容性与保证范围时，查阅[项目设计](.rsp/specs/design.md)中的 App 能力边界和稳定契约，不从函数名或上游示例推断支持能力。
+
+### 平台 SDK 与兼容入口
+
+书源通过 `ctx` 使用服务，不直接导入 App SDK。需要维护 App 适配层时，使用 [app/native.ts](src/app/native.ts) 的 `AppBrowser`：`open(url, { mimeType })`、`start({ url, title, headers, intercept })`、`load({ url, script, html, body, headers, capture })`；`capture` 明确选择 URL 或源码匹配，内部处理原生位置参数、空值占位和 JSON 序列化。`intercept: true` 仍要求调用环境实现上游拦截回调，不能视为项目已支持该源操作。
+
+新浏览器入口失败抛出 `BridgeError`；`code` 区分平台未就绪/不可用与原生拒绝，`diagnostic()` 仅暴露 code/handler，原始异常只保留在 cause 中，不应直接输出。它不自动等待就绪，也不保证原生返回结构经过运行时校验。
+
+原 `FlutterJSBridge` 方法保留历史兜底，内部复用新入口。`AppCache`、`AppCookie` 默认保持旧空值约定，可通过 `{ failure: 'throw' }` 使用严格失败语义；正式安装器已选择严格模式，因此缓存/Cookie 调用失败不再被误当作正常空结果。正常返回 `null` 仍是正常返回。runtime 为服务失败提供操作上下文，App 全局出口继续既有兼容兜底，不新增原生错误协议。
+
+书源通过 `ctx.cache.get(key)` 和 `ctx.cache.set(key, value)` 读写 App 字符串存储。持久化键应带源标识，失效时间由书源根据数据更新频率决定。`ctx.cache.memory` 用于在同一运行时的操作之间复用临时字符串，书源负责限制数量；新实例从空表开始。Node 默认回放不注入原生缓存。

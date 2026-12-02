@@ -29,13 +29,13 @@ This project pins RSP `4.2.0` in `.rsp/version`. For every CLI operation use `np
 - 书源解析修改先运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；公共工具或跨源修改运行 `pnpm test`。App 边界和命令回归分别在 `tests/app/`、`tests/node/`。必需 fixture 缺失时应失败，不减少用例或静默跳过；测试所需种子也不能因缺失而免除检查。报告通过、失败、跳过数量及覆盖缺口。
 - 对改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`；项目全量检查为 `pnpm lint`。不对无关文件执行自动修复。
 - 涉及构建、模板、桥接或注册时运行 `pnpm build`，并核对预期书源数量、HTML 与 JSON。构建会整目录替换输出，`--outdir` 同样只用于专用输出目录；保护和恢复边界见[构建契约](.rsp/specs/design.md#构建与输出)。生成产物不手改、不默认提交。
-- `pnpm --silent source verify <id>` 汇总类型检查、目标源测试、场景回放和隔离构建/App 契约检查；缺测试、缺场景、空测试或跳过必要检查均非通过。verify 不替换默认 `dist/`、不刷新 fixture；源与测试须遵守离线约定。预算、退出码与证据范围见[验证说明](guide.md#验证与-ai-使用顺序)，不把离线通过当作站点/设备验收。
+- 新源、整站改版或需要完整源验证时，运行 `pnpm --silent source verify <id>`。它汇总类型检查、目标源测试、场景回放和隔离构建/App 契约检查；缺测试、缺场景、空测试或跳过必要检查均非通过。verify 不替换默认 `dist/`、不刷新 fixture；源与测试须遵守离线约定。预算、退出码与证据范围见[验证说明](guide.md#测试与验证)，不把离线通过当作站点/设备验收。
 - 现有测试以本地 HTML 和原生/HTTP mock 为边界。桥接变更测试实际封装，仅替代原生 `callHandler` 等外部边界；不得用全量桥接 mock 证明桥接实现正确。在线网站和 App WebView 验收单独说明。
 
 ## 采样与联网
 
-- 项目级 Playwright MCP 配置在 `.codex/config.toml`，由 Agent 宿主启动并使用本机 Chrome 独立会话；连接、响应导出和人工认证交接见[采样指南](docs/guides/sampling.md)。配置存在不代表当前会话已经连接。
-- 按任务授权采样，响应与观察保存到已忽略的 `tests/fixtures/imports/`，再走[evidence 导入与冻结](docs/guides/fixtures.md)。请求列表不等于响应正文，页面快照不冒充 HTTP 响应；先保存独立观察，再运行源，不从解析结果反推预期，凭据不写入正式 fixture。
+- 先看已有 fixture 或源站材料。材料不足时，按任务授权用 [Chrome DevTools CLI](docs/guides/sampling.md) 采样。新站用同一本书串起搜索、详情、目录和正文；增量更新或修复只补涉及的操作。
+- 响应与独立页面观察分别保存到已忽略的 `tests/fixtures/imports/`。需要长期回归且现有样本不足时才[新增或更新 fixture](docs/guides/fixtures.md)，否则直接编写或更新书源并测试。先独立确认预期，再运行源；凭据不写入正式 fixture。
 - `pnpm source import` 导入已有材料、`pnpm source run ... --scenario ...` 回放均默认不联网。网络必须显式 `--network`；原有 `pnpm record <id>` 是联网入口，只在任务需要且授权范围内执行，不能因实施授权自动刷新真实站点。录制/导入目录默认忽略，不覆盖历史样本、不默认提交。
 - 需要解析 JSON 时使用 `pnpm --silent source ...`；默认摘要不含页面或正文，`--details` 才输出解析结果。预算、取消与诊断按[离线执行与排错](guide.md#离线执行与排错)处理；不将停止等待原生回调称为原生请求已经中止。
 

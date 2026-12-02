@@ -4,19 +4,18 @@
 
 ## 开发入口
 
-开发环境为 Node.js 24、pnpm 11.4.0；在仓库根目录安装锁文件声明的依赖后运行命令。以下检查使用已有离线材料，不重新采样站点：
+在仓库根目录使用 Node.js 24 和 pnpm 11.4.0。已有样本能复现问题时，直接修改目标书源并运行对应测试。例如修复 fqsk：
 
 ```sh
-pnpm --silent source help
-pnpm --silent source verify fqsk
+pnpm exec vitest run tests/sources/fqsk.test.ts
 ```
 
-`verify` 汇总类型检查、目标源测试、场景回放和隔离构建/App 契约检查；全部适用检查通过才返回 `passed` 和退出码 0，不替换默认 `dist/`。离线通过不证明站点当前可用或 App 实机验收完成。
+新源、整站改版或需要检查构建后 App 出口时，用 `pnpm --silent source verify <id>` 汇总离线检查。
 
 | 任务 | 从这里开始 |
 | --- | --- |
-| 新增或修复书源 | [书源教程](guide.md)：准备样本、生成、实现、回放、验证和构建 |
-| 采集真实网页响应与页面观察 | [采样指南](docs/guides/sampling.md)：可选 Playwright MCP 与人工认证交接 |
+| 新站、增量更新或修复 | [书源教程](guide.md)：按需采样、按需固定 fixture、编写或更新书源、测试 |
+| 现有材料不足，需要观察源站 | [Chrome DevTools CLI 采样](docs/guides/sampling.md) |
 | 冻结材料、核对真实证据和覆盖范围 | [样本证据与正式回归](docs/guides/fixtures.md) |
 | 理解代码边界、查找接口与实现 | [项目导航](CONTEXT.md)定位源码类型和 TSDoc，[稳定设计](.rsp/specs/design.md)说明契约与限制 |
 | 由 Agent 修改项目 | [AGENTS.md](AGENTS.md)：操作、验证与授权规则 |

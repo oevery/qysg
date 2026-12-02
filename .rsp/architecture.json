@@ -52,7 +52,7 @@
       "id": "cli",
       "parent": "node",
       "title": "scripts / CLI",
-      "description": "scripts 薄入口调用 Node 服务；source CLI 编排生成、执行、采样与验证命令。"
+      "description": "scripts 调用 Node 服务生成书源、执行操作、处理样本或验证产物。浏览器采样由外部 Chrome DevTools CLI 完成。"
     },
     {
       "id": "run",
@@ -190,8 +190,8 @@
       "source": "cli",
       "target": "evidence",
       "type": "命令调用",
-      "description": "导入、录制并冻结样本。",
-      "label": "导入与录制"
+      "description": "按需导入现有材料、录制源操作或冻结正式 fixture。",
+      "label": "处理样本"
     },
     {
       "id": "cli-verify",
@@ -378,15 +378,27 @@
     },
     {
       "id": "devloop",
-      "title": "本地开发与证据验证",
+      "title": "本地开发与验证",
       "node": "node",
       "include": [
         "cli",
         "run",
+        "sources",
         "evidence",
         "verify",
         "build",
         "fixtures"
+      ],
+      "relationIds": [
+        "cli-run",
+        "run-source",
+        "run-fixtures",
+        "cli-evidence",
+        "evidence-fixtures",
+        "cli-verify",
+        "verify-run",
+        "verify-evidence",
+        "verify-build"
       ],
       "boundary": "exclude"
     },
