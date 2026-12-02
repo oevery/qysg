@@ -19,7 +19,7 @@ summary: 三源五操作实录与 fqsk 双章进入默认真实回归，独立�
 ## Design
 69xku 从已确认脚本格式提取 Base64 UTF-8 数据并严格解码，不执行脚本；POST 搜索与实际表单对齐。固定 trim-lines-preserve-whitespace 保留词间空格和同名协议文本，不把 fqsk 去标记规则套给其他源。
 
-[recorded.ts](../../tests/sources/recorded.ts) 维护显式场景和独立事实，源测试与正式 HTML 仅在 HTTP/原生等外部边界替身上回放；不新增生产断言 DSL。当前规则归 [design](../specs/design.md)，样本流程归 [fixture 指南](../../docs/guides/fixtures.md)。
+[recorded.ts](../../sources/tests/sources/recorded.ts) 维护显式场景和独立事实，源测试与正式 HTML 仅在 HTTP/原生等外部边界替身上回放；不新增生产断言 DSL。当前规则归 [design](../specs/design.md)，样本流程归 [fixture 指南](../../docs/guides/fixtures.md)。
 
 ## Tasks
 - [x] 完成三源五操作真实取证、正文独立预期及材料揭示的解析修复。

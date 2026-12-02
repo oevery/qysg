@@ -1,0 +1,22 @@
+{
+  "name": "qysg-sources",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "author": "oevery",
+  "homepage": "https://github.com/oevery/qysg",
+  "scripts": {
+    "build": "qysg build",
+    "source": "qysg source",
+    "new": "qysg new",
+    "record": "qysg record"
+  },
+  "dependencies": {
+    "@oevery/qysg-source-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:development",
+    "vitest": "catalog:development",
+    "wrangler": "catalog:delivery"
+  }
+}

@@ -17,31 +17,24 @@ This project pins RSP `4.2.0` in `.rsp/version`. For every CLI operation use `np
 
 # qysg
 
-本仓库工程化维护轻悦时光书源；领域导航见 [CONTEXT.md](CONTEXT.md)，稳定边界见 [.rsp/specs/design.md](.rsp/specs/design.md)。项目自有文档默认使用简体中文，保留 RSP 规范标题与技术标识。
+本仓库维护 `@oevery/qysg-source-kit` 和消费它的四个示例书源。模块归属见 [CONTEXT.md](CONTEXT.md)，项目文档使用简体中文，保留 RSP 标题和技术标识。
 
 ## 开发与验证
 
-- 在仓库根目录使用 Node.js 24 和 `package.json` 固定的 pnpm 11.4.0。沿用现有依赖和锁文件。`pnpm typecheck:runtime` 对 types、source-kit、app、全部四源与定义接口回归执行 strict 检查；`pnpm typecheck:tools` 检查 Node 服务、薄命令及其测试，沿用基础非 strict 配置。两者不代表所有运行时测试均已完成类型检查，构建也不能替代类型检查。
-- 新增书源使用 `pnpm new <id>`；实现位于 `src/sources/<id>.ts`，共享纯契约由 `src/types/` 管理，作者能力入口为 `src/source-kit/index.ts`，App 注册由 `src/app/install.ts` 显式执行。源和生成器均使用 operations 与显式上下文，骨架中的 implementation.todo 必须在完成解析后移除。优先复用 source-kit 的解析、HTML、URL、编码与 runtime，不安装全局 HTTP/缓存/DOM mock。
-- 非交互生成使用 `pnpm --silent source new <id> --name <名称> --url <网址>`，可加 `--preview` 检查骨架而不写盘；已有文件拒绝覆盖。完整命令见 `pnpm --silent source help`，开发顺序见[教程](guide.md)。生成骨架和 JSON 入口可用不等于书源实现完成。
-- 跨目录导入统一使用 `package.json#imports` 的 `#src/*`，模块内使用相对路径；不配置第二套 paths/alias。仅 source-kit 的显式作者入口和 types 的纯类型入口使用 `index.ts`，不逐目录增设聚合入口；source-kit 内部不回引作者入口。types 不依赖实现；source-kit 不依赖 App/Node/站点；App 不依赖 Node 工具；书源不直接导入 App 适配或 Node 工具。ESLint 约束静态导入及核心全局使用，不代替完整依赖图或运行时沙箱。
-- `src/node/` 拥有构建、生成、录制服务，HTML 模板在 `src/node/templates/`；`scripts/` 仅作命令入口。路径由 `src/node/paths.ts` 统一定位。
-- 书源解析修改先运行 `pnpm exec vitest run tests/sources/<id>.test.ts`；公共工具或跨源修改运行 `pnpm test`。App 边界和命令回归分别在 `tests/app/`、`tests/node/`。必需 fixture 缺失时应失败，不减少用例或静默跳过；测试所需种子也不能因缺失而免除检查。报告通过、失败、跳过数量及覆盖缺口。
-- 对改动的 TS/JS 文件运行 `pnpm exec eslint <paths>`；项目全量检查为 `pnpm lint`。不对无关文件执行自动修复。
-- 涉及构建、模板、桥接或注册时运行 `pnpm build`，并核对预期书源数量、HTML 与 JSON。构建会整目录替换输出，`--outdir` 同样只用于专用输出目录；保护和恢复边界见[构建契约](.rsp/specs/design.md#构建与输出)。生成产物不手改、不默认提交。
-- 新源、整站改版或需要完整源验证时，运行 `pnpm --silent source verify <id>`。它汇总类型检查、目标源测试、场景回放和隔离构建/App 契约检查；缺测试、缺场景、空测试或跳过必要检查均非通过。verify 不替换默认 `dist/`、不刷新 fixture；源与测试须遵守离线约定。预算、退出码与证据范围见[验证说明](guide.md#测试与验证)，不把离线通过当作站点/设备验收。
-- 现有测试以本地 HTML 和原生/HTTP mock 为边界。桥接变更测试实际封装，仅替代原生 `callHandler` 等外部边界；不得用全量桥接 mock 证明桥接实现正确。在线网站和 App WebView 验收单独说明。
+在根目录使用 Node.js 24、pnpm 11.4.0 和现有锁文件。库内使用相对导入，书源从公共包名导入，测试可使用 `/testing`。新增书源用 `pnpm new <id>`，非交互生成及站点维护步骤见[示例说明](sources/README.md#维护示例)。
 
-## 采样与联网
+| 修改范围 | 检查 |
+| --- | --- |
+| 单个书源 | `pnpm exec vitest run sources/tests/sources/<id>.test.ts`。新源、整站改版或核对完整出口时再运行 `pnpm --silent source verify <id>` |
+| 公共能力或跨源行为 | `pnpm test`。`pnpm typecheck:runtime` 严格检查运行时、源和定义契约，`pnpm typecheck:tools` 检查 Node 工具及相应测试 |
+| 桥接、注册、模板或构建 | 另运行 `pnpm build`，核对源数量、HTML 与 JSON。使用专用输出目录，生成产物不手改、不默认提交 |
+| TS/JS 文件 | `pnpm exec eslint <paths>`，全量检查用 `pnpm lint`，修复仅限相关文件 |
 
-- 先看已有 fixture 或源站材料。材料不足时，按任务授权用 [Chrome DevTools CLI](docs/guides/sampling.md) 采样。新站用同一本书串起搜索、详情、目录和正文；增量更新或修复只补涉及的操作。
-- 响应与独立页面观察分别保存到已忽略的 `tests/fixtures/imports/`。需要长期回归且现有样本不足时才[新增或更新 fixture](docs/guides/fixtures.md)，否则直接编写或更新书源并测试。先独立确认预期，再运行源；凭据不写入正式 fixture。
-- `pnpm source import` 导入已有材料、`pnpm source run ... --scenario ...` 回放均默认不联网。网络必须显式 `--network`；原有 `pnpm record <id>` 是联网入口，只在任务需要且授权范围内执行，不能因实施授权自动刷新真实站点。录制/导入目录默认忽略，不覆盖历史样本、不默认提交。
-- 需要解析 JSON 时使用 `pnpm --silent source ...`；默认摘要不含页面或正文，`--details` 才输出解析结果。预算、取消与诊断按[离线执行与排错](guide.md#离线执行与排错)处理；不将停止等待原生回调称为原生请求已经中止。
+保留必需的 fixture、种子与用例，缺失时应失败。测试桥接要执行实际封装，仅替代 `callHandler` 等外部边界。报告通过、失败、跳过数量及覆盖缺口，分别注明离线、在线与 App 实机验收结果。
 
-## 契约与交付
+## 采样与交付
 
-- App 上游参考固定放在 `docs/reference/app/`，来源版本、日期和摘要保留在提取记录中；项目实际支持范围见[App 能力边界](.rsp/specs/design.md#app-能力边界)。新增原生能力前核对 handler 名称、参数顺序和序列化，未知字段不凭示例猜测。
-- 书源元数据、返回字符串和全局函数名属于 App 消费契约；保留项目的桥接封装，不直接以参考 JS 替换。
-- `qysg.config.ts` 管理部署 URL 和默认元数据。构建只生成本地产物；提交、推送、发布、部署均需各自授权。
-- RSP 受管 Skills 的项目定制写在本文件或 Specs 中，避免下次更新覆盖。使用上方精确版本调用；普通任务完成保持 Change 开放，归档按配置和明确授权执行。
+- 优先用已有材料复现。按任务授权[补采响应](docs/guides/sampling.md)，原始材料保存在忽略目录 `sources/tests/fixtures/imports/`。需要新回归时才[固定 fixture](docs/guides/fixtures.md)，预期来自独立观察，正式材料先脱敏。
+- `source import` 和场景回放默认离线。联网执行须显式 `--network`，`pnpm record <id>` 本身即为联网入口，按站点和操作取得授权后使用。录制和导入保留历史材料，候选不默认提交。
+- 新增原生能力前核对[上游参考](docs/reference/app/书源规则说明.md)的 handler、参数次序和序列化，保留[现有 App 契约](.rsp/specs/design.md#app-能力边界)。构建、提交、推送、发布和部署分别授权。
+- RSP 项目定制写入本文件或 Specs。普通任务完成后 Change 保持开放，归档遵循配置和明确授权。

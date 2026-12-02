@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "setup": {
+    "toolchain": "mise",
+    "working-directory": "source-kit",
+    "install-command": "pnpm install --frozen-lockfile",
+    "cache": { "pnpm": "pnpm-lock.yaml" }
+  },
+  "npm": {
+    "package-manager": "pnpm",
+    "tag-prefix": "source-kit@",
+    "verify-command": "pnpm run release:check",
+    "package-verify-command": "pnpm run test:pack",
+    "environment-name": "npm-publish"
+  }
+}

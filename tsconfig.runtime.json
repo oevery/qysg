@@ -1,14 +1,15 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "resolveJsonModule": true,
     "strict": true
   },
   "include": [
-    "src/types/**/*.ts",
-    "src/source-kit/**/*.ts",
-    "src/app/**/*.ts",
-    "src/sources/**/*.ts",
-    "tests/types/**/*.ts"
+    "source-kit/src/types/**/*.ts",
+    "source-kit/src/source-kit/**/*.ts",
+    "source-kit/src/app/**/*.ts",
+    "source-kit/src/index.ts",
+    "source-kit/tests/types/**/*.ts",
+    "sources/src/*.ts",
+    "sources/qysg.config.ts"
   ]
 }

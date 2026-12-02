@@ -1,11 +1,8 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "resolveJsonModule": true
-  },
   "include": [
-    "src/node/**/*.ts",
-    "scripts/**/*.ts",
-    "tests/node/**/*.ts"
+    "source-kit/src/node/**/*.ts",
+    "source-kit/tests/node/**/*.ts",
+    "sources/tests/node/**/*.ts"
   ]
 }

@@ -37,11 +37,11 @@ record 只从 testSeeds 取操作输入，不另写请求模板；samples 以完
 - [x] 双类型、lint、构建及最终组合回归通过，四源 HTML/JSON 一致且无 Node 工具依赖，见 [Group](2026-10-31_brief.md#验收依据)。
 
 ### 真实正文验收
-fqsk read-462749.html 的真实入口/后续响应冻结于 [content-live 场景](../../../tests/fixtures/fqsk/content-live.scenario.json)，预期来自独立浏览器观察与 HTMLParser 交叉核对：[4314 字符、22 段](../../../tests/fixtures/fqsk/content-live.expected.json)。
+fqsk read-462749.html 的真实入口/后续响应冻结于 [content-live 场景](../../../sources/tests/fixtures/fqsk/content-live.scenario.json)，预期来自独立浏览器观察与 HTMLParser 交叉核对：[4314 字符、22 段](../../../sources/tests/fixtures/fqsk/content-live.expected.json)。
 
 录制曾报告 success，但解析结果混入 67 个 aria-hidden 干扰字符，得到 4381 字符；独立摘要拒绝后，仅在 fqsk 动态分支去除隐藏子树，原响应和预期不改。源测试与正式 HTML 均能复现原错误并验证修复，避免把请求成功或两端一致当作正文正确。
 
-关键词/编码/循环反例及无效 find 页检查归源与 [运行器测试](../../../tests/node/run.test.ts)；三源完整实录和默认 17 场景由 [source-live-acceptance](../2026-10-31_source-live-acceptance.md#默认真实回归) 承接。PO18 延迟构造 GBK 表的历史 Node VM median 为 6.998→0.221ms、p95 为 15.537→0.305ms，不代表网络操作或 WebView 性能。
+关键词/编码/循环反例及无效 find 页检查归源与 [运行器测试](../../../sources/tests/node/run.test.ts)；三源完整实录和默认 17 场景由 [source-live-acceptance](../2026-10-31_source-live-acceptance.md#默认真实回归) 承接。PO18 延迟构造 GBK 表的历史 Node VM median 为 6.998→0.221ms、p95 为 15.537→0.305ms，不代表网络操作或 WebView 性能。
 
 ### Limits
 停止等待不等于原生 I/O 已取消，不保证抢占同步死循环。样本不证明其他书籍、认证状态或站点持续可用；未测量 AI 轮次/耗时收益。

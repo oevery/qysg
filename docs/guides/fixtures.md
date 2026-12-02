@@ -1,6 +1,12 @@
 # 样本证据与正式回归
 
-已有 fixture 能覆盖本次变化时，直接复用。只有需要长期回归的新行为才固定新材料。例如增加列表翻页，保留两页响应和独立观察到的列表项；修复动态正文，保留入口、后续响应和可见正文预期。只有 HTML 时也可先[离线导入](../../guide.md#保存页面到本地)。所有命令均从仓库根目录运行。
+从仓库根目录运行以下命令。只有已有材料无法覆盖新回归时，才需要生成 fixture。仅有页面文件时，可以先离线导入候选：
+
+```sh
+pnpm --silent source import /绝对路径/page.html --outdir /专用候选目录
+```
+
+导入保留原始字节，未知请求信息留空。完整回放还需要操作输入、请求次序和对应响应。已有实现且获准联网时，`pnpm record <id>` 从书源的 `testSeeds` 取操作输入，在 `sources/tests/fixtures/<id>/recordings/` 保存新场景或失败候选。
 
 ## Agent 材料清单与 fixture 冻结
 
@@ -34,7 +40,7 @@ const input = mkdtempSync(join(tmpdir(), 'qysg-evidence-input-'))
 const files = ['content-live-entry.html', 'content-live-response.html',
   'content-live.scenario.json', 'content-live.expected.json']
 const materials = files.map((file) => {
-  cpSync(join('tests/fixtures/fqsk', file), join(input, file))
+  cpSync(join('sources/tests/fixtures/fqsk', file), join(input, file))
   const sha256 = createHash('sha256').update(readFileSync(join(input, file))).digest('hex')
   return { file, sha256, provenance: 'recorded',
     kind: file.endsWith('.html') ? 'response' : file.endsWith('.scenario.json') ? 'scenario' : 'expected' }
@@ -56,10 +62,10 @@ JS
 pnpm --silent source import /材料目录/sample.json --format evidence --outdir /专用候选目录
 pnpm --silent source fixture /候选目录/sample.json --name content-example --preview
 pnpm --silent source fixture /候选目录/sample.json --name content-example
-pnpm --silent source verify fqsk --scenario tests/fixtures/fqsk/content-example.scenario.json --require-evidence
+pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-example.scenario.json --require-evidence
 ```
 
-导入不要求源存在，返回 candidate/退出 0，missing 列出资料缺口；缺少真实请求不妨碍先开发解析。fixture 预览不写盘，资料不齐返回 incomplete/退出 1；创建要求完整场景、正文独立预期及输入摘要，输出 created 只表示材料就绪。默认输出到 tests/fixtures/<id>/，--outdir 可指定专用源样本目录。命名冲突（含大小写）拒绝覆盖；响应与预期先就绪，完整 scenario 最后发布，失败清理本次新文件，旧样本保留。
+导入不要求源存在，返回 candidate/退出 0，missing 列出资料缺口；缺少真实请求不妨碍先开发解析。fixture 预览不写盘，资料不齐返回 incomplete/退出 1；创建要求完整场景、正文独立预期及输入摘要，输出 created 只表示材料就绪。默认输出到 sources/tests/fixtures/<id>/，--outdir 可指定专用源样本目录。命名冲突（含大小写）拒绝覆盖；响应与预期先就绪，完整 scenario 最后发布，失败清理本次新文件，旧样本保留。
 
 已有场景但尚缺后续响应时，保留 scenarioFile，materials 只列实际取得的文件；导入会保留场景与已有材料，并报告 scenario.responses/expected.responses 缺口。补齐文件和对应清单后再冻结。已列材料的文件丢失、摘要错误或路径越界仍属于失败，不会借“部分材料”跳过检查。已有场景的 evidence.materials 与外层清单必须有一致的逐响应摘要和来源，冲突明确拒绝，不能将 historical/synthetic/unknown 静默改为 recorded。
 
@@ -81,24 +87,24 @@ verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 
 
 ## 正式真实 fixture 与默认回归
 
-正式回归位于 `tests/fixtures/<id>/`，不依赖已忽略的 `imports/` 或临时验收脚本。候选 `sample.json` 可以继续保留 candidate 状态；是否进入默认回归取决于正式场景和测试入口，不靠原候选原地改名或修改状态。
+正式回归位于 `sources/tests/fixtures/<id>/`，不依赖已忽略的 `imports/` 或临时验收脚本。候选 `sample.json` 可以继续保留 candidate 状态；是否进入默认回归取决于正式场景和测试入口，不靠原候选原地改名或修改状态。
 
 | 源 | 正式真实场景 | 独立断言 |
 | --- | --- | --- |
 | 69xku、po18x、alicesw | 各自的 search-live、info-live、chapter-live、content-live、find-live | 搜索/发现首项书名与链接，详情书名与书籍/目录地址，完整有序目录链接及全部标题，正文摘要/字符数/段数 |
 | fqsk | content-live、content-live-462751 | 两个章节各自的两响应请求链及浏览器独立正文预期；其他操作仍为历史样本，不升级采集来源 |
 
-场景名对应同名 `.scenario.json`，正文另有 `.expected.json`；三源非正文的独立事实保存在 `live.observations.json`。[显式场景清单与事实检查](../../tests/sources/recorded.ts)由四源测试和[正式 HTML 入口测试](../../tests/app/entry.test.ts)共用，缺文件直接失败，不根据目录里剩余文件减少回归。超时、503、循环目录、错误编码、验证页等合成反例继续保留，测试失败契约，不冒充真实采集。
+场景名对应同名 `.scenario.json`，正文另有 `.expected.json`；三源非正文的独立事实保存在 `live.observations.json`。[显式场景清单与事实检查](../../sources/tests/sources/recorded.ts)由四源测试和[正式 HTML 入口测试](../../sources/tests/app/entry.test.ts)共用，缺文件直接失败，不根据目录里剩余文件减少回归。超时、503、循环目录、错误编码、验证页等合成反例继续保留，测试失败契约，不冒充真实采集。
 
-alicesw 顶层场景使用 2026-12-01 的 API 响应，`info.scenario.json` 另覆盖旧书籍地址迁移。改版前的完整场景与 HTML 保留在 [legacy-202610](../../tests/fixtures/alicesw/legacy-202610/)。JSON 响应可直接保存为 `.json`。
+alicesw 顶层场景使用 2026-12-01 的 API 响应，`info.scenario.json` 另覆盖旧书籍地址迁移。改版前的完整场景与 HTML 保留在 [legacy-202610](../../sources/tests/fixtures/alicesw/legacy-202610/)。JSON 响应可直接保存为 `.json`。
 
 2026 年 10 月真实回归范围、完整目录数量及独立观察的审计边界，见 [source-live-acceptance](../../.rsp/archives/2026-10-31_source-live-acceptance.md#默认真实回归)；fqsk 首个真实正文的隐藏字符修复见 [operation-replay](../../.rsp/archives/source-devloop/2026-10-31_operation-replay.md#真实正文验收)。原始观察与后续审计版本必须区分，不把修正后的预期统称为源首次执行前完成，也不补造未知时间。
 
 `pnpm test` 默认执行这些源与正式 HTML 回归；`pnpm --silent source verify <id>` 自动发现相应顶层场景，并执行目标源的独立断言。只要求正文严格证据时，例如：
 
 ```sh
-pnpm --silent source verify po18x --scenario tests/fixtures/po18x/content-live.scenario.json --require-evidence
-pnpm --silent source verify fqsk --scenario tests/fixtures/fqsk/content-live.scenario.json --scenario tests/fixtures/fqsk/content-live-462751.scenario.json --require-evidence
+pnpm --silent source verify po18x --scenario sources/tests/fixtures/po18x/content-live.scenario.json --require-evidence
+pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-live.scenario.json --scenario sources/tests/fixtures/fqsk/content-live-462751.scenario.json --require-evidence
 ```
 
 这些是已有真实材料的离线回归，不重新联网，也不证明站点当前状态、原生登录或 App 实机通过。

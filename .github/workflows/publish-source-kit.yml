@@ -1,0 +1,17 @@
+name: Publish source-kit
+
+on:
+  push:
+    tags: ['source-kit@*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: xova-dev/actions/.github/workflows/release.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      release-tag: ${{ github.ref_name }}

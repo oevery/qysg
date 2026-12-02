@@ -35,7 +35,7 @@ response.fileEncoding 表示磁盘编码，缺省 UTF-8；原始 GBK 冻结保�
 - [x] 公开章导入、补齐、冻结、回放和严格 verify 通过；双类型、lint、构建、回归及固定范围复审通过，组合证据见 [Group](source-devloop/2026-10-31_brief.md#验收依据)。
 
 ### 关键验收证据
-错误独立预期曾被 verify 忽略；回归现要求 Node 与正式 HTML 各自拒绝，移除任一核对都会失败。另以真实 CLI 保护三条边界：来源不被外层声明升级、缺后续响应不妨碍候选保存、GBK 文件不被误作 UTF-8。实现入口和反例见 [evidence 测试](../../tests/node/evidence.test.ts)。
+错误独立预期曾被 verify 忽略；回归现要求 Node 与正式 HTML 各自拒绝，移除任一核对都会失败。另以真实 CLI 保护三条边界：来源不被外层声明升级、缺后续响应不妨碍候选保存、GBK 文件不被误作 UTF-8。实现入口和反例见 [evidence 测试](../../sources/tests/node/evidence.test.ts)。
 
 fqsk read-462751.html 在首次源执行前由 AX/DOM 与独立 HTMLParser 固定为 18 段、3145 字符，导入至严格 verify 全通过；Chrome HAR 和可选 Playwright MCP 对同章取数不计为两个章节。该章现已进入 [正式默认回归](2026-10-31_source-live-acceptance.md#默认真实回归)。
 

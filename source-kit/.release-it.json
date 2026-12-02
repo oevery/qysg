@@ -1,0 +1,14 @@
+{
+  "extends": ["github:xova-dev/actions/config#f33bc3bf6927b61b4fda55b130a45fce582f0d5b"],
+  "git": {
+    "requireBranch": "main",
+    "commitMessage": "chore(release): source-kit@${version}",
+    "tagName": "source-kit@${version}"
+  },
+  "plugins": {
+    "@release-it/conventional-changelog": {
+      "tagPrefix": "source-kit@",
+      "gitRawCommitsOpts": { "path": [":(top)source-kit", ":(top)skills", ":(top)pnpm-workspace.yaml"] }
+    }
+  }
+}

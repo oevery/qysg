@@ -21,7 +21,7 @@ summary: 非交互生成、结构化诊断与复用既有服务的验证入口�
 ## Design
 Node parseArgs 编排 help/new/import/run/replay/record/verify；generateTemplate 生成唯一骨架，writeSource 校验后以 wx 独占创建。运行、录制、导入和构建沿用现有服务。
 
-verify 顺序运行本地两套 tsc、目标 Vitest、选定场景和临时构建，再从真实 HTML 核对装配/请求/序列化，源测试负责独立语义。外部工具各限 30 秒；App 异步等待复用运行预算，标准计时器绑定本次 happy-dom 并随 DOM 关闭清理。现行用法归 [guide](../../../guide.md)，后续生成器演进归 source-authoring。
+verify 顺序运行本地两套 tsc、目标 Vitest、选定场景和临时构建，再从真实 HTML 核对装配/请求/序列化，源测试负责独立语义。外部工具各限 30 秒；App 异步等待复用运行预算，标准计时器绑定本次 happy-dom 并随 DOM 关闭清理。现行用法归 [示例开发流程](../../../sources/README.md#维护示例)，后续生成器演进归 source-authoring。
 
 ## Tasks
 - [x] 交付非交互生成/预览、结构化反馈及一致退出语义。
@@ -38,7 +38,7 @@ verify 顺序运行本地两套 tsc、目标 Vitest、选定场景和临时构�
 ### 关键验收证据
 verify 曾漏计 it.todo，亦曾因 VM 缺标准计时器误拒合法操作。回归现要求一项 passed 加一项 todo 汇总 incomplete/退出 1，并验证成功、截止和 SIGINT 后 timer/interval 清理；移除 DOM close 的隔离副本仍会因取消后不退出而失败。
 
-[命令回归](../../../tests/node/authoring-cli.test.ts) 同时验证预览/写入一致、实际请求、TODO 与覆盖保护。隔离新源/修复使用显式合成输入，流程无需另写桥接或请求 mock；这证明命令可用，不证明真实新站点开发或 AI 效率收益。
+[命令回归](../../../sources/tests/node/authoring-cli.test.ts) 同时验证预览/写入一致、实际请求、TODO 与覆盖保护。隔离新源/修复使用显式合成输入，流程无需另写桥接或请求 mock；这证明命令可用，不证明真实新站点开发或 AI 效率收益。
 
 ## Blockers
 None

@@ -1,16 +1,10 @@
-# 架构图阅读说明
+# source-kit 运行时交互
 
-[RSP 模型](../.rsp/architecture.json)的「项目概览」展示 App 和 Node 如何共用同一份书源与运行时。「模块结构与依赖」用于查导入关系，「构建与交付」用于查 HTML、JSON 和托管边界。[项目设计](../.rsp/specs/design.md)记录各模块的契约。
-
-## 结构与交互
-
-「本地开发与验证」可沿两个入口阅读。调试已有书源时，从 `run` 看它如何调用源操作、消费已有 fixture。需要核对构建后的 App 出口时，从 `verify` 看它如何组合回放、独立预期和隔离构建。浏览器采样和 fixture 冻结仅在材料不足或需要建立新回归时使用，具体步骤见[书源教程](../guide.md)。
-
-下面三个运行场景分别展示 App 调用、Node 回放和 WebView 就绪通知。图中的返回箭头对应调用结果，WebView 事件箭头表示平台主动触发回调。
+App 安装器和本地运行器执行同一份书源定义，分别注入原生桥接或回放 transport。以下三张图追踪一次 App 操作、一次 Node 回放和平台就绪事件。包边界与依赖见 [RSP 架构模型](../.rsp/architecture.json)，失败与兼容语义见[设计契约](../.rsp/specs/design.md)。
 
 ## App 操作交互
 
-对应 [App 安装器](../src/app/install.ts)、[共享运行时](../src/source-kit/runtime.ts)、[HTTP 桥接](../src/app/bridge.ts)和[原生调用封装](../src/app/native.ts)。图示为一次成功的联网操作；源可以发起多次请求，纯本地操作也可以不请求网络。
+对应 [App 安装器](../source-kit/src/app/install.ts)、[共享运行时](../source-kit/src/source-kit/runtime.ts)、[HTTP 桥接](../source-kit/src/app/bridge.ts)和[原生调用封装](../source-kit/src/app/native.ts)。图示为一次成功的联网操作；源可以发起多次请求，纯本地操作也可以不请求网络。
 
 ```mermaid
 sequenceDiagram
@@ -38,7 +32,7 @@ sequenceDiagram
 
 ## Node 离线回放
 
-对应 [本地运行器](../src/node/run.ts)。调用方先加载场景，再传给 runSource；回放 transport 使用内存中的场景响应，不由源读取 fixture 文件。
+对应 [本地运行器](../source-kit/src/node/run.ts)。调用方先加载场景，再传给 runSource；回放 transport 使用内存中的场景响应，不由源读取 fixture 文件。
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +55,7 @@ sequenceDiagram
 
 ## 平台就绪回调
 
-对应 [桥接 init](../src/app/bridge.ts)。这是实际事件回调，独立于 HTTP 的 Promise 返回。
+对应 [桥接 init](../source-kit/src/app/bridge.ts)。这是实际事件回调，独立于 HTTP 的 Promise 返回。
 
 ```mermaid
 sequenceDiagram

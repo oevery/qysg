@@ -1,0 +1,67 @@
+{
+  "name": "@oevery/qysg-source-kit",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "轻悦时光书源作者工具与开发命令",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oevery/qysg.git",
+    "directory": "source-kit"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
+    "./cli": "./src/node/main.ts"
+  },
+  "bin": {
+    "qysg": "./bin/qysg.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "bin",
+    "dist",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "./cli": {
+        "types": "./dist/node/main.d.ts",
+        "default": "./dist/node/main.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "release:check": "pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w exec vitest run source-kit/tests sources/tests/node && pnpm run build",
+    "test:pack": "bash scripts/verify-tarball.sh"
+  },
+  "dependencies": {
+    "defu": "catalog:runtime",
+    "ejs": "catalog:runtime",
+    "esbuild": "catalog:runtime",
+    "happy-dom": "catalog:runtime",
+    "tsx": "catalog:runtime"
+  },
+  "devDependencies": {
+    "@release-it/conventional-changelog": "catalog:delivery",
+    "@types/node": "catalog:development",
+    "release-it": "catalog:delivery",
+    "typescript": "catalog:development",
+    "vitest": "catalog:development"
+  }
+}

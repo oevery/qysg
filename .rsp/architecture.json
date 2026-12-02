@@ -4,37 +4,43 @@
     {
       "id": "qysg",
       "title": "qysg",
-      "description": "维护轻悦时光书源、共享运行能力与本地开发工具。"
+      "description": "独立书源开发库与消费该库的示例工作区。"
+    },
+    {
+      "id": "kit-package",
+      "parent": "qysg",
+      "title": "@oevery/qysg-source-kit",
+      "description": "独立分发作者 API、类型、离线测试入口、App 适配和 qysg 命令。"
     },
     {
       "id": "types",
-      "parent": "qysg",
+      "parent": "kit-package",
       "title": "types · 纯类型契约",
-      "description": "src/types：模型、源操作、上下文、HTTP 与 DOM 服务契约，不依赖实现。"
+      "description": "source-kit/src/types：模型、源操作、上下文、HTTP 与 DOM 服务契约，不依赖实现。"
     },
     {
       "id": "source-kit",
-      "parent": "qysg",
+      "parent": "kit-package",
       "title": "source-kit · 共享核心",
-      "description": "src/source-kit：定义工厂、解析组合、HTML、URL、编码、运行时、HTTP 策略和错误处理。"
+      "description": "source-kit/src/source-kit：定义工厂、解析组合、HTML、URL、编码、运行时、HTTP 策略和错误处理。"
     },
     {
       "id": "sources",
       "parent": "qysg",
-      "title": "sources · 四个书源",
-      "description": "src/sources：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。"
+      "title": "sources · 示例项目",
+      "description": "sources/src：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。"
     },
     {
       "id": "app",
-      "parent": "qysg",
+      "parent": "kit-package",
       "title": "App 适配",
-      "description": "src/app：拥有浏览器装配、App 协议与原生桥接，不依赖 Node 工具。"
+      "description": "source-kit/src/app：拥有浏览器装配、App 协议与原生桥接，不依赖 Node 工具。"
     },
     {
       "id": "install",
       "parent": "app",
       "title": "App 适配入口",
-      "description": "src/app/install.ts 与 protocol.ts：注册全局函数、创建运行时、序列化结果、兼容失败兜底并通知平台就绪。"
+      "description": "source-kit/src/app/install.ts 与 protocol.ts：注册全局函数、创建运行时、序列化结果、兼容失败兜底并通知平台就绪。"
     },
     {
       "id": "bridge",
@@ -44,21 +50,21 @@
     },
     {
       "id": "node",
-      "parent": "qysg",
+      "parent": "kit-package",
       "title": "Node 工具",
-      "description": "src/node：本地执行、生成、录制、证据、验证和构建；不进入 App bundle。"
+      "description": "source-kit/src/node：本地执行、生成、录制、证据、验证和构建；不进入 App bundle。"
     },
     {
       "id": "cli",
       "parent": "node",
-      "title": "scripts / CLI",
-      "description": "scripts 调用 Node 服务生成书源、执行操作、处理样本或验证产物。浏览器采样由外部 Chrome DevTools CLI 完成。"
+      "title": "qysg CLI",
+      "description": "qysg 调用 Node 服务生成书源、执行操作、处理样本或验证产物。浏览器采样由外部 Chrome DevTools CLI 完成。"
     },
     {
       "id": "run",
       "parent": "node",
       "title": "Node 执行入口",
-      "description": "src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线严格回放，显式授权后可联网。"
+      "description": "source-kit/src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线严格回放，显式授权后可联网。"
     },
     {
       "id": "evidence",
@@ -80,15 +86,15 @@
     },
     {
       "id": "config",
-      "parent": "qysg",
-      "title": "qysg.config.ts",
-      "description": "拥有部署 BASE_URL、默认元数据及构建配置。"
+      "parent": "sources",
+      "title": "sources/qysg.config.ts",
+      "description": "由示例工作区提供部署 URL、默认元数据、帮助主页、UA 与构建时区。"
     },
     {
       "id": "fixtures",
-      "parent": "qysg",
+      "parent": "sources",
       "title": "fixtures · 离线证据",
-      "description": "tests/fixtures：响应、场景与独立预期；导入候选不自动成为正式正确答案。"
+      "description": "sources/tests/fixtures：响应、场景与独立预期；导入候选不自动成为正式正确答案。"
     },
     {
       "id": "artifacts",
@@ -206,7 +212,7 @@
       "source": "cli",
       "target": "build",
       "type": "命令调用",
-      "description": "scripts/build.ts 调用构建服务。",
+      "description": "source-kit/src/node/main.ts 调用构建服务。",
       "label": "启动构建"
     },
     {
@@ -310,7 +316,7 @@
       "source": "artifacts",
       "target": "hosting",
       "type": "独立发布",
-      "description": "托管发布需要单独执行，不由构建成功触发。",
+      "description": "示例工作流在 main 的产物输入变更或手动运行后校验并上传 dist 至 Cloudflare Pages，独立于核心包的标签发布。",
       "label": "独立发布"
     },
     {
@@ -327,7 +333,7 @@
       "target": "sources",
       "type": "运行装配",
       "label": "装配源操作",
-      "description": "src/app/install.ts 接收源定义，注册全局出口，经共享运行时执行操作。"
+      "description": "source-kit/src/app/install.ts 接收源定义，注册全局出口，经共享运行时执行操作。"
     },
     {
       "id": "run-source",
@@ -335,7 +341,15 @@
       "target": "sources",
       "type": "运行装配",
       "label": "执行源操作",
-      "description": "src/node/run.ts 接收源定义，经共享运行时执行操作；verify.ts 复用该入口验证结果。"
+      "description": "source-kit/src/node/run.ts 接收源定义，经共享运行时执行操作；verify.ts 复用该入口验证结果。"
+    },
+    {
+      "id": "examples-consume-kit",
+      "source": "sources",
+      "target": "kit-package",
+      "type": "代码依赖",
+      "label": "使用公共包",
+      "description": "通过工作区依赖使用同一作者 API 和开发命令。"
     }
   ],
   "views": [
@@ -344,17 +358,11 @@
       "title": "项目概览",
       "node": "qysg",
       "include": [
-        "sources",
-        "source-kit",
-        "install",
-        "run"
+        "kit-package",
+        "sources"
       ],
       "relationIds": [
-        "sources-kit",
-        "install-kit",
-        "run-kit",
-        "install-source",
-        "run-source"
+        "examples-consume-kit"
       ],
       "boundary": "exclude"
     },
@@ -765,7 +773,7 @@
     },
     {
       "node": "node",
-      "file": "guide.md"
+      "file": "source-kit/README.md"
     },
     {
       "node": "cli",
@@ -864,6 +872,14 @@
     {
       "node": "bridge",
       "file": "docs/architecture.md"
+    },
+    {
+      "node": "kit-package",
+      "file": "source-kit/README.md"
+    },
+    {
+      "node": "sources",
+      "file": "sources/README.md"
     }
   ]
 }

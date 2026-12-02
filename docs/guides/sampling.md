@@ -1,6 +1,6 @@
 # 用 Chrome DevTools CLI 采样
 
-已有材料能复现目标行为时，直接[编写书源并测试](../../guide.md)。需要补采时，从仓库根目录用 Chrome DevTools CLI 操作本机 Chrome，只访问任务授权的站点和页面。
+已有材料能复现目标行为时，直接[编写书源并测试](../../sources/README.md#维护示例)。需要补采时，从仓库根目录用 Chrome DevTools CLI 操作本机 Chrome，只访问任务授权的站点和页面。
 
 ## 打开目标页面
 
@@ -14,8 +14,8 @@ devtools status
 如果没有运行中的 CLI 会话，创建本次采样目录并启动专用 Chrome。`--headless=false` 打开可见窗口，方便点击或交给用户完成认证。需要复用本人已登录的 Chrome 时，在 Chrome 开启远程调试并同意连接，以 `--autoConnect` 代替 `--headless=false`。
 
 ```sh
-mkdir -p tests/fixtures/imports
-sample_dir=$(mktemp -d "$PWD/tests/fixtures/imports/capture-XXXXXX")
+mkdir -p sources/tests/fixtures/imports
+sample_dir=$(mktemp -d "$PWD/sources/tests/fixtures/imports/capture-XXXXXX")
 devtools start --headless=false --workspace="$sample_dir"
 ```
 

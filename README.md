@@ -1,34 +1,44 @@
 # qysg
 
-用 TypeScript 维护轻悦时光书源，构建供 App 加载的独立 HTML 和 JSON 导入索引。
+`@oevery/qysg-source-kit` 是轻悦时光的 TypeScript 书源开发库。作者用 `defineSource` 实现搜索、详情、目录或正文操作，库提供请求上下文、HTML 解析和 App 桥接。`qysg build` 将书源打包为 App 可加载的 HTML，并生成可导入的 JSON 订阅。
 
-## 开发入口
+**[用 source-kit 编写第一个书源](source-kit/README.md)** · [查看四个示例及订阅地址](sources/README.md)
 
-在仓库根目录使用 Node.js 24 和 pnpm 11.4.0。已有样本能复现问题时，直接修改目标书源并运行对应测试。例如修复 fqsk：
+## 开发本仓库
+
+使用 Node.js 24 和 pnpm 11.4.0，在仓库根目录运行：
 
 ```sh
-pnpm exec vitest run tests/sources/fqsk.test.ts
+pnpm install --frozen-lockfile
+pnpm test
+pnpm build
 ```
 
-新源、整站改版或需要检查构建后 App 出口时，用 `pnpm --silent source verify <id>` 汇总离线检查。
+`source-kit/` 是可独立打包的库。`sources/` 通过相同的公共 API 实现四个站点，根目录构建会将示例合集写入 `dist/json/all.json`，每个书源的页面写入 `dist/html/`。
 
-| 任务 | 从这里开始 |
-| --- | --- |
-| 新站、增量更新或修复 | [书源教程](guide.md)：按需采样、按需固定 fixture、编写或更新书源、测试 |
-| 现有材料不足，需要观察源站 | [Chrome DevTools CLI 采样](docs/guides/sampling.md) |
-| 冻结材料、核对真实证据和覆盖范围 | [样本证据与正式回归](docs/guides/fixtures.md) |
-| 理解代码边界、查找接口与实现 | [项目导航](CONTEXT.md)定位源码类型和 TSDoc，[稳定设计](.rsp/specs/design.md)说明契约与限制 |
-| 由 Agent 修改项目 | [AGENTS.md](AGENTS.md)：操作、验证与授权规则 |
+修改库时可从[模块导航](CONTEXT.md)找到实现和契约。新增或修复仓内书源见[示例维护说明](sources/README.md#维护示例)。
 
-原有 `pnpm new <id>`、`pnpm test`、两套 `pnpm typecheck:*` 和 `pnpm build` 入口保留。`pnpm record <id>` 会联网，须按站点和操作授权；构建、提交、推送、发布和部署是不同动作，不由检查通过自动触发。
+## 自动交付
 
-App 契约参考统一放在 [reference/app](docs/reference/app/书源规则说明.md)，当前采用 2.2.1023（build 258）的内置说明，不宣称是最新版本。来源、提取日期和摘要见同目录[提取记录](docs/reference/app/提取记录.json)，项目实际支持范围见[能力边界](.rsp/specs/design.md#app-能力边界)。
+| 目标 | 触发条件 | 交付内容 |
+| --- | --- | --- |
+| [核心包发布](.github/workflows/publish-source-kit.yml) | 推送 `source-kit@<version>` 标签 | 按 [Xova 配置](.github/xova.json) 校验版本、编译和测试，将已验证的 tarball 发布到 npm，再用该版本的 changelog 创建 GitHub Release |
+| [示例站点部署](.github/workflows/deploy-sources.yml) | `main` 上影响产物的变更，或在 `main` 手动运行 | 以本次提交的工作区依赖运行测试、构建四源并上传 `dist/` 到 Cloudflare Pages |
 
-## 书源
+### 本地试用候选包
 
-书源合集: <https://qysg.pages.dev/json/all.json>
+在仓库根目录运行 `pnpm --dir source-kit pack --pack-destination "$(mktemp -d)"`。切换到外部作者项目，将命令输出的 `.tgz` 绝对路径作为 `pnpm add` 的参数，然后按[作者指南](source-kit/README.md#安装与配置)安装验证工具并配置书源。
 
-- [爱丽丝书屋](https://www.alicesw.com): <https://qysg.pages.dev/json/alicesw.json>
-- [69库](https://www.69xku.com): <https://qysg.pages.dev/json/69xku.json>
-- [PO18脸红心跳](https://wap.po18x.vip): <https://qysg.pages.dev/json/po18x.json>
-- [疯情书库](https://aabook.xyz): <https://qysg.pages.dev/json/fqsk.json>
+### 发布与部署
+
+**准备版本。** 首版 `0.1.0` 已有[版本说明](source-kit/CHANGELOG.md)，发布时在包含配置和说明的提交上推送匹配标签 `source-kit@0.1.0`。后续版本在干净且跟踪远端的 `main` 上预览，例如：
+
+```sh
+pnpm --dir source-kit exec release-it 0.1.1 --ci --dry-run
+```
+
+核对版本与说明后，去掉 `--dry-run` 执行。release-it 更新子包版本和 changelog，提交并推送 `source-kit@<version>` 标签与提交。稳定版使用 `latest`，预发行版使用 `next`。
+
+**npm 初始化。** 在 npm 为 `@oevery/qysg-source-kit` 配置 GitHub Actions Trusted Publisher，仓库填写 `oevery/qysg`，工作流文件名填写 `publish-source-kit.yml`，环境填写 `npm-publish`，允许直接发布。如果包名尚未建立且 npm 无法为其添加 Trusted Publisher，需要由 scope 所有者先完成首次建包。
+
+**Pages 初始化。** 在 GitHub 的 `cloudflare-pages` 环境中配置 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`，令牌需要目标账户的 Cloudflare Pages 写权限。工作流使用已有的 `qysg` Pages 项目，生产分支应为 `main`。若项目已启用 Cloudflare Git 自动构建，切换到 Actions 时在 Pages 中关闭对应生产分支的自动部署，避免同一提交部署两次。
