@@ -22,6 +22,7 @@
     "README.md",
     "bin",
     "dist",
+    "skills/qysg-source-authoring",
     "templates"
   ],
   "engines": {
@@ -46,7 +47,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build",
+    "prepack": "pnpm run build && mkdir -p skills && rm -rf skills/qysg-source-authoring && cp -R ../skills/qysg-source-authoring skills/",
     "release:check": "pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w exec vitest run source-kit/tests sources/tests/node && pnpm run build",
     "test:pack": "bash scripts/verify-tarball.sh"
   },

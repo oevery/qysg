@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/source-kit/skills/qysg-source-authoring/
 *.log
 .DS_Store
 **/tests/fixtures/*/recordings/

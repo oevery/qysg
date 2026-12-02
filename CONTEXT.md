@@ -10,6 +10,6 @@
 | 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/source-kit/runtime.ts) · [书单、目录和正文解析](source-kit/src/source-kit/parsing/) |
 | 哪些函数会注册到 App？如何调用原生？ | [安装器](source-kit/src/app/install.ts) · [协议](source-kit/src/app/protocol.ts) · [桥接](source-kit/src/app/bridge.ts) |
 | CLI 如何生成、回放、验证和构建？ | [命令分派](source-kit/src/node/main.ts) · [Node 服务](source-kit/src/node/) · [构建模板](source-kit/templates/) |
-| 在哪里改某个站点或部署地址？ | [示例源](sources/src/) · [项目配置](sources/qysg.config.ts) · [示例测试与 fixture](sources/tests/) |
+| 在哪里改某个站点或部署地址？ | [书源开发 Skill](skills/qysg-source-authoring/SKILL.md) · [示例源](sources/src/) · [项目配置](sources/qysg.config.ts) · [示例测试与 fixture](sources/tests/) |
 
 公共行为与失败语义以 [RSP 设计契约](.rsp/specs/design.md)为准。查组件依赖可读 [RSP 架构模型](.rsp/architecture.json)，追踪 App 调用、Node 回放或平台就绪事件可读[交互图](docs/architecture.md)。

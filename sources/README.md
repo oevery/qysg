@@ -21,7 +21,7 @@
 
 ## 维护示例
 
-以下命令均从 **qysg 仓库根目录** 运行。修复已有书源时，先用现有回归复现，再修改对应的 operation。例如：
+以下命令均从 **qysg 仓库根目录** 运行。例如，运行 `fqsk` 的回归用例：
 
 ```sh
 pnpm exec vitest run sources/tests/sources/fqsk.test.ts
@@ -33,7 +33,7 @@ pnpm exec vitest run sources/tests/sources/fqsk.test.ts
 pnpm --silent source new demo --name 示例 --url https://example.invalid --no-find
 ```
 
-用同一本书串起新站的搜索、详情、目录和正文。增量更新只检查受影响的操作。已有材料不足时才用 [Chrome DevTools CLI 采样](../docs/guides/sampling.md)，需要保留新回归时才[固定 fixture](../docs/guides/fixtures.md)。写断言前先独立确认书名、链接、章节顺序或正文边界。
+需要补充响应或独立预期时，见[采样指南](../docs/guides/sampling.md)与 [fixture 指南](../docs/guides/fixtures.md)。
 
 ## 测试与验证
 

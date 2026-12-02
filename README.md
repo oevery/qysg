@@ -18,6 +18,8 @@ pnpm build
 
 修改库时可从[模块导航](CONTEXT.md)找到实现和契约。新增或修复仓内书源见[示例维护说明](sources/README.md#维护示例)。
 
+[书源开发 Skill 和作者手册](skills/qysg-source-authoring/SKILL.md)在仓库根 `skills/` 维护。`pnpm pack` 从这里复制到 `source-kit/skills/` 随包分发。
+
 ## 自动交付
 
 | 目标 | 触发条件 | 交付内容 |
