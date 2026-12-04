@@ -12,7 +12,7 @@
   "npm": {
     "package-manager": "pnpm",
     "tag-prefix": "source-kit@",
-    "verify-command": "pnpm run build",
+    "verify-command": "pnpm run prepack",
     "package-verify-command": "pnpm run test:pack",
     "environment-name": "npm-publish"
   }
