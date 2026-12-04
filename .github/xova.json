@@ -6,10 +6,13 @@
     "install-command": "pnpm install --frozen-lockfile",
     "cache": { "pnpm": "pnpm-lock.yaml" }
   },
+  "code": {
+    "check-command": "pnpm -w lint && pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w test"
+  },
   "npm": {
     "package-manager": "pnpm",
     "tag-prefix": "source-kit@",
-    "verify-command": "pnpm run release:check",
+    "verify-command": "pnpm run build",
     "package-verify-command": "pnpm run test:pack",
     "environment-name": "npm-publish"
   }

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    concurrency:
+      group: ci-code-${{ github.ref }}
+      cancel-in-progress: true
+    uses: xova-dev/actions/.github/workflows/check.yml@c24551c983e171a3efe154ca2d65ef2afec6baec
+
+  site:
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: ci-site-${{ github.ref }}
+      cancel-in-progress: true
+    uses: xova-dev/actions/.github/workflows/check.yml@c24551c983e171a3efe154ca2d65ef2afec6baec
+    with:
+      config-file: .github/xova-pages.json
+      kind: docs
+
+  deploy:
+    needs: [code, site]
+    uses: xova-dev/actions/.github/workflows/docs-deploy.yml@c24551c983e171a3efe154ca2d65ef2afec6baec
+    with:
+      config-file: .github/xova-pages.json
+      expected-sha: ${{ needs.site.outputs.source-sha }}
+      artifact-id: ${{ needs.site.outputs.artifact-id }}
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

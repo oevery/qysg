@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "setup": {
+    "toolchain": "mise",
+    "install-command": "pnpm install --frozen-lockfile",
+    "cache": { "pnpm": "pnpm-lock.yaml" }
+  },
+  "docs": {
+    "provider": "cloudflare-pages",
+    "pages-project-name": "qysg",
+    "site-id": "qysg",
+    "check-command": ":",
+    "build-command": "pnpm build",
+    "site-directory": "dist",
+    "deployment-policy": "always",
+    "environment-name": "cloudflare-pages",
+    "concurrency-group": "cloudflare-pages-qysg-production"
+  }
+}

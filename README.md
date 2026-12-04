@@ -24,8 +24,8 @@ pnpm build
 
 | 目标 | 触发条件 | 交付内容 |
 | --- | --- | --- |
-| [核心包发布](.github/workflows/publish-source-kit.yml) | 推送 `source-kit@<version>` 标签 | 按 [Xova 配置](.github/xova.json) 校验版本、编译和测试，将已验证的 tarball 发布到 npm，再用该版本的 changelog 创建 GitHub Release |
-| [示例站点部署](.github/workflows/deploy-sources.yml) | `main` 上影响产物的变更，或在 `main` 手动运行 | 以本次提交的工作区依赖运行测试、构建四源并上传 `dist/` 到 Cloudflare Pages |
+| [日常 CI 与示例站点部署](.github/workflows/ci.yml) | 每次推送 `main`，或手动运行 | 执行 lint、两套类型检查及全量测试，同一分支的新检查会取消旧检查。`main` 同时构建四源 `dist/`，两项都成功后按[站点配置](.github/xova-pages.json)将同次运行的产物上传到 Cloudflare Pages |
+| [核心包发布](.github/workflows/publish-source-kit.yml) | 推送 `source-kit@<version>` 标签 | 复用标签所指提交的完整 CI，查不到合格结果时按[同一配置](.github/xova.json)补跑。通过后编译核心包、验证 tarball、发布到 npm，再用该版本的 changelog 创建 GitHub Release |
 
 ### 本地试用候选包
 

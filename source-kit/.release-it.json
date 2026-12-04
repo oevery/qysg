@@ -1,5 +1,5 @@
 {
-  "extends": ["github:xova-dev/actions/config#f33bc3bf6927b61b4fda55b130a45fce582f0d5b"],
+  "extends": ["github:xova-dev/actions/config#c24551c983e171a3efe154ca2d65ef2afec6baec"],
   "git": {
     "requireBranch": "main",
     "commitMessage": "chore(release): source-kit@${version}",

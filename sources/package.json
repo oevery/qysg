@@ -16,7 +16,6 @@
   },
   "devDependencies": {
     "typescript": "catalog:development",
-    "vitest": "catalog:development",
-    "wrangler": "catalog:delivery"
+    "vitest": "catalog:development"
   }
 }

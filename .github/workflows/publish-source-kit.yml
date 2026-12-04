@@ -8,10 +8,19 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    uses: xova-dev/actions/.github/workflows/ci-lookup.yml@c24551c983e171a3efe154ca2d65ef2afec6baec
+    permissions:
+      contents: read
+      actions: read
+    with:
+      run-check-on-miss: true
+
   publish:
-    uses: xova-dev/actions/.github/workflows/release.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
+    needs: verify
+    uses: xova-dev/actions/.github/workflows/release.yml@c24551c983e171a3efe154ca2d65ef2afec6baec
     permissions:
       contents: write
       id-token: write
     with:
-      release-tag: ${{ github.ref_name }}
+      expected-sha: ${{ needs.verify.outputs.source-sha }}
