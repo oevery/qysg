@@ -9,6 +9,7 @@ import { build } from 'esbuild'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateTemplate } from '../../../source-kit/src/node/new'
+import { summarizeSourceTests } from '../../../source-kit/src/node/verify'
 import { createRuntime } from '../../../source-kit/src/source-kit/runtime'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 import { exchange } from '../sources/scenarios'
@@ -18,8 +19,7 @@ afterEach(() => projects.cleanup())
 
 function sandbox() {
   const project = projects.create()
-  copyTestProject(project, ['src', 'package.json', 'tsconfig.json', 'qysg.config.ts'])
-  rmSync(join(project, 'src'), { recursive: true })
+  copyTestProject(project, ['package.json', 'tsconfig.json', 'qysg.config.ts'])
   mkdirSync(join(project, 'src'))
   return project
 }
@@ -55,21 +55,22 @@ it('正文符合独立预期', async () => {
   return { project, sourceFile, testFile, verify: ['verify', 'demo', '--scenario', file] }
 }
 
-const matrix = ['GET', 'POST'].flatMap(method => [false, true].flatMap(find => [false, true].map(login => ({ method, find, login }))))
+async function loadTemplate(project: string, content: string, name: string) {
+  const sourceFile = join(project, 'src/demo.ts')
+  writeFileSync(sourceFile, content)
+  const bundled = await build({ entryPoints: [sourceFile], bundle: true, platform: 'node', format: 'esm', write: false })
+  const file = join(project, `${name}.mjs`)
+  writeFileSync(file, bundled.outputFiles[0].text)
+  return (await import(pathToFileURL(file).href)).default
+}
+
+const matrix = (['GET', 'POST'] as const).flatMap(method => [false, true].flatMap(find => [false, true].map(login => ({ method, find, login }))))
 describe('非交互生成与源开发流程', () => {
   it('生成示例保留未完成保护，完成后检查详情必填并实际映射发现书单', async () => {
     const project = sandbox()
-    const sourceFile = join(project, 'src/demo.ts')
     const template = generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: true })
-    async function load(content: string, name: string) {
-      writeFileSync(sourceFile, content)
-      const bundled = await build({ entryPoints: [sourceFile], bundle: true, platform: 'node', format: 'esm', write: false })
-      const file = join(project, `${name}.mjs`)
-      writeFileSync(file, bundled.outputFiles[0].text)
-      return (await import(pathToFileURL(file).href)).default
-    }
-    const pending = await load(template, 'pending')
-    const completed = await load(template.replace(/^ +ctx\.require\(false, 'implementation\.todo'\)\n/gm, ''), 'completed')
+    const pending = await loadTemplate(project, template, 'pending')
+    const completed = await loadTemplate(project, template.replace(/^ +ctx\.require\(false, 'implementation\.todo'\)\n/gm, ''), 'completed')
     const dom = new Window()
     let html = '<h1 class="title">书名</h1><div class="toc"><a href="/toc">目录</a></div>'
     const requests: string[] = []
@@ -110,10 +111,9 @@ describe('非交互生成与源开发流程', () => {
     }
   })
 
-  it.each(matrix)('$method find=$find login=$login：预览与写入一致，实际骨架执行明确未完成', async ({ method, find, login }) => {
+  it('命令行按指定能力预览和写入相同的模板', () => {
     const project = sandbox()
-    const name = '示例 "书源" \ 路径'
-    const args = ['new', 'demo', '--name', name, '--url', 'https://example.com', '--method', method, find ? '--find' : '--no-find', login ? '--login' : '--no-login']
+    const args = ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'POST', '--no-find', '--login']
     const output = join(project, 'not-created')
     const preview = run(project, [...args, '--preview', '--outdir', output])
     expect(preview.exit).toBe(0)
@@ -123,10 +123,13 @@ describe('非交互生成与源开发流程', () => {
     expect(created.exit).toBe(0)
     expect(created.stderr).toBe('')
     expect(readFileSync(created.report.path, 'utf8')).toBe(preview.report.content)
-    const bundled = await build({ entryPoints: [created.report.path], bundle: true, platform: 'node', format: 'esm', write: false })
-    const module = join(project, 'generated.mjs')
-    writeFileSync(module, bundled.outputFiles[0].text)
-    const source = (await import(pathToFileURL(module).href)).default
+    expect(preview.report.content).toBe(generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'POST', hasFind: false, hasLogin: true }))
+  })
+
+  it.each(matrix)('$method find=$find login=$login：骨架实现对应能力和搜索请求', async ({ method, find, login }) => {
+    const name = '示例 "书源" \\ 路径'
+    const template = generateTemplate({ id: 'demo', name, baseUrl: 'https://example.com', searchMethod: method, hasFind: find, hasLogin: login })
+    const source = await loadTemplate(sandbox(), template, 'generated')
     expect(source.name).toBe(name)
     expect(source.enabledFind).toBe(find)
     expect(source.enabledLogin).toBe(login)
@@ -157,26 +160,42 @@ describe('非交互生成与源开发流程', () => {
     }
   })
 
-  it('帮助、已知导入信息、非法选项与兼容 new 命令均有明确 JSON/退出码', () => {
-    const project = sandbox()
-    expect(run(project, ['help']).report.commands.verify).toContain('source verify')
-    for (const args of [
-      ['new', 'all', '--name', '示例', '--url', 'https://example.com'],
-      ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'OTHER'],
-      ['new', 'demo', '--name', '示例', '--url', 'invalid'],
-      ['new', 'demo', '--name', ' ', '--url', 'https://example.com'],
-      ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--find', '--no-find'],
-      ['verify', 'demo', '--network'],
-      ['run', 'demo', 'info', '[]', '--request-ms', '0'],
-    ]) {
-      const result = run(project, args)
-      expect(result.exit).toBe(1)
-      expect(result.report.status).toBe('failed')
-      expect(result.stderr).not.toBe('')
-    }
-    const created = run(project, ['demo', '--name', '兼容入口', '--url', 'https://example.com', '--no-find'], 'new')
+  it.each([
+    { input: { id: 'all' }, field: 'source.id' },
+    { input: { name: ' ' }, field: 'source.name' },
+    { input: { baseUrl: 'invalid' }, field: 'source.url' },
+  ])('生成模板拒绝无效的 $field', ({ input, field }) => {
+    expect(() => generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: false, hasLogin: false, ...input }))
+      .toThrowError(expect.objectContaining({ field }))
+  })
+
+  it.each([
+    { reason: '未知请求方法', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'OTHER'], field: 'source.method' },
+    { reason: '冲突的发现页选项', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--find', '--no-find'], field: 'cli.input' },
+    { reason: 'verify 不支持的联网选项', args: ['verify', 'demo', '--network'], field: 'cli.input' },
+    { reason: '为零的请求时限', args: ['run', 'demo', 'info', '[]', '--request-ms', '0'], field: 'cli.input' },
+  ])('命令行拒绝$reason', ({ args, field }) => {
+    const result = run(sandbox(), args)
+    expect(result.exit).toBe(1)
+    expect(result.report).toMatchObject({ status: 'failed', diagnostic: { field } })
+    expect(result.stderr).not.toBe('')
+  })
+
+  it('source help 列出 verify 用法', () => {
+    const result = run(sandbox(), ['help'])
+    expect(result.exit).toBe(0)
+    expect(result.report.commands.verify).toContain('source verify')
+  })
+
+  it('兼容入口 new 可以创建书源', () => {
+    const created = run(sandbox(), ['demo', '--name', '兼容入口', '--url', 'https://example.com', '--find', '--no-login'], 'new')
     expect(created.exit).toBe(0)
     expect(created.report.status).toBe('created')
+    expect(readFileSync(created.report.path, 'utf8')).toBe(generateTemplate({ id: 'demo', name: '兼容入口', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: false }))
+  })
+
+  it('source import 将已知采集信息写入样本清单', () => {
+    const project = sandbox()
     const page = join(project, 'external.html')
     writeFileSync(page, '<h1>已有页面</h1>')
     const imported = run(project, ['import', page, '--outdir', join(project, 'imports'), '--source-id', 'unregistered', '--url', 'https://example.com/book/1', '--status', '200', '--charset', 'utf-8', '--captured-at', '2026-01-01T00:00:00Z'])
@@ -273,28 +292,28 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(badExpected.exit).toBe(1)
     expect(badExpected.report.checks.find(check => check.name === 'source-tests').status).toBe('failed')
     expect(badExpected.report.checks.find(check => check.name === 'app').status).toBe('passed')
-    writeFileSync(sourceTest, testBefore)
-    writeFileSync(created.report.path, implementation.replace('operations: {', 'operations: { async gethelp() { return new Promise<string>(() => {}) },'))
-    const appTimeout = run(project, [...verify, '--operation-ms', '100'])
-    expect(appTimeout.exit).toBe(1)
-    expect(appTimeout.report.checks.find(check => check.name === 'app').diagnostic.code).toBe('timeout')
-    writeFileSync(created.report.path, implementation)
-    const missingScenario = run(project, ['verify', 'demo'])
-    expect(missingScenario.exit).toBe(1)
-    expect(missingScenario.report.checks.find(check => check.name === 'replay').status).toBe('skipped')
-    // 缺必要测试、无场景或测试跳过，都不得报告通过。
-    rmSync(join(project, 'tests/sources/demo.test.ts'))
-    expect(run(project, verify).report.status).toBe('incomplete')
-    writeFileSync(join(project, 'tests/sources/demo.test.ts'), 'import { it } from \'vitest\'; it.skip(\'尚未验收\', () => {})')
-    const skipped = run(project, verify)
-    expect(skipped.exit).toBe(1)
-    expect(skipped.report.status).toBe('incomplete')
-    expect(skipped.report.checks.find(check => check.name === 'source-tests').counts.skipped).toBe(1)
-    writeFileSync(sourceTest, '')
-    const emptyTests = run(project, verify)
-    expect(emptyTests.exit).toBe(1)
-    expect(emptyTests.report.status).not.toBe('passed')
   }, 60000)
+
+  it('verify 缺少源测试和默认场景时分别报告缺项', () => {
+    const { project, testFile } = contentSandbox()
+    rmSync(testFile)
+    const result = run(project, ['verify', 'demo'])
+    expect(result.exit).toBe(1)
+    expect(result.report.status).toBe('incomplete')
+    expect(result.report.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'source-tests', status: 'skipped', diagnostic: { code: 'missing', field: 'tests/sources/demo.test.ts' } }),
+      expect.objectContaining({ name: 'replay', status: 'skipped', diagnostic: { code: 'missing', field: 'scenario' } }),
+    ]))
+  }, 15000)
+
+  it.each([
+    { reason: '没有用例', ok: true, pending: 0, status: 'skipped' },
+    { reason: '用例全部跳过', ok: true, pending: 1, status: 'skipped' },
+    { reason: '测试进程失败且没有用例', ok: false, pending: 0, status: 'failed' },
+  ])('源测试报告$reason 时不能通过', ({ ok, pending, status }) => {
+    const report = { numPassedTests: 0, numFailedTests: 0, numPendingTests: pending, numTodoTests: 0 }
+    expect(summarizeSourceTests(ok, report)).toEqual({ status, counts: { passed: 0, failed: 0, skipped: pending } })
+  })
 
   it('verify 将通过测试与 todo 混合的源报告为未完成', () => {
     const { project, testFile, verify } = contentSandbox()

@@ -5,10 +5,11 @@ import type { Scenario } from '../../../source-kit/src/node/run'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineSource, encodeText, EncodingError, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identifyRequest, runSource, summarizeRun } from '../../../source-kit/src/node/run'
-import { recordOperation } from '../../../source-kit/src/node/samples'
+import { loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
 import xku from '../../src/69xku'
 import alice from '../../src/alicesw'
 import fqsk from '../../src/fqsk'
@@ -26,24 +27,19 @@ function response(data: string, statusCode = 200): HttpResponse {
 
 describe('操作执行、匹配和诊断', () => {
   it.each([alice, xku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
-    let scenario: Scenario
-    if (source.id === 'alicesw') {
-      const url = `${alice.url}/api/v1/books/47802`
-      const detail = readFileSync(new URL('../fixtures/alicesw/info-live-response-2.json', import.meta.url), 'utf8')
-      scenario = { version: 1, sourceId: source.id, operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', `${url}?zh=hans`, detail)] }
-    }
-    else if (source.id === 'fqsk') {
-      const url = 'https://aabook.xyz/book-6580.html'
-      scenario = { version: 1, sourceId: source.id, operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, fixture('fqsk', 'info'))] }
-    }
-    else {
-      scenario = legacyScenario(source.id, 'info')
-    }
-    const recorded = await runSource(source, 'info', scenario.args, { transport: { request: vi.fn(async () => scenario.exchanges[0].response) } })
+    const file = new URL(`../fixtures/${source.id}/info.scenario.json`, import.meta.url)
+    const scenario = loadScenario(fileURLToPath(file))
+    expect(scenario.provenance).toBe('synthetic')
+    expect(scenario.exchanges[0].capturedAt).toBeNull()
+    let index = 0
+    const recorded = await runSource(source, 'info', scenario.args, { transport: { async request() {
+      return scenario.exchanges[index++].response
+    } } })
     const replayed = await runSource(source, 'info', scenario.args, { scenario })
     expect(recorded.status).toBe('success')
+    expect(replayed.status).toBe('success')
     expect(replayed.data).toEqual(recorded.data)
-    expect(recorded.requests).toEqual([{ requestId: 1, method: 'get', statusCode: 200 }])
+    expect(recorded.requests).toEqual(scenario.exchanges.map(({ request, response }, i) => ({ requestId: i + 1, method: request.method, statusCode: response.statusCode })))
   })
 
   it.each([

@@ -33,6 +33,12 @@ function tool(file: string, args: string[], signal?: AbortSignal): Promise<{ ok:
   })
 }
 
+export function summarizeSourceTests(ok: boolean, report: { numPassedTests: number, numFailedTests: number, numPendingTests: number, numTodoTests: number }): Pick<Check, 'counts' | 'status'> {
+  const counts = { passed: report.numPassedTests, failed: report.numFailedTests, skipped: report.numPendingTests + report.numTodoTests }
+  const status = !ok || counts.failed ? 'failed' : counts.skipped || !counts.passed ? 'skipped' : 'passed'
+  return { counts, status }
+}
+
 /** 只核对构建出的 App 出口；页面规则仍由源、请求匹配仍由 replayTransport 拥有。 */
 async function checkApp(html: string, source: SourceDefinition, options: RunOptions, scenario?: Scenario, result?: RunResult, expected?: ContentExpectation) {
   const dom = new Window()
@@ -125,10 +131,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
   else {
     const result = await tool(join(dirname(resolveTool('vitest/package.json')), 'vitest.mjs'), ['run', test, '--reporter=json'], options.signal)
     try {
-      const data = JSON.parse(result.stdout)
-      const counts = { passed: data.numPassedTests, failed: data.numFailedTests, skipped: data.numPendingTests + data.numTodoTests }
-      const status = !result.ok || counts.failed ? 'failed' : counts.skipped || !counts.passed ? 'skipped' : 'passed'
-      checks.push({ name: 'source-tests', status, counts, command: `pnpm exec vitest run ${test}` })
+      checks.push({ name: 'source-tests', ...summarizeSourceTests(result.ok, JSON.parse(result.stdout)), command: `pnpm exec vitest run ${test}` })
     }
     catch { checks.push({ name: 'source-tests', status: 'failed', diagnostic: { code: cancelled() ? 'cancelled' : 'tool', field: test } }) }
   }

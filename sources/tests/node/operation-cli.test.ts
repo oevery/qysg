@@ -30,17 +30,6 @@ function run(input: string[], preload?: string) {
 }
 
 describe('最小操作 CLI 的真实进程', () => {
-  it('四份显式标记的历史详情适配可直接从仓库离线运行', () => {
-    for (const id of ['alicesw', '69xku', 'po18x', 'fqsk']) {
-      const file = join(root, 'tests/fixtures', id, 'info.scenario.json')
-      const scenario = JSON.parse(readFileSync(file, 'utf8'))
-      const result = run(['run', id, 'info', JSON.stringify(scenario.args), '--scenario', file])
-      expect(result.status).toBe(0)
-      expect(result.json.status).toBe('success')
-      expect(scenario.provenance).toBe('synthetic')
-      expect(scenario.exchanges[0].capturedAt).toBeNull()
-    }
-  })
   it('关闭 stdin 仍可离线回放或导入初始页面，stdout 为摘要 JSON', () => {
     const dir = sandbox()
     const url = 'https://aabook.xyz/book-6580.html'
