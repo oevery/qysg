@@ -7,7 +7,7 @@
 - 仓库负责书源解析、共享 DOM/编码工具、JS 到原生桥接封装、静态产物构建和离线测试。
 - App 负责原生 handler、网络执行、WebView、登录交互及阅读界面；站点负责在线内容与页面结构。仓库的 mock 或 fixture 不证明这些外部系统当前可用。
 - 构建结果位于 `dist/`；本地构建只写产物。核心包由版本标签发布到 npm，示例站点由 `main` 的独立部署工作流交付，触发条件见[自动交付](../../README.md#自动交付)。
-- [App 参考](../../docs/reference/app/书源规则说明.md)只保留当前采用的一套，版本、build、提取日期、摘要与局限由同目录提取记录标明，旧版通过 Git 追溯。采用版本不等于已核实的最新版，上游能力不自动成为项目承诺。
+- 仓库采用 [App 直接导出的书源规则说明](../../docs/reference/app/书源规则说明.md)，旧版通过 Git 追溯。项目支持范围见下节。
 
 ### App 能力边界
 
@@ -18,7 +18,7 @@
 | 内部操作 | search、info、chapter、content、getfinds、find、gethelp、getloginurl、login；源按需实现，App 保留默认帮助 |
 | 其他 App 函数 | pay、imagedecrypt、shouldOverrideUrlLoading、getttsurl 仅保留 App 类型与名称，未纳入 operations；imagedecrypt 仍为 `Promise<any>`，不保证字节数组约束 |
 | 筛选与事件 | filter、findfilter、callbackjs 无源操作类型和安装入口 |
-| 数据模型 | Find 仅 type 0/1，Login 仅 button/text/password，Book 无 downloadUrls；Book.type 为 string，并未拒绝上游短剧值 '4' |
+| 数据模型 | `Find` 仅支持 `type` 为 0 或 1，`Login` 仅支持 `button`、`text` 和 `password`，`Book` 未声明 `downloadUrls`，`Book.type` 为 `string` |
 | 原生桥接 | 仅覆盖已有封装；额外缓存、阅读上下文、媒体、朗读和段评须逐项核对，方法别名和空值兜底不代表完整契约 |
 
 事件启用字段、select 选项、部分原生返回结构、各方法的前台 WebView/书源/TTS 适用范围，以及新控件和特殊协议行为仍待核实；不从示例、空值兜底或原文大小写疑点补造模型。本地类型、传参和纯文字回归不证明这些能力或图片/段评布局已实机通过。

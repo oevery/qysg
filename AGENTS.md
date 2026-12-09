@@ -33,5 +33,5 @@ This project pins RSP `4.2.0` in `.rsp/version`. For every CLI operation use `np
 
 ## App 与交付
 
-- 新增原生能力前核对[上游参考](docs/reference/app/书源规则说明.md)的 handler、参数次序和序列化，保留[现有 App 契约](.rsp/specs/design.md#app-能力边界)。构建、提交、推送、发布和部署分别授权。
+- 新增原生能力前，按 [App 导出的书源规则说明](docs/reference/app/书源规则说明.md)核对 handler、参数次序和序列化，并遵守[现有 App 契约](.rsp/specs/design.md#app-能力边界)。构建、提交、推送、发布和部署分别授权。
 - RSP 项目定制写入本文件或 Specs。普通任务完成后 Change 保持开放，归档遵循配置和明确授权。

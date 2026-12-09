@@ -4,7 +4,13 @@ import antfu from '@antfu/eslint-config'
 const nodeBuiltins = [...new Set(builtinModules.flatMap(name => [name, `node:${name}`]))]
 
 export default antfu({
-  ignores: ['source-kit/templates/**/*', 'sources/tests/fixtures/**/*', '**/dist/**'],
+  ignores: [
+    'source-kit/templates/**/*',
+    'sources/tests/fixtures/**/*',
+    '**/dist/**',
+    // App 导出会把 HTML 和文本示例标记为 JavaScript，保留导出原文。
+    'docs/reference/app/书源规则说明.md',
+  ],
   rules: {
     'e18e/prefer-static-regex': 'off',
   },
