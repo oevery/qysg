@@ -1,8 +1,9 @@
 import type { Q } from '../../src/types/html'
 import { Window } from 'happy-dom'
 import { expect, it } from 'vitest'
+import { contentImage } from '../../src/index'
 import { q } from '../../src/source-kit/html'
-import { bookList } from '../../src/source-kit/parsing/books'
+import { bookList, createBookDetail } from '../../src/source-kit/parsing/books'
 import { chapterPages, extractChapters } from '../../src/source-kit/parsing/chapters'
 import { extractContent, readContent } from '../../src/source-kit/parsing/content'
 import { createRuntime } from '../../src/source-kit/runtime'
@@ -15,7 +16,7 @@ it.each(['skip', 'error'] as const)('书单缺字段策略 %s 与合法空列表
   const source = defineSource({
     ...meta,
     operations: {
-      async search(ctx, html) {
+      async search(ctx, { keyword: html }) {
         return bookList(ctx, ctx.parsePage(html), item => ({
           name: item.text(),
           bookUrl: item.attr('href'),
@@ -26,9 +27,9 @@ it.each(['skip', 'error'] as const)('书单缺字段策略 %s 与合法空列表
   const runtime = createRuntime(source, { transport: {
     async request() { return response('') },
   } })
-  expect(await runtime.execute('search', '<main></main>', 1)).toEqual([])
-  await expect(runtime.execute('search', '<div></div>', 1)).rejects.toMatchObject({ code: 'parse', context: { field: 'search.list' } })
-  const result = runtime.execute('search', '<main><a href="/book">Title</a><a>Broken</a></main>', 1)
+  expect(await runtime.execute('search', { keyword: '<main></main>', page: 1 })).toEqual([])
+  await expect(runtime.execute('search', { keyword: '<div></div>', page: 1 })).rejects.toMatchObject({ code: 'parse', context: { field: 'search.list' } })
+  const result = runtime.execute('search', { keyword: '<main><a href="/book">Title</a><a>Broken</a></main>', page: 1 })
   if (invalid === 'error') {
     await expect(result).rejects.toMatchObject({ code: 'parse', context: { field: 'search.book' } })
   }
@@ -41,31 +42,35 @@ it('目录分页允许空中间页、保留顺序与去重，并拒绝循环及�
   const source = defineSource({
     ...meta,
     operations: {
-      async chapter(ctx, url) {
-        return chapterPages(ctx, url, { baseUrl: meta.url, container: 'main', items: 'main a', next: document => document.find('link').attr('href') })
+      async getChapters(ctx, { tocUrl: url }) {
+        return chapterPages(ctx, url, { container: 'main', items: 'main a', next: document => document.find('link').attr('href') })
       },
     },
   })
   const pages: Record<string, string> = {
-    'https://example.com/1': '<main><a href="/a">A</a></main><link href="/2">',
-    'https://example.com/2': '<main></main><link href="/3">',
-    'https://example.com/3': '<main><a href="/a">A</a><a href="/b">B</a></main>',
+    'https://example.com/catalog/1': '<main><a href="a">A</a></main><link href="2">',
+    'https://example.com/catalog/2': '<main></main><link href="3">',
+    'https://example.com/catalog/3': '<main><a href="/catalog/a">A</a><a href="b">B</a></main>',
   }
   const transport = {
     async request(_method: string, url: string) { return response(pages[url]) },
   }
   const runtime = createRuntime(source, { transport })
-  expect((await runtime.execute('chapter', `${meta.url}/1`)).map(({ name, index }) => [name, index])).toEqual([['A', 0], ['B', 1]])
-  await expect(createRuntime(source, { transport, maxPages: 1 }).execute('chapter', `${meta.url}/1`)).rejects.toMatchObject({ code: 'budget' })
-  pages[`${meta.url}/3`] += '<link href="/1">'
-  await expect(runtime.execute('chapter', `${meta.url}/1`)).rejects.toMatchObject({ code: 'pagination' })
+  const args = { tocUrl: `${meta.url}/catalog/1` }
+  expect((await runtime.execute('getChapters', args)).map(({ name, index, chapterId }) => [name, index, chapterId])).toEqual([
+    ['A', 0, `${meta.url}/catalog/a`],
+    ['B', 1, `${meta.url}/catalog/b`],
+  ])
+  await expect(createRuntime(source, { transport, maxPages: 1 }).execute('getChapters', args)).rejects.toMatchObject({ code: 'budget' })
+  pages[`${meta.url}/catalog/3`] += '<link href="1">'
+  await expect(runtime.execute('getChapters', args)).rejects.toMatchObject({ code: 'pagination' })
 })
 
 it('正文排除不修改原页面；失败提示仍不能冒充正文', async () => {
   const source = defineSource({
     ...meta,
     operations: {
-      async content(ctx, html) {
+      async getContent(ctx, { chapterId: html }) {
         const document = ctx.parsePage(html)
         const result = readContent(ctx, document, 'main', { exclude: '.noise' })
         ctx.require(document.find('.noise').exists(), 'original.preserved')
@@ -76,9 +81,50 @@ it('正文排除不修改原页面；失败提示仍不能冒充正文', async (
   const runtime = createRuntime(source, { transport: {
     async request() { return response('') },
   } })
-  expect(await runtime.execute('content', '<main><p>正文<span class="noise">广告</span></p></main>')).toBe('正文')
-  await expect(runtime.execute('content', '<main><p>请完成验证</p><span class="noise">广告</span></main>')).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
-  await expect(runtime.execute('content', '<p>无正文容器</p>')).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
+  expect(await runtime.execute('getContent', { chapterId: '<main><p>正文<span class="noise">广告</span></p></main>' })).toBe('正文')
+  await expect(runtime.execute('getContent', { chapterId: '<main><p>请完成验证</p><span class="noise">广告</span></main>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
+  await expect(runtime.execute('getContent', { chapterId: '<p>无正文容器</p>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
+})
+
+it('以页面标记验证页面，同时把书单限制在指定容器', async () => {
+  const source = defineSource({
+    ...meta,
+    operations: {
+      async search(ctx, { keyword }) {
+        return bookList(ctx, ctx.parsePage(keyword), item => ({
+          name: item.text(),
+          bookUrl: item.attr('href'),
+        }), { container: 'header', within: 'main', items: 'a', containerField: 'search.list', invalid: 'skip' })
+      },
+    },
+  })
+  const runtime = createRuntime(source, { transport: {
+    async request() { return response('') },
+  } })
+  const page = '<header><a href="/menu">导航</a></header><main><a href="/book">书</a></main>'
+  expect(await runtime.execute('search', { keyword: page, page: 1 })).toMatchObject([{ name: '书', bookUrl: '/book' }])
+  await expect(runtime.execute('search', { keyword: '<header></header>', page: 1 })).rejects.toMatchObject({ context: { field: 'search.list' } })
+})
+
+it('详情缺目录时报告目录字段，不从书籍地址推导', async () => {
+  const source = defineSource({
+    ...meta,
+    operations: {
+      async getBook(ctx, { bookUrl }) {
+        return createBookDetail(ctx, { name: '书名', bookUrl, tocUrl: '' })
+      },
+    },
+  })
+  const runtime = createRuntime(source, { transport: {
+    async request() { return response('') },
+  } })
+  await expect(runtime.execute('getBook', { bookUrl: `${meta.url}/book` })).rejects.toMatchObject({ context: { field: 'book.tocUrl' } })
+})
+
+it('显式保留段评图片和相邻文字所在行，独立图片仍单独成段', () => {
+  const content = q('<main><p>前<img src="dp:1">后<img src="dp:2">末</p><p><img src="cover.png"></p></main>').find('main')
+  expect(extractContent(content, { imageLayout: 'preserve' })).toBe('前<img src="dp:1" />后<img src="dp:2" />末\r\n\r\n<img src="cover.png" />')
+  expect(extractContent(content)).toContain('前<img src="dp:1" />\r\n后<img src="dp:2" />\r\n末')
 })
 
 it('正文提取接受结构查询包装、真实 Q、原生元素及其他宿主的 DOM', async () => {
@@ -130,16 +176,26 @@ it('单页目录保留原始链接、逐条名称与分页容器的不同检查�
     return createRuntime(defineSource({
       ...meta,
       operations: {
-        async chapter(ctx, html) {
+        async getChapters(ctx, { tocUrl: html }) {
           return extractChapters(ctx, ctx.parsePage(html), { baseUrl: meta.url, container: 'main', items: 'main a', validation })
         },
       },
     }), { transport: { async request() { return response('') } } })
   }
-  await expect(runtime('links').execute('chapter', '<main></main>')).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.list' } })
-  expect(await runtime('links').execute('chapter', '<main><a>缺地址</a></main>')).toEqual([])
-  await expect(runtime('named-items').execute('chapter', '<main><a href="/a"></a></main>')).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.name' } })
-  await expect(runtime('named-items').execute('chapter', '<main><a>缺地址</a></main>')).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.items' } })
-  expect(await runtime('container').execute('chapter', '<main></main>')).toEqual([])
-  await expect(runtime('container').execute('chapter', '<div></div>')).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.list' } })
+  await expect(runtime('links').execute('getChapters', { tocUrl: '<main></main>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.list' } })
+  expect(await runtime('links').execute('getChapters', { tocUrl: '<main><a>缺地址</a></main>' })).toEqual([])
+  await expect(runtime('named-items').execute('getChapters', { tocUrl: '<main><a href="/a"></a></main>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.name' } })
+  await expect(runtime('named-items').execute('getChapters', { tocUrl: '<main><a>缺地址</a></main>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.items' } })
+  expect(await runtime('container').execute('getChapters', { tocUrl: '<main></main>' })).toEqual([])
+  await expect(runtime('container').execute('getChapters', { tocUrl: '<div></div>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.list' } })
+})
+
+it('正文图片支持普通地址和数据地址，拒绝未经核实的图片参数转义', () => {
+  expect(contentImage('data:image/png;base64,AAAA')).toBe('<img src="data:image/png;base64,AAAA" />')
+  expect(contentImage('https://example.com/image?a=1&b=2')).toBe('<img src="https://example.com/image?a=1&b=2" />')
+  expect(contentImage({ url: '/a%2Cb', headers: { Referer: 'https://example.com' }, imageDecode: false })).toBe('<img src="/a%2Cb,{\'headers\':{\'Referer\':\'https://example.com\'},\'imageDecode\':false}" />')
+  for (const value of ['a,b', 'a"b', 'a\'b', 'a\\b', 'a\nb', 'a\tb', 'a<b'])
+    expect(() => contentImage({ url: '/image', js: value })).toThrow('image.options')
+  expect(() => contentImage({ url: '/a,b', imageDecode: true })).toThrow('image.url')
+  expect(() => contentImage('/a"b')).toThrow('image.url')
 })

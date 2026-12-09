@@ -1,24 +1,14 @@
-import type { SourceDefinition, SourceMethods } from '../types/index.ts'
+import type { SourceDefinition } from '../types/index.ts'
 import { SourceError } from '../source-kit/errors.ts'
 import { createRuntime } from '../source-kit/runtime.ts'
+import { validateSourceOperations } from '../source-kit/source-definition.ts'
 import { AppCache, AppCookie, FlutterJSBridge, getHelp, Http } from './bridge.ts'
 import { AppBrowser } from './native.ts'
-import { NATIVE_DEBUG_TYPES, SOURCE_FUNCTIONS } from './protocol.ts'
-
-const fallbacks = {
-  search: '[]',
-  info: '{}',
-  chapter: '[]',
-  content: '',
-  getfinds: '[]',
-  find: '[]',
-  gethelp: '',
-  getloginurl: '',
-  login: false,
-} satisfies Record<keyof SourceMethods, string | boolean>
+import { APP_OPERATIONS, NATIVE_DEBUG_TYPES } from './protocol.ts'
 
 /** 唯一的浏览器装配点；服务、函数全部安装后才通知原生就绪。 */
 export function installApp(source: SourceDefinition, cookieJar = source.cookieJar ?? true, defaults: { author?: string, homepage?: string, userAgent?: string } = {}) {
+  validateSourceOperations(source)
   const bridge = new FlutterJSBridge(cookieJar)
   const http = new Http(defaults.userAgent)
   const browser = new AppBrowser()
@@ -28,24 +18,27 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
   const runtime = createRuntime(source, {
     transport: http,
     sessionGet: (url, session) => browser.sessionGet(source.url, url, session),
+    browser: {
+      open: ({ url, mimeType }) => browser.open(url, { mimeType }),
+      start: options => browser.start(options),
+      load: options => browser.load(options),
+    },
     debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
-    cookie: new AppCookie({ failure: 'throw' }),
-    cache: new AppCache({ failure: 'throw' }),
+    cookie: new AppCookie(),
+    cache: new AppCache(),
     notify: message => bridge.showToast(message),
   })
-  for (const name of SOURCE_FUNCTIONS) {
-    if (typeof source.operations[name as keyof SourceMethods] !== 'function')
+  for (const [name, mapping] of Object.entries(APP_OPERATIONS)) {
+    if (typeof source.operations[mapping.operation] !== 'function')
       continue
-    const operation = name as keyof SourceMethods
-    target[name] = async (...args: Parameters<SourceMethods[typeof operation]>) => {
+    target[name] = async (...args: unknown[]) => {
       try {
-        const result = await runtime.execute(operation, ...args)
-        return ['content', 'gethelp', 'getloginurl', 'login'].includes(operation) ? result : JSON.stringify(result)
+        return await mapping.invoke(runtime, args, source)
       }
       catch (error) {
         if (error instanceof SourceError)
-          void bridge.log(JSON.stringify(error.diagnostic()))
-        return fallbacks[operation]
+          void bridge.log(JSON.stringify({ ...error.diagnostic(), operation: name }))
+        return mapping.fallback
       }
     }
   }

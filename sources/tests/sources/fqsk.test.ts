@@ -7,10 +7,11 @@ import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import source from '../../src/fqsk'
 import liveExpected from '../fixtures/fqsk/content-live.expected.json'
+import seeds from '../seeds/fqsk'
 import { assertRecordedResult, recordedCases } from './recorded'
 import { fixture as loadFixture } from './scenarios'
 
-const { id, testSeeds: seeds } = source
+const { id } = source
 const callHandler = vi.fn()
 const dom = new Window()
 const runtime = createRuntime(source, { transport: new Http(), document: dom.document as unknown as Document })
@@ -38,14 +39,14 @@ describe('fqsk 内部模型与真实桥接', () => {
 
   it('搜索样本的独立关键字段与特殊关键词请求', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'search')))
-    const books = await runtime.execute('search', '中 &+=/#', 2, '未知环境')
+    const books = await runtime.execute('search', { keyword: '中 &+=/#', page: 2, env: '未知环境' })
     expect(books[0]).toMatchObject({ name: '我的支书生涯', author: 'ageliu', bookUrl: 'https://aabook.xyz/book-15.html', tocUrl: 'https://aabook.xyz/chapterList-15.html' })
     expect(callHandler.mock.calls[0][2]).toBe('https://aabook.xyz/search.html?searchword=%E4%B8%AD%20%26%2B%3D%2F%23&page=2')
   })
 
   it('详情样本保持书名、作者和目录地址', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'info')))
-    expect(await runtime.execute('info', seeds!.info!)).toMatchObject({
+    expect(await runtime.execute('getBook', { bookUrl: seeds.getBook.bookUrl })).toMatchObject({
       name: '时间可以停止',
       author: '兰陵小生',
       bookUrl: 'https://aabook.xyz/book-6580.html',
@@ -55,7 +56,7 @@ describe('fqsk 内部模型与真实桥接', () => {
 
   it('目录样本保持第一章及连续索引', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'chapter')))
-    const chapters = await runtime.execute('chapter', seeds!.chapter!, seeds!.info!)
+    const chapters = await runtime.execute('getChapters', { tocUrl: seeds.getChapters.tocUrl, bookUrl: seeds.getBook.bookUrl })
     expect(chapters[0]).toEqual({ name: '第1章 得到时空锁', chapterId: 'https://aabook.xyz/read-462749.html', index: 0, isPay: false, isVip: false, isVolume: false, tag: '' })
     expect(chapters.map(chapter => chapter.index)).toEqual(Array.from({ length: chapters.length }, (_, index) => index))
   })
@@ -63,7 +64,7 @@ describe('fqsk 内部模型与真实桥接', () => {
   it('真实正文入口加合成后续响应，只验证请求提取和正文契约', async () => {
     callHandler.mockResolvedValueOnce(response(loadFixture(id, 'content')))
       .mockResolvedValueOnce(response('<p>合成正文</p>'))
-    expect(await runtime.execute('content', seeds!.content!)).toBe('合成正文')
+    expect(await runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })).toBe('合成正文')
     expect(callHandler.mock.calls).toHaveLength(2)
     expect(callHandler.mock.calls[1][2]).toMatch(/^https:\/\/aabook\.xyz\/_getcontent\.php\?id=462749&v=.+$/)
     expect(JSON.parse(callHandler.mock.calls[1][4]).referer).toBe('https://aabook.xyz/read-462749.html')
@@ -72,7 +73,7 @@ describe('fqsk 内部模型与真实桥接', () => {
   it('真实采集正文符合浏览器独立摘要，隐藏干扰不进入结果', async () => {
     callHandler.mockResolvedValueOnce(response(loadFixture(id, 'content-live-entry')))
       .mockResolvedValueOnce(response(loadFixture(id, 'content-live-response')))
-    const text = await runtime.execute('content', seeds!.content!)
+    const text = await runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })
     const semantic = text.replace(/\s+/g, '')
     expect(semantic.length).toBe(liveExpected.semanticLength)
     expect(createHash('sha256').update(semantic).digest('hex')).toBe(liveExpected.semanticSha256)
@@ -88,24 +89,24 @@ describe('fqsk 内部模型与真实桥接', () => {
   ])('动态正文的合成%s保留内部失败', async (_, body) => {
     callHandler.mockResolvedValueOnce(response(loadFixture(id, 'content')))
       .mockResolvedValueOnce(response(body))
-    await expect(runtime.execute('content', seeds!.content!)).rejects.toMatchObject({
+    await expect(runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })).rejects.toMatchObject({
       code: 'parse',
-      context: { sourceId: 'fqsk', operation: 'content', field: 'content.text' },
+      context: { sourceId: 'fqsk', operation: 'getContent', field: 'content.text' },
     })
   })
 
   it('静态正文拒绝验证页，但正文中的验证提示叙述仍可阅读', async () => {
     callHandler.mockResolvedValueOnce(response('<h1>请完成验证</h1><div id="chapter_content">访问受限</div>'))
-    await expect(runtime.execute('content', seeds!.content!)).rejects.toMatchObject({ code: 'parse' })
+    await expect(runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })).rejects.toMatchObject({ code: 'parse' })
     callHandler.mockResolvedValueOnce(response('<div id="chapter_content"><p>屏幕先显示“内容读取中”，随后提示请完成验证，他仍继续阅读。</p></div>'))
-    expect(await runtime.execute('content', seeds!.content!)).toBe('屏幕先显示“内容读取中”，随后提示请完成验证，他仍继续阅读。')
+    expect(await runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })).toBe('屏幕先显示“内容读取中”，随后提示请完成验证，他仍继续阅读。')
   })
 
   it('发现样本保持首项地址，分类仍为内部数组', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'find')))
-    const books = await runtime.execute('find', seeds!.find!, 2)
+    const books = await runtime.execute('browse', { url: seeds.browse.url, page: 2 })
     expect(books[0].bookUrl).toBe('https://aabook.xyz/book-1.html')
-    expect((await runtime.execute('getfinds'))[1]).toMatchObject({ title: '穿越', type: 0 })
+    expect((await runtime.execute('getDiscoveryEntries'))[1]).toMatchObject({ title: '穿越', kind: 'list' })
     expect(callHandler.mock.calls[0][2]).toContain('pageNum=2')
   })
 
@@ -116,29 +117,29 @@ describe('fqsk 内部模型与真实桥接', () => {
     ['验证页', response('<h1>请完成验证</h1>'), 'parse'],
   ])('%s 是带操作和请求关联的失败', async (_, result, code) => {
     callHandler.mockResolvedValue(result)
-    await expect(runtime.execute('info', seeds!.info!)).rejects.toMatchObject({
+    await expect(runtime.execute('getBook', { bookUrl: seeds.getBook.bookUrl })).rejects.toMatchObject({
       code,
-      context: { sourceId: 'fqsk', operation: 'info', requestId: expect.any(Number) },
+      context: { sourceId: 'fqsk', operation: 'getBook', requestId: expect.any(Number) },
     })
   })
 
   it('原生拒绝保留根因，公开诊断不复制敏感消息', async () => {
     const cause = new Error('private native error')
     callHandler.mockRejectedValue(cause)
-    const error = await runtime.execute('info', seeds!.info!).catch(error => error)
+    const error = await runtime.execute('getBook', { bookUrl: seeds.getBook.bookUrl }).catch(error => error)
     expect(error).toBeInstanceOf(SourceError)
     expect(error.cause).toMatchObject({ name: 'BridgeError', handler: 'http', cause })
-    expect(error.diagnostic()).toMatchObject({ code: 'transport', sourceId: 'fqsk', operation: 'info' })
+    expect(error.diagnostic()).toMatchObject({ code: 'transport', sourceId: 'fqsk', operation: 'getBook' })
     expect(JSON.stringify(error.diagnostic())).not.toContain(cause.message)
   })
 
   it('正常空搜索成功，缺失条目字段和未完成正文不伪装成功', async () => {
     callHandler.mockResolvedValueOnce(response('<div class="sousuojieguo"><ul></ul></div>'))
-    expect(await runtime.execute('search', '空', 1)).toEqual([])
+    expect(await runtime.execute('search', { keyword: '空', page: 1 })).toEqual([])
     callHandler.mockResolvedValueOnce(response('<div class="sousuojieguo"><ul><li><a class="biaoti" href="book-1.html"></a></li></ul></div>'))
-    await expect(runtime.execute('search', '空', 1)).rejects.toMatchObject({ code: 'parse' })
+    await expect(runtime.execute('search', { keyword: '空', page: 1 })).rejects.toMatchObject({ code: 'parse' })
     callHandler.mockResolvedValueOnce(response('<div id="chapter_content">内容读取中</div>'))
-    await expect(runtime.execute('content', 'https://aabook.xyz/read-1.html')).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
+    await expect(runtime.execute('getContent', { chapterId: 'https://aabook.xyz/read-1.html' })).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
   })
 
   it('并发操作反序完成时不串用错误上下文', async () => {
@@ -146,13 +147,13 @@ describe('fqsk 内部模型与真实桥接', () => {
     let finishInfo!: (value: unknown) => void
     callHandler.mockImplementationOnce(() => new Promise(resolve => finishSearch = resolve))
       .mockImplementationOnce(() => new Promise(resolve => finishInfo = resolve))
-    const search = runtime.execute('search', '空', 1).catch(error => error)
-    const info = runtime.execute('info', seeds!.info!).catch(error => error)
+    const search = runtime.execute('search', { keyword: '空', page: 1 }).catch(error => error)
+    const info = runtime.execute('getBook', { bookUrl: seeds.getBook.bookUrl }).catch(error => error)
     finishInfo(null)
     finishSearch(response('down', 503))
     const [searchError, infoError] = await Promise.all([search, info])
     expect(searchError.context.operation).toBe('search')
-    expect(infoError.context.operation).toBe('info')
+    expect(infoError.context.operation).toBe('getBook')
     expect(searchError.context.requestId).not.toBe(infoError.context.requestId)
   })
 })

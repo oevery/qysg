@@ -1,4 +1,4 @@
-import type { SessionResponse, WebViewSession } from '../types/runtime.ts'
+import type { BrowserStartOptions, SessionTransportResponse, WebViewOptions, WebViewSession } from '../types/runtime.ts'
 
 export class BridgeError extends Error {
   constructor(readonly code: 'unavailable' | 'call', readonly handler: string, cause?: unknown) {
@@ -23,18 +23,9 @@ export async function callNative<T>(handler: string, ...args: unknown[]): Promis
   }
 }
 
-export interface WebViewOptions {
-  url: string
-  script?: string
-  html?: string
-  body?: string
-  headers?: Record<string, string>
-  capture?: { kind: 'url' | 'source', pattern: string }
-}
-
 /** 严格 SDK 入口：原生调用失败直接拒绝，不伪装成正常空结果。 */
 export class AppBrowser {
-  async sessionGet(sourceUrl: string, url: string, session: WebViewSession): Promise<SessionResponse | null> {
+  async sessionGet(sourceUrl: string, url: string, session: WebViewSession): Promise<SessionTransportResponse | null> {
     const { origin } = new URL(sourceUrl)
     const page = new URL(session.page, origin)
     const target = new URL(url)
@@ -65,7 +56,7 @@ export class AppBrowser {
     return callNative('openurl', url, options.mimeType ?? '')
   }
 
-  start(options: { url: string, title: string, headers?: Record<string, string>, intercept?: boolean }): Promise<string> {
+  start(options: BrowserStartOptions): Promise<string> {
     return callNative(
       options.intercept ? 'startBrowserWithShouldOverrideUrlLoading' : 'startBrowser',
       options.url,

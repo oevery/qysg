@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { HttpResponse } from '@oevery/qysg-source-kit'
+import type { TransportResponse } from '@oevery/qysg-source-kit'
 import type { Scenario } from '../../../source-kit/src/node/run'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function response(data: string, statusCode = 200): HttpResponse {
+function response(data: string, statusCode = 200): TransportResponse {
   return { data, statusCode, headers: {}, body: '', method: 'get', statusMessage: '' }
 }
 
@@ -91,23 +91,93 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it('同 URL 重复响应按实际请求次序消费', async () => {
-    const source = defineSource({ id: 'sequence', name: '顺序', url: 'https://example.com', operations: { async content(ctx, url) {
+    const source = defineSource({ id: 'sequence', name: '顺序', url: 'https://example.com', operations: { async getContent(ctx, { chapterId: url }) {
       const a = await ctx.http.get(url)
       const b = await ctx.http.get(url)
-      return a.data + b.data
+      return a.text + b.text
     } } })
     const url = 'https://example.com/read'
     const scenario: Scenario = { version: 1, sourceId: source.id, operation: 'content', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, '第一'), exchange('get', url, '第二')] }
     expect((await runSource(source, 'content', [url], { scenario })).data).toBe('第一第二')
   })
 
+  it('已有查询编码与重复字段保持，3xx 仅在显式选择时返回给书源', async () => {
+    const url = 'https://example.com/read?existing=%20#part'
+    const request = vi.fn(async () => ({ ...response('', 302), body: 'AA==', headers: { location: ['/next'] } }))
+    const source = defineSource({ id: 'redirect', name: '跳转', url, operations: {
+      async getContent(ctx, { chapterId, index }) {
+        const result = await ctx.http.get(chapterId, {
+          query: [['q', 'A B'], ['q', ''], ['unused', undefined]],
+          followRedirects: false,
+          throwOnHttpError: index !== 1,
+        })
+        return `${result.headers.location[0]}|${result.bodyBase64}|${result.text}`
+      },
+    } })
+    const denied = await runSource(source, 'content', [url], { transport: { request } })
+    const allowed = await runSource(source, 'content', [url, undefined, 1], { transport: { request } })
+    expect(denied.diagnostic).toMatchObject({ code: 'http', statusCode: 302 })
+    expect(allowed.data).toBe('/next|AA==|')
+    expect(request).toHaveBeenLastCalledWith('get', 'https://example.com/read?existing=%20&q=A%20B&q=#part', expect.objectContaining({ followRedirects: false }))
+    const invalid = await runSource(source, 'content', [url, undefined, 1], { transport: {
+      async request() { return response('', 0) },
+    } })
+    expect(invalid.diagnostic).toMatchObject({ code: 'response', requestId: 1 })
+  })
+
+  it('并行响应的 JSON 语法错误关联被解析的请求', async () => {
+    const url = 'https://example.com/read'
+    const source = defineSource({ id: 'responsejson', name: '响应解析', url, operations: {
+      async getContent(ctx) {
+        const [first] = await Promise.all([ctx.http.get(`${url}/first`), ctx.http.get(`${url}/second`)])
+        return JSON.stringify(ctx.parseJson(first))
+      },
+    } })
+    const request = vi.fn(async (_method, target: string) => response(target.endsWith('/first') ? '{ incomplete' : '{"ok":true}'))
+    const result = await runSource(source, 'content', [url], { transport: { request } })
+    expect(result.requests).toHaveLength(2)
+    expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'response.json', requestId: 1 })
+    expect(JSON.stringify(result.diagnostic)).not.toContain('incomplete')
+  })
+
+  it('未编码表单用 UTF-8 或 GBK 共同准备，非法组合在发出请求前失败', async () => {
+    const url = 'https://example.com/search'
+    const source = defineSource({ id: 'form', name: '表单', url, operations: {
+      async search(ctx, { keyword, page }) {
+        if (page === 3) {
+          // @ts-expect-error 非 TypeScript 消费者的运行时输入也必须拒绝。
+          await ctx.http.post(url, { body: 'raw=1', form: { q: keyword } })
+        }
+        else {
+          await ctx.http.post(url, { form: [['q', keyword], ['empty', '']], formEncoding: page === 2 ? 'gbk' : 'utf-8' })
+        }
+        return []
+      },
+    } })
+    const request = vi.fn(async () => response(''))
+    for (const [page, body] of [[1, 'q=%E6%88%91%E7%9A%84%20%26&empty='], [2, 'q=%CE%D2%B5%C4%20%26&empty=']] as const) {
+      const result = await runSource(source, 'search', ['我的 &', page], { transport: { request } })
+      expect(result.status).toBe('empty')
+      expect(request).toHaveBeenLastCalledWith('post', url, expect.objectContaining({ body, contentType: 'application/x-www-form-urlencoded' }))
+    }
+    const invalid = await runSource(source, 'search', ['我的 &', 3], { transport: { request } })
+    expect(invalid.diagnostic).toMatchObject({ code: 'operation', field: 'request.form' })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it.each(['login', 'getloginurl', 'gethelp', 'protocol', 'offline'] as const)('%s 明确不支持，不静默访问网络', async (kind) => {
     const fetch = vi.fn()
+    const login = vi.fn(async () => true)
+    const getLogin = vi.fn(async () => null)
+    const source = defineSource({ id: 'restricted', name: '受限操作', url: 'https://example.com', operations: { login, getLogin } })
     vi.stubGlobal('fetch', fetch)
     const result = kind === 'login' || kind === 'getloginurl' || kind === 'gethelp'
-      ? await runSource(alice, kind, [])
+      ? await runSource(source, kind, [])
       : await runSource(fqsk, 'info', [kind === 'protocol' ? 'https2://aabook.xyz/book-1.html' : 'https://aabook.xyz/book-1.html'])
-    expect(result.diagnostic?.code).toBe('unsupported')
+    const field = kind === 'protocol' ? 'request.protocol' : kind === 'offline' ? 'network.authorization' : 'operation'
+    expect(result.diagnostic).toMatchObject({ code: 'unsupported', field })
+    expect(login).not.toHaveBeenCalled()
+    expect(getLogin).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
   })
 })
@@ -140,13 +210,13 @@ describe('目录完整性与执行预算', () => {
     const root = mkdtempSync(join(tmpdir(), 'qysg-cancel-'))
     const output = join(root, 'records')
     const controller = new AbortController()
-    let resolveLate!: (value: HttpResponse) => void
-    const request = vi.fn(() => new Promise<HttpResponse>((resolve) => {
+    let resolveLate!: (value: TransportResponse) => void
+    const request = vi.fn(() => new Promise<TransportResponse>((resolve) => {
       resolveLate = resolve
     }))
-    const source = defineSource({ id: 'late', name: '迟到', url: a, operations: { async content(ctx, url) {
+    const source = defineSource({ id: 'late', name: '迟到', url: a, operations: { async getContent(ctx, { chapterId: url }) {
       await ctx.http.get(url)
-      return (await ctx.http.get(url)).data
+      return (await ctx.http.get(url)).text
     } } })
     const remove = vi.spyOn(controller.signal, 'removeEventListener')
     try {
@@ -174,8 +244,8 @@ describe('目录完整性与执行预算', () => {
   it('并发本地操作使用不同 DOM，不残留全局 document/http', async () => {
     const before = [globalThis.document, globalThis.http]
     const documents: Document[] = []
-    const source = defineSource({ id: 'isolated', name: '隔离', url: a, operations: { async content(ctx, url) {
-      const page = ctx.parsePage((await ctx.http.get(url)).data)
+    const source = defineSource({ id: 'isolated', name: '隔离', url: a, operations: { async getContent(ctx, { chapterId: url }) {
+      const page = ctx.parsePage((await ctx.http.get(url)).text)
       documents.push(page.raw!.ownerDocument)
       return page.text()
     } } })
@@ -190,7 +260,7 @@ describe('目录完整性与执行预算', () => {
 
   it('操作截止时间不会随连续请求重新计时，不接受部分目录', async () => {
     vi.useFakeTimers()
-    const request = vi.fn(() => new Promise<HttpResponse>((resolve) => {
+    const request = vi.fn(() => new Promise<TransportResponse>((resolve) => {
       setTimeout(() => resolve(response(page([1], b))), 12)
     }))
     const pending = runSource(po, 'chapter', [a], { transport: { request }, requestMs: 100, operationMs: 20 })

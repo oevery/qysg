@@ -1,5 +1,5 @@
-import type { Book, Find } from '@oevery/qysg-source-kit'
-import { bookList, chapterPages, createBook, defineSource, findGroup, percentEncodeGBK, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
+import type { Find } from '@oevery/qysg-source-kit'
+import { bookList, chapterPages, createBookDetail, defineSource, findGroup, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://wap.po18x.vip'
 
@@ -8,27 +8,17 @@ export default defineSource({
   id: 'po18x',
   url: baseUrl,
 
-  testSeeds: {
-    search: { key: '我的', page: 1 },
-    info: `${baseUrl}/book/123027/`,
-    chapter: `${baseUrl}/123/123027/`,
-    content: `${baseUrl}/123/123027/24648456.html`,
-    find: `${baseUrl}/sort/1_{{page}}/`,
-  },
-
   operations: {
-    async search(ctx, key, pageNumber) {
+    async search(ctx, { keyword: key, page: pageNumber }) {
       if (pageNumber > 1)
         return []
 
       const searchUrl = resolveUrl(baseUrl, '/s.php')
-      const gbkKey = percentEncodeGBK(key)
-      const body = `s=${gbkKey}&type=articlename`
-      const { page: document } = await ctx.requestPage(searchUrl, {
+      const document = await ctx.fetchPage(searchUrl, {
         method: 'post',
         debugType: 'list',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
+        form: { s: key, type: 'articlename' },
+        formEncoding: 'gbk',
       })
       return bookList(ctx, document, (item) => {
         const titleLink = item.find('a[href*="/book/"]')
@@ -44,8 +34,8 @@ export default defineSource({
       }, { container: '.searchresult', items: '.searchresult .sone', containerField: 'search.list', invalid: 'skip' })
     },
 
-    async info(ctx, bookUrl) {
-      const document = await ctx.fetchPage(bookUrl, 'info')
+    async getBook(ctx, { bookUrl }) {
+      const document = await ctx.fetchPage(bookUrl, { debugType: 'info' })
 
       // 从 infotype 中提取类型
       const infoRows = document.findAll('.infotype p')
@@ -62,7 +52,7 @@ export default defineSource({
       // 获取章节目录 URL
       const tocUrl = document.find('.info_menu1 .gochapter a').url(baseUrl)
 
-      const book: Book = createBook({
+      return createBookDetail(ctx, {
         bookUrl,
         name: document.find('.cataloginfo h3').text(),
         author: document.find('.infotype a[href*="/author/"]').text(),
@@ -72,12 +62,9 @@ export default defineSource({
         tocUrl: tocUrl || bookUrl,
         latestChapterTitle,
       })
-
-      ctx.require(book.name && book.tocUrl, 'book.name')
-      return book
     },
 
-    async chapter(ctx, tocUrl) {
+    async getChapters(ctx, { tocUrl }) {
       return chapterPages(ctx, tocUrl, {
         baseUrl,
         container: 'ul.chapters',
@@ -89,12 +76,12 @@ export default defineSource({
       })
     },
 
-    async content(ctx, url) {
-      const document = await ctx.fetchPage(url, 'content')
+    async getContent(ctx, { chapterId: url }) {
+      const document = await ctx.fetchPage(url, { debugType: 'content' })
       return readContent(ctx, document, '#novelcontent p')
     },
 
-    async getfinds() {
+    async getDiscoveryEntries() {
       const ranks: Find[] = findGroup('排行', [
         ['日点击榜', `${baseUrl}/top/dayvisit_{{page}}/`],
         ['周点击榜', `${baseUrl}/top/weekvisit_{{page}}/`],
@@ -133,7 +120,7 @@ export default defineSource({
       return [...ranks, ...kinds]
     },
 
-    async find(ctx, url, pageNumber) {
+    async browse(ctx, { url, page: pageNumber }) {
       const finalUrl = resolvePagination(url, pageNumber)
       const document = await ctx.fetchPage(finalUrl)
 

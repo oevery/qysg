@@ -13,6 +13,11 @@ interface ChapterOptions {
   validation: 'links' | 'named-items' | 'container'
 }
 
+/** 统一 HTML 与 JSON 目录项的缺省字段。索引由当前目录顺序决定。 */
+export function createChapter(fields: Pick<Chapter, 'name' | 'chapterId'> & Partial<Omit<Chapter, 'index'>>, index: number): Chapter {
+  return { isPay: false, isVip: false, isVolume: false, tag: '', ...fields, index }
+}
+
 /** 单页与分页共享选取、站点既有检查策略和有效链接提取。 */
 export function extractChapters(ctx: SourceContext, document: Q, options: ChapterOptions): Chapter[] {
   const chapterLinks = document.findAll(options.items)
@@ -25,15 +30,7 @@ export function extractChapters(ctx: SourceContext, document: Q, options: Chapte
     const chapterId = link.url(options.baseUrl)
     if (!name || !chapterId)
       return
-    chapters.push({
-      name,
-      chapterId,
-      index: chapters.length,
-      isPay: false,
-      isVip: false,
-      isVolume: false,
-      tag: '',
-    })
+    chapters.push(createChapter({ name, chapterId }, chapters.length))
   })
   if (options.validation === 'named-items')
     ctx.require(chapters.length, 'chapter.items')
@@ -44,7 +41,7 @@ export function extractChapters(ctx: SourceContext, document: Q, options: Chapte
 export async function chapterPages(
   ctx: SourceContext,
   url: string,
-  options: { baseUrl: string, container: string, items: string, next: (document: Q) => string },
+  options: { baseUrl?: string, container: string, items: string, next: (document: Q) => string },
 ): Promise<Chapter[]> {
   const visited = new Set<string>()
   const ids = new Set<string>()
@@ -53,9 +50,9 @@ export async function chapterPages(
   while (current) {
     ctx.require(!visited.has(current), 'chapter.cycle', 'pagination')
     ctx.require(visited.size < ctx.maxPages, 'chapter.pages', 'budget')
-    const document = await ctx.fetchPage(current, visited.size === 0 ? 'chapter' : undefined)
+    const document = await ctx.fetchPage(current, { debugType: visited.size === 0 ? 'chapter' : undefined })
     visited.add(current)
-    for (const chapter of extractChapters(ctx, document, { ...options, validation: 'container' })) {
+    for (const chapter of extractChapters(ctx, document, { ...options, baseUrl: options.baseUrl ?? current, validation: 'container' })) {
       if (!ids.has(chapter.chapterId)) {
         ids.add(chapter.chapterId)
         chapters.push({ ...chapter, index: chapters.length })

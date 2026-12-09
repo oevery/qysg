@@ -40,10 +40,10 @@ pnpm --silent source new demo --name 示例 --url https://example.invalid --no-f
 源测试位于 `sources/tests/sources/<id>.test.ts`。新源和整站改版还需至少一个离线场景，默认读取 `sources/tests/fixtures/<id>/*.scenario.json`。需要诊断具体请求或核对生成后的 App 出口时，例如：
 
 ```sh
-pnpm --silent source run fqsk info '["https://aabook.xyz/book-6580.html"]' --scenario sources/tests/fixtures/fqsk/info.scenario.json
+pnpm --silent source replay sources/tests/fixtures/fqsk/info.scenario.json
 pnpm --silent source verify fqsk
 ```
 
-`run` 默认输出摘要，可用 `--details` 查看解析结果。失败时从 `diagnostic.code`、`field` 和 `requestId` 找到对应响应。`verify` 汇总类型检查、目标测试、回放和隔离构建后的 App 检查。结果和退出码见[验证契约](../.rsp/specs/design.md#开发命令与验证)。各站点的独立断言和采集范围见[正式回归清单](../docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
+`replay` 默认输出摘要，可用 `--details` 查看解析结果。失败时从 `diagnostic.code`、`field` 和 `requestId` 找到对应响应。`verify` 汇总类型检查、目标测试、回放和隔离构建后的 App 检查。结果和退出码见[验证契约](../.rsp/specs/design.md#开发命令与验证)。各站点的独立断言和采集范围见[正式回归清单](../docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
 
-构建运行 `pnpm build`。自行托管时，在[示例项目配置](qysg.config.ts)设置 `BASE_URL`，再部署生成的根目录 `dist/`。
+构建运行 `pnpm build`。自行托管时，在[示例项目配置](qysg.config.ts)设置 `baseUrl`，再部署生成的根目录 `dist/`。

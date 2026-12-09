@@ -31,7 +31,7 @@ function run(project: string, args: string[], command = 'source') {
   return { exit: child.status, report: JSON.parse(child.stdout), stderr: child.stderr }
 }
 
-function contentSandbox(operations = 'async content(ctx, url) { return (await ctx.fetchPage(url)).text() }') {
+function contentSandbox(operations = 'async getContent(ctx, { chapterId: url }) { return (await ctx.fetchPage(url)).text() }') {
   const project = sandbox()
   const sourceFile = join(project, 'src/demo.ts')
   writeFileSync(sourceFile, `import { defineSource } from '@oevery/qysg-source-kit'
@@ -85,26 +85,26 @@ describe('非交互生成与源开发流程', () => {
     }
     try {
       const pendingRuntime = createRuntime(pending, services)
-      await expect(pendingRuntime.execute('info', 'https://example.com/book')).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
-      await expect(pendingRuntime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
+      await expect(pendingRuntime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
+      await expect(pendingRuntime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
       const runtime = createRuntime(completed, services)
-      expect(await runtime.execute('info', 'https://example.com/book')).toMatchObject({ name: '书名', tocUrl: 'https://example.com/toc' })
+      expect(await runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).toMatchObject({ name: '书名', tocUrl: 'https://example.com/toc' })
       html = '<div class="toc"><a href="/toc">目录</a></div>'
-      await expect(runtime.execute('info', 'https://example.com/book')).rejects.toMatchObject({ code: 'parse', context: { field: 'book.name' } })
+      await expect(runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({ code: 'parse', context: { field: 'book.name' } })
       html = '<h1 class="title">书名</h1>'
-      await expect(runtime.execute('info', '')).rejects.toMatchObject({ code: 'parse', context: { field: 'book.tocUrl' } })
-      expect(await runtime.execute('info', 'https://example.com/book')).toMatchObject({ tocUrl: 'https://example.com/book' })
+      await expect(runtime.execute('getBook', { bookUrl: '' })).rejects.toMatchObject({ code: 'parse', context: { field: 'book.bookUrl' } })
+      expect(await runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).toMatchObject({ tocUrl: 'https://example.com/book' })
       html = '<main class="books"><div class="book"><a href="/book/1">一本书</a></div></main>'
-      expect(await runtime.execute('find', 'https://example.com/list/{{page}}', 2)).toEqual([
+      expect(await runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).toEqual([
         { bookUrl: 'https://example.com/book/1', name: '一本书', tocUrl: 'https://example.com/book/1', author: '', kind: '', coverUrl: '', intro: '', wordCount: '', type: '0', latestChapterTitle: '' },
       ])
       expect(requests.at(-1)).toBe('https://example.com/list/2')
       html = '<main class="books"></main>'
-      expect(await runtime.execute('find', 'https://example.com/list/{{page}}', 2)).toEqual([])
+      expect(await runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).toEqual([])
       html = '<div></div>'
-      await expect(runtime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'find.list' } })
+      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'find.list' } })
       html = '<main class="books"><div class="book"><a>缺地址</a></div></main>'
-      await expect(runtime.execute('find', 'https://example.com/list/{{page}}', 2)).rejects.toMatchObject({ context: { field: 'find.book' } })
+      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'find.book' } })
     }
     finally {
       await dom.happyDOM.close()
@@ -133,7 +133,7 @@ describe('非交互生成与源开发流程', () => {
     expect(source.name).toBe(name)
     expect(source.enabledFind).toBe(find)
     expect(source.enabledLogin).toBe(login)
-    expect(typeof source.operations.find).toBe(find ? 'function' : 'undefined')
+    expect(typeof source.operations.browse).toBe(find ? 'function' : 'undefined')
     expect(typeof source.operations.login).toBe(login ? 'function' : 'undefined')
     const requests: unknown[][] = []
     const result = await runSource(source, 'search', ['A&B', 2], { transport: { async request(...args) {
@@ -143,7 +143,7 @@ describe('非交互生成与源开发流程', () => {
     expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'implementation.todo' })
     expect(requests[0].slice(0, 2)).toEqual([method.toLowerCase(), method === 'GET' ? 'https://example.com/search?q=A%26B&page=2' : 'https://example.com/search'])
     if (method === 'POST')
-      expect(requests[0][2]).toMatchObject({ body: 'keyword=A%26B', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+      expect(requests[0][2]).toMatchObject({ body: 'keyword=A%26B', contentType: 'application/x-www-form-urlencoded' })
   })
 
   it('已有文件和大小写冲突均拒绝覆盖，原文件不变', () => {
@@ -173,7 +173,9 @@ describe('非交互生成与源开发流程', () => {
     { reason: '未知请求方法', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'OTHER'], field: 'source.method' },
     { reason: '冲突的发现页选项', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--find', '--no-find'], field: 'cli.input' },
     { reason: 'verify 不支持的联网选项', args: ['verify', 'demo', '--network'], field: 'cli.input' },
-    { reason: '为零的请求时限', args: ['run', 'demo', 'info', '[]', '--request-ms', '0'], field: 'cli.input' },
+    { reason: 'replay 不支持的联网选项', args: ['replay', 'case.json', '--network'], field: 'cli.input' },
+    { reason: '旧 replay 位置参数', args: ['replay', 'demo', 'content', '[]'], field: 'cli.input' },
+    { reason: '为零的请求时限', args: ['run', 'demo', 'getBook', '{}', '--request-ms', '0'], field: 'cli.input' },
   ])('命令行拒绝$reason', ({ args, field }) => {
     const result = run(sandbox(), args)
     expect(result.exit).toBe(1)
@@ -181,10 +183,64 @@ describe('非交互生成与源开发流程', () => {
     expect(result.stderr).not.toBe('')
   })
 
-  it('source help 列出 verify 用法', () => {
+  it('source help 列出场景回放和具名操作字段', () => {
     const result = run(sandbox(), ['help'])
     expect(result.exit).toBe(0)
     expect(result.report.commands.verify).toContain('source verify')
+    expect(result.report.commands.replay).toBe('source replay <场景文件> [--details]')
+    expect(result.report.operations.getContent).toEqual(['chapterId', 'bookUrl?', 'index?'])
+    expect(result.report.operations.getDiscoveryEntries).toEqual([])
+  })
+
+  it('同一份配置使 replay、单次 record、verify 回放和生成的 App 请求使用相同的 UA', () => {
+    const { project, verify, testFile } = contentSandbox(`async getContent(ctx, { chapterId, bookUrl, index }) {
+      if (bookUrl !== undefined || index !== 0) throw new Error('错误的具名输入')
+      const page = await ctx.fetchPage(chapterId)
+      await ctx.http.get(chapterId + '/override', { headers: { 'user-agent': 'Explicit UA' } })
+      return page.text()
+    }`)
+    const file = verify.at(-1)!
+    const url = 'https://example.com/read'
+    const scenario = JSON.parse(readFileSync(file, 'utf8'))
+    scenario.args = [url, null, 0]
+    scenario.exchanges = [
+      exchange('get', url, '<p>独立确认的正文。</p>', { headers: { 'User-Agent': 'Project UA' } }),
+      exchange('get', `${url}/override`, '<p>显式 UA</p>', { headers: { 'User-Agent': 'Explicit UA' } }),
+    ]
+    writeFileSync(file, JSON.stringify(scenario))
+    writeFileSync(join(project, 'qysg.config.ts'), `import { defineConfig } from '@oevery/qysg-source-kit'
+export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', defaultUserAgent: 'Project UA', sourceDefaults: { author: '项目作者', enabledFind: true } })
+`)
+    writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('{ scenario })', '{ scenario, defaultUA: \'Project UA\' })'))
+    const record = run(project, ['record', 'demo', 'getContent', JSON.stringify({ chapterId: url, index: 0 }), '--scenario', file, '--outdir', join(project, 'recorded')])
+    expect(record.exit, record.stderr).toBe(0)
+    const fromRecord = join(record.report.path, 'scenario.json')
+    expect(JSON.parse(readFileSync(fromRecord, 'utf8')).args).toEqual([url, null, 0])
+    const replay = run(project, ['replay', fromRecord, '--details'])
+    expect(replay.exit, replay.stderr).toBe(0)
+    expect(replay.report).toMatchObject({ status: 'success', responseCount: 2, data: '独立确认的正文。' })
+    const verified = run(project, verify)
+    expect(verified.exit, JSON.stringify(verified.report)).toBe(0)
+    expect(verified.report.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'replay:content', status: 'passed' }),
+      expect.objectContaining({ name: 'app', status: 'passed' }),
+    ]))
+  }, 30000)
+
+  it('配置错误给出具体字段，旧命名导出和项目级源身份均被拒绝', () => {
+    const project = sandbox()
+    for (const [config, field] of [
+      ['export const BASE_URL = "https://reader.example"', 'config.default'],
+      ['export default { baseUrl: "https://reader.example", sourceDefaults: { id: "unsafe" } }', 'config.sourceDefaults.id'],
+      ['export default { baseUrl: "https://reader.example", sourceDefaults: [] }', 'config.sourceDefaults'],
+      ['export default { baseUrl: "https://reader.example", sourceDefaults: { scripts: [1] } }', 'config.sourceDefaults.scripts'],
+      ['export default { baseUrl: "not a URL" }', 'config.baseUrl'],
+    ]) {
+      writeFileSync(join(project, 'qysg.config.ts'), config)
+      const result = run(project, ['run', 'demo', 'getHelp'])
+      expect(result.exit).toBe(1)
+      expect(result.report.diagnostic).toMatchObject({ code: 'operation', field })
+    }
   })
 
   it('兼容入口 new 可以创建书源', () => {
@@ -227,7 +283,7 @@ describe('非交互生成与源开发流程', () => {
       writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'demo', operation, args, provenance: 'synthetic', exchanges: [{ ...entry, response: { ...entry.response, data: undefined, file: 'response.html' } }] }))
       return file
     })
-    const input = ['run', 'demo', 'search', '["A&B",1]', '--scenario', files[0], '--record', '--outdir', join(project, 'candidates')]
+    const input = ['run', 'demo', 'search', '{"keyword":"A&B","page":1}', '--scenario', files[0], '--record', '--outdir', join(project, 'candidates')]
     const todo = run(project, input)
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
@@ -241,10 +297,10 @@ function book(ctx: SourceContext, page: Q) {
   return { bookUrl: 'https://example.com/book/1', name, author: page.find('.author').text(), kind: '', coverUrl: '', intro: '', tocUrl: 'https://example.com/toc/1', wordCount: '', type: '0', latestChapterTitle: '' }
 }
 export default defineSource({ id: 'demo', name: '样本源', url: 'https://example.com', enabledFind: false, operations: {
-  async search(ctx, key, page) { return [book(ctx, await ctx.fetchPage('https://example.com/search?q=' + encodeURIComponent(key) + '&page=' + page))] },
-  async info(ctx, url) { return book(ctx, await ctx.fetchPage(url)) },
-  async chapter(ctx, url) { const page = await ctx.fetchPage(url); return [{ name: page.find('.chapter').text(), chapterId: resolveUrl('https://example.com', page.find('.chapter').attr('href')), index: 0, isPay: false, isVip: false, isVolume: false, tag: '' }] },
-  async content(ctx, url) { return (await ctx.fetchPage(url)).find('.body').text() },
+  async search(ctx, { keyword: key, page }) { return [book(ctx, await ctx.fetchPage('https://example.com/search?q=' + encodeURIComponent(key) + '&page=' + page))] },
+  async getBook(ctx, { bookUrl: url }) { return book(ctx, await ctx.fetchPage(url)) },
+  async getChapters(ctx, { tocUrl: url }) { const page = await ctx.fetchPage(url); return [{ name: page.find('.chapter').text(), chapterId: resolveUrl('https://example.com', page.find('.chapter').attr('href')), index: 0, isPay: false, isVip: false, isVolume: false, tag: '' }] },
+  async getContent(ctx, { chapterId: url }) { return (await ctx.fetchPage(url)).find('.body').text() },
 } })
 `
     writeFileSync(created.report.path, implementation)
@@ -329,12 +385,12 @@ it.todo('尚未验收的正文分支')
 
   it('verify 的 App 计时器正常等待、取消定时回调，并在完成或截止后清理后台任务', () => {
     const { project, sourceFile, verify } = contentSandbox(`
-  async gethelp() {
+  async getHelp() {
     setTimeout(() => {}, 60000)
     setInterval(() => {}, 60000)
     return '定时帮助'
   },
-  async content(ctx, url) {
+  async getContent(ctx, { chapterId: url }) {
     let cancelledCallbackRan = false
     const timeout = setTimeout(() => { cancelledCallbackRan = true }, 1)
     clearTimeout(timeout)
@@ -360,8 +416,8 @@ it.todo('尚未验收的正文分支')
     const project = mode === 'tool'
       ? sandbox()
       : contentSandbox(`
-      async content(ctx, url) { return (await ctx.fetchPage(url)).text() },
-      async gethelp() {
+      async getContent(ctx, { chapterId: url }) { return (await ctx.fetchPage(url)).text() },
+      async getHelp() {
         setInterval(() => {}, 60000)
         return new Promise<string>(resolve => setTimeout(() => resolve('迟到帮助'), 60001))
       }`).project

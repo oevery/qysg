@@ -11,17 +11,18 @@
 
 ### App 能力边界
 
-源能力由 [SourceMethods / SourceOperations](../../source-kit/src/types/source.ts) 定义，经 [App 安装器](../../source-kit/src/app/install.ts) 注册；[App 类型或名称列表](../../source-kit/src/app/protocol.ts)中出现某个函数，不等于源已可实现或原生已验收。
+源能力由 [SourceMethods / SourceOperations](../../source-kit/src/types/source.ts) 定义。[App 安装器](../../source-kit/src/app/install.ts) 通过 [APP_OPERATIONS](../../source-kit/src/app/protocol.ts) 映射作者操作与 App 回调。可用原生行为以实际 App 证据为准。
 
 | 范围 | 当前边界 |
 | --- | --- |
-| 内部操作 | search、info、chapter、content、getfinds、find、gethelp、getloginurl、login；源按需实现，App 保留默认帮助 |
-| 其他 App 函数 | pay、imagedecrypt、shouldOverrideUrlLoading、getttsurl 仅保留 App 类型与名称，未纳入 operations；imagedecrypt 仍为 `Promise<any>`，不保证字节数组约束 |
-| 筛选与事件 | filter、findfilter、callbackjs 无源操作类型和安装入口 |
-| 数据模型 | `Find` 仅支持 `type` 为 0 或 1，`Login` 仅支持 `button`、`text` 和 `password`，`Book` 未声明 `downloadUrls`，`Book.type` 为 `string` |
-| 原生桥接 | 仅覆盖已有封装；额外缓存、阅读上下文、媒体、朗读和段评须逐项核对，方法别名和空值兜底不代表完整契约 |
+| 作者操作 | `search`、`getBook`、`getChapters`、`getContent`、`getDiscoveryEntries`、`browse`、`getHelp`、`getLogin`、`login` 及下列可选回调。App 保留默认帮助 |
+| 筛选 | `getSearchFilter` → `filter`，`getDiscoveryFilter({ url })` → `findfilter(url)`。返回 URL、Base64 HTML 的 data URL 或空串 |
+| 原生回调 | `shouldAllowNavigation({ url })` → `shouldOverrideUrlLoading`，返回原生布尔值，失败返回 `false`。`decryptImage({ url, imageBase64 })` → `imagedecrypt`，将 `Uint8Array` 转为数值数组，失败返回空数组 |
+| 数据模型 | `Find.kind` 支持 `group`、`list`、`script`、`webview`。映射到 App 的标题行及 `type: 0/1`，宽度原值传输。`LoginField` 支持 `button`、`text`、`password`。`Book` 支持 `downloadUrls`，`type` 为字符串，文档包含视频 `'4'` |
+| 浏览器 | `ctx.browser.open` 调用 `openurl`，`start` 调用前台浏览器，`load` 调用 `webview`，可选地址或源码捕获。`start({ intercept: true })` 和发现网页的 `intercept: true` 均要求 `shouldAllowNavigation` |
+| 存储 | `ctx.cache` 提供源内字符串存储的读取、写入和删除。`getLoginInfo()` 隐藏 `LoginInfo` 键，将空值转为 `null`，将 JSON 返回为未知值。`ctx.cookie` 支持按 URL 读、写、删除及按名称读写单个 Cookie |
 
-事件启用字段、select 选项、部分原生返回结构、各方法的前台 WebView/书源/TTS 适用范围，以及新控件和特殊协议行为仍待核实；不从示例、空值兜底或原文大小写疑点补造模型。本地类型、传参和纯文字回归不证明这些能力或图片/段评布局已实机通过。
+发现控件 `type: 2–4` 的 `chars`、缓存和分页交互，以及 `Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用、阅读上下文和半屏 WebView 尚无作者入口。现有证据覆盖 App 导出规则、离线替身的参数和返回类型。布局、图片解密显示、段评 `dp:`、点击及各端可用范围尚待实机确认。
 
 `ctx.http.getWithSession` 在书源所属的 HTTPS 站点页面内读取指定 localStorage 键并发送同源 GET，只向书源返回状态码与响应文本。没有会话时使用普通 GET；允许游客阅读的调用可选择在认证请求返回 401 后重试一次匿名请求。离线场景通过普通 transport 回放。
 
@@ -30,35 +31,39 @@
 ### 源定义与 App 出口
 
 - 消费项目的 `src/<id>.ts` 默认导出 `defineSource()` 定义。id 用于 HTML/JSON 文件名，只含字母数字、与源文件名严格一致、大小写不敏感判重，禁止 `all`；构建写候选前校验身份、必需元数据字符串与可选字段类型。
-- 定义在 Node/浏览器均无注册或原生副作用，只接受 operations，不允许混入旧顶层函数配置或全局服务。App 显式安装全局出口，可调用类型与注册列表保持一致。
-- operations 通过调用级上下文使用 HTTP 和页面工具，搜索/详情/目录/发现返回内部模型，正文返回字符串；App 适配层负责协议序列化和兼容兜底。search 的 env、chapter 的 bookurl、content 的 bookurl/index 原样透传，未知 env 可用。
+- 定义在 Node/浏览器均无注册或原生副作用。操作集中在 `operations`，定义工厂、构建、Node 执行与 App 安装检查未知键或非函数值。常见旧键的诊断包含替换建议。
+- 有业务输入的作者操作使用 `(ctx, input)`，由适配器把原生位置参数转成具名输入。`search` 的 `env`、`getChapters` 的 `bookUrl`、`getContent` 的 `bookUrl` 与 `index` 保留 App 原值。App 适配器按操作返回 JSON 字符串、文本、布尔值或字节数值数组。`getLogin` 返回网页登录、表单描述或 `null`，分别映射为 URL、表单 JSON 或空串。
+- [展示格式](../../source-kit/src/app/output.ts)将 `{ html }` 简介转成 `@html: ` 前缀，将 `ImageReference` 转成 App 图片地址。`contentImage()` 共用图片格式化，输出双引号 `src` 的正文标签，换行由正文决定。选项支持 `headers`、`js`、`imageDecode`，暂限 App 规则中可直接表示的单引号字符串。选项键和值带引号、反斜杠、逗号、尖括号、制表符或换行时抛错，携带选项的普通 URL 须对字面逗号做百分号编码。纯地址可使用含逗号的 data URL。
 - 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断，不承诺 UI 已区分错误。
-- 原生 handler 名称、参数次序及序列化由 `source-kit/src/app/bridge.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
+- 原生 handler 名称、参数次序及序列化由 `app/bridge.ts` 和 `app/native.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
 - 上游提醒 bookUrl/tocUrl/chapterId 地址参数直接携带 JSON 字符串在 iOS 18 以下可能失败，必要时使用 Base64；这是未实机核实的上游限制，不影响返回模型整体 JSON 序列化的 App 契约。
-- `getBuildNumber()` 原样返回原生 buildNumber，不自动归一化。上游提到大于 1000 去首位及 iOS TestFlight 显示版本可能不变，版本比较须核实约定，不能仅依赖显示版本。
-- HTTP 头以大小写不敏感方式合并，显式头优先于默认值；POST 的显式 contentType 选项优先于头并同步到原生参数。仅普通 HTTP(S) URL 合成默认 Origin/Referer；http2/https2 原样传原生，不合成伪 null 来源。原生网络行为另行验收。
+- 运行时先将 `query` 或 POST `form` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。`form` 和 `body` 互斥。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
+- `followRedirects` 和 `throwOnHttpError` 分别控制跟随跳转和非 2xx 检查，均默认为 `true`。显式关闭状态检查后可读取 3xx 的状态和 `Location`。完整 HTTP 响应须满足传输字段类型，缺失或无效字段报告 `response`。WebView 会话读取只要求状态与文本。
 - App 安装器先建立服务、默认或源级帮助及已实现函数，再执行平台就绪通知；已就绪时立即通知，延迟平台事件只通知一次。
-- 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；原生数值与映射只由 App 持有。安装边界映射成 text handler 的 0/1/2/3，FlutterJSBridge.text 保留旧数值入口。省略类别不输出，不按操作自动推断，也不增加调试事件。
-- 平台 SDK 与解析组合分属独立方向：`app/native.ts` 的命名参数浏览器入口隐藏原生位置参数并抛出带安全诊断的 BridgeError；旧桥接入口保留历史兜底。安装器为 Cache/Cookie 选择严格失败模式，runtime 将服务拒绝关联到操作，App 出口仍兼容兜底。`ctx.cache.get/set` 访问 App 字符串存储，读取返回 `null` 表示未命中。`ctx.cache.memory` 跨同一运行时的操作复用，每个新运行时独立。
+- 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；App 安装边界映射成 text handler 的 0/1/2/3。省略类别时不输出，也不按操作自动推断。
+- 平台 SDK 隐藏原生位置参数和桥接细节。App 安装器注入严格服务，运行时将服务拒绝关联到操作，App 回调按各自返回协议兜底。Node 上下文缺少对应服务时报告 `unsupported`，测试可通过 `createRuntime` 注入。表单数据形状错误由源校验，缓存中非空文本解析失败报告 `parse`。`ctx.cache.memory` 跨同一运行时的操作复用，每个新运行时独立。
 - `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、发现分组、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
-- 书单组合在同一流程中检查源指定容器、选择条目并执行原有 skip/error 策略；containerField 明确容器诊断，error 要求 itemField 明确条目诊断，skip 无须条目字段，不隐藏诊断默认值。容器存在的空列表合法。单页/分页共用目录提取，分别保留原始链接非空、逐条名称与有效结果非空、仅分页容器检查三种既有边界，不把空中间页改判失败。正文组合统一选择器或解码片段的选取和副本清理，特殊动态正文的标记及回退仍归站点。
-- `requestPage` 组合 GET/POST 请求与页面解析，同时保留原响应供特殊正文提取；`fetchPage` 复用该入口。脚本仍不执行。生成器示例复用组合函数，解析与登录未完成时保留 implementation.todo。
+- `bookList` 用 `container` 检查页面标记，用可选的 `within` 限定条目查找范围。范围为空列表合法，缺标记或范围报告 `containerField`，缺条目字段按源选择的 skip/error 处理。`createBookDetail` 检查书名、书籍地址和目录地址，回退由源决定。HTML 与 JSON 目录可共用 `createChapter` 的字段缺省值和索引。单页与分页目录保留各自校验、去重、循环及预算规则。
+- `requestPage` 和 `fetchPage` 使用相同的具名请求选项，默认 GET，提交 `form` 或 `body` 须显式指定 `method: 'post'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
 
 ### 本地执行与回放
 
 - App 与 Node 共用运行时和源操作，不另写本地请求算法；每次本地运行通过上下文注入独立 DOM，不安装共享全局 HTTP/DOM。Node 默认离线，不用普通 fetch 模拟 WebView 登录、过盾或特殊协议。
 - 本地单请求等待、整个操作截止和目录页数预算默认为 10000ms、30000ms、100，调用者可显式调整，报告包含生效值。取消/超时后停止后续请求和成功提交，忽略迟到结果，清理本地计时器、监听与 DOM；不能据此声称原生或不合作传输已经中止。同步死循环不在抢占保证内。
 - 回放严格匹配源、操作输入、方法、已编码 URL/body、规范化请求头和次序；意外请求、缺响应或未消费响应均失败，不回退到网络。
+- 版本 1 场景与执行报告保留原有操作名，场景输入保留位置数组。Node 复用位置参数映射调用作者操作，原清单、请求指纹与独立预期继续使用。验证器将本地结果转成 App 形态后，再与生成 HTML 的输出比较。
 
 ### 样本与证据
 
-- 已有材料可直接用于书源开发。只有新行为需要长期回归时才固定 fixture。Chrome DevTools CLI 负责浏览器采样；Node 的 `record` 从 `testSeeds` 调用实际源操作，分别保存成功场景或失败候选。两种材料都需要独立观察来判断解析是否正确。
+- 已有材料可直接用于书源开发。只有新行为需要长期回归时才固定 fixture。Chrome DevTools CLI 负责浏览器采样。Node 的 `record` 从 `tests/seeds/<id>.ts` 的默认导出取得种子并调用实际源操作，分别保存成功场景或失败候选。两种材料都需要独立观察来判断解析是否正确。
 - `import` 可在源实现前离线接收 HTML 或 evidence v1 清单。响应、DOM、转换材料及来源分别记录；未知信息留空，历史响应配合成请求时须标明。部分材料可保留为候选，已列文件的路径越界、缺失、摘要或来源冲突均失败。SHA-256 校验文件关联与完整性，来源由采集者声明。
 - `fixture --preview` 只检查。冻结时独占创建响应与独立预期，最后发布完整场景，拒绝覆盖和大小写冲突。冻结保留响应字节；`response.fileEncoding` 描述文件编码，缺省 UTF-8，原始 GBK 须显式标注。重新录制则保存解码后的 UTF-8 文本。输入须先脱敏，工具只过滤已知凭据响应头。
 - 消费项目将正式场景放入 `tests/fixtures/<id>/`。独立预期和请求来源可追溯，必需样本缺失应使回归失败。文件格式及示例项目的覆盖范围见[样本指南](../../docs/guides/fixtures.md)。
 
 ### 开发命令与验证
 
+- 消费项目通过 `export default defineConfig({ baseUrl, sourceDefaults, ... })` 配置。`baseUrl` 需为 HTTP(S) 托管地址，允许路径前缀，须省略凭据、查询串及片段。构建以规范化地址生成订阅链接。`sourceDefaults` 仅定义共享元数据，源提供身份并可显式覆盖标量，`scripts` 按源在前、项目在后合并。`homepage` 缺省为空，`timezone` 缺省 `Asia/Shanghai`，`defaultUserAgent` 缺省使用库内 UA。命令和构建共用配置归一化，显式请求头优先。没有配置文件时，单独的 Node 运行和录制可使用库内 UA，构建需要有效项目配置。
+- `source replay <场景文件>` 从既有清单取得源、操作和输入，始终离线。`source run` 和单次 `source record` 接收作者操作名与具名 JSON，有场景时须精确匹配输入。批量录制在执行该源前先校验种子的作者操作名及具名输入。显式指定书源时，种子文件缺失或无法加载会报告 `testSeeds.file`。全量录制跳过未配置种子的源。Node 命令仅允许读取操作。`source help` 列出受支持的操作及输入字段。
 - `new` 的预览与写入共用骨架。创建时校验源身份、元数据、请求方法和能力开关，拒绝已有文件和大小写冲突。未实现的操作保留 `implementation.todo`。详情必须校验书名与目录地址，使用书籍地址回退前须确认该页确实提供目录。
 - `verify <id>` 在本仓库运行两套类型检查，独立项目可只提供 `tsconfig.json`。随后汇总类型检查、目标源测试、场景回放和实际 HTML 的装配、请求与序列化检查。`--scenario` 只缩小回放及相应出口检查；构建仍在临时目录生成全部源。默认 `dist/` 和历史样本保持原样。
 - 缺测试、缺场景、空测试或跳过必要检查均非通过。默认报告缺失或不支持的独立预期；`--require-evidence` 要求每个所选场景有完整实录和可执行的独立预期。严格模式下证据不全为 `incomplete`，摘要或结果不符为 `failed`。
@@ -67,22 +72,22 @@
 ### 编码与站点解析
 
 - UTF-8/GBK 编码拒绝不可表示字符和非法代理字符，不静默删除；旧编码标签签名保留，其他目标或非 UTF-8 源参数明确拒绝，不承诺全编码支持。网络响应按声明字符集严格解码，已知字符集和原始字节可随响应记录。
-- `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱；正文提取按容器与启发式过滤，不保证去除任意广告或判断 CSS 可见性，隐藏节点与独立预期仍由源负责。`extractContent` 保留段落/换行并在图片后换行；上游同行图片有段评语义，图片源须另验布局。
-- Q 的文本读取已 trim；属性 fallback 取首个非空原值，不额外 trim；地址读取使用显式基准和原 resolveUrl 规则，不推测站点地址。站点自行指定字段、基准地址及回退规则。
+- `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱。正文按容器与启发式过滤，隐藏节点、动态正文识别与独立预期仍由源负责。正文提取默认在图片后换行。显式使用 `imageLayout: 'preserve'` 时由段落和换行标签决定图片位置，App 的段评显示和点击另行实机验证。
+- Q 文本读取去掉前后空白，属性 fallback 取首个非空原值。相对地址使用源选定的基准，分页目录省略基准时使用当前请求页。`resolvePagination` 可替换 `{{page}}` 模板，或在绝对 URL 中更新指定查询字段。
 
 ### 构建与输出
 
-- 源元数据与默认值合并后打包显式 App 入口，HTML 保留完整 ES2017 IIFE；JSON 显式映射发布字段、特殊字符逐字往返，引用 `BASE_URL` 下对应 HTML，不发布 testSeeds。
+- 源元数据与默认值合并后打包显式 App 入口，HTML 保留完整 ES2017 IIFE。JSON 映射发布字段，特殊字符逐字往返，引用 `baseUrl` 下对应 HTML。录制种子属于 Node，构建拒绝书源内嵌的 `testSeeds` 和 App 对种子模块的导入。
 - 输出须包含全部已发现源的 `dist/html/<id>.html`、`dist/json/<id>.json` 及 `dist/json/all.json`；空源集、任一源失败或候选校验失败非零退出，不发布部分合集。
-- `dist/index.html` 汇总书源名称、作者与统一构建时间；单源 HTML 展示对应基础信息。页面提供 `BASE_URL` 下的单源及全部 JSON 导入链接，复制失败时选中地址供手动复制，不使用未确认的 URL Scheme、不自动导入或调用书源操作。展示与复制逻辑不改变 App 函数注册和原生就绪契约。
+- `dist/index.html` 汇总书源名称、作者与统一构建时间；单源 HTML 展示对应基础信息。页面提供 `baseUrl` 下的单源及全部 JSON 导入链接，复制失败时选中地址供手动复制，不使用未确认的 URL Scheme、不自动导入或调用书源操作。展示与复制逻辑不改变 App 函数注册和原生就绪契约。
 - 同进程每次构建均读取配置、源及依赖的最新内容；发布前校验完整文件集合、JSON 及模板中包含本次完整 bundle 的无属性内联入口，注释脚本不算入口。
 - 完整候选通过后才整目录替换默认输出或 --outdir，成功清除陈旧文件；切换失败先尝试恢复旧目录，恢复也失败时保留备份并报告位置。构建服务不退出进程，入口负责退出码；成功后的临时清理失败仅警告。
-- 输出必须专用，禁止符号链接、项目根目录/祖先，并与受保护的源码、工具、测试、文档、受管目录、配置、已发现源和实际编译输入的真实路径无相同或祖先/后代重叠。保护在切换前仍适用，覆盖嵌套链接及仓库外输入。
+- 输出必须专用，禁止符号链接、项目根目录/祖先，并与受保护的源码、工具、测试、文档、受管目录、配置、已发现源、实际编译输入和录制种子的真实路径无相同或祖先/后代重叠。保护在切换前仍适用，覆盖嵌套链接及仓库外输入。
 - 同一目标由调用者串行构建，不保证并发写入、断电恢复或跨文件系统事务。
 
 ## Structure
 
-- 包根入口导出作者 API 与纯类型，`/testing` 导出离线测试工具。共享运行时独立于站点、App 和 Node。App 层负责注册、桥接与序列化，Node 层负责 CLI、回放及构建，两者使用同一份操作定义。
+- 包根入口导出作者 API 与纯类型，`/testing` 导出离线测试工具。共享运行时独立于站点、App 和 Node。App 层负责注册、桥接与序列化，Node 层负责 CLI、回放及构建，两者使用同一份操作定义。Valibot 仅由 Node 的配置、构建元数据和具名入参校验使用，App 入口与书源运行时无需加载它。
 - `qysg` 从消费项目读取 `src/<id>.ts` 和 `qysg.config.ts`，模板随库分发。部署地址、默认元数据、帮助主页、UA 和时区由消费项目配置。仓内示例使用相同布局，其站点行为与回归见[示例说明](../../sources/README.md)。
 
 ## Constraints

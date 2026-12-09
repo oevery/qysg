@@ -14,26 +14,31 @@ export function replacePlaceholders(template: string, vars: Record<string, strin
   let result = template
   for (const [name, value] of Object.entries(vars)) {
     const pattern = new RegExp(`\\{\\{${name}\\}\\}|%7B%7B${name}%7D%7D`, 'g')
-    result = result.replace(pattern, String(value))
+    result = result.replace(pattern, () => String(value))
   }
   return result
 }
 
 /**
- * 替换 URL 中的 `{{page}}` 分页占位符（同时处理 URL 编码后的变体）
+ * 替换 `{{page}}` 占位符，或在绝对 URL 中设置指定的查询字段。
  *
  * @param url - 含 `{{page}}` 占位符的 URL
  * @param page - 页码
+ * @param queryKey - 指定时用 URLSearchParams 更新该字段，其余查询字段保留。
  */
-export function resolvePagination(url: string, page: number): string {
-  return replacePlaceholders(url, { page })
+export function resolvePagination(url: string, page: number, queryKey?: string): string {
+  if (queryKey === undefined)
+    return replacePlaceholders(url, { page })
+  const target = new URL(url)
+  target.searchParams.set(queryKey, String(page))
+  return target.href
 }
 
 /**
- * url 处理函数，将相对路径转为绝对路径并且编码
+ * 使用显式基准解析相对 URL。
  * @param base - 基础 URL（如书源主页 URL）
  * @param relative - 需要处理的 URL（可能是相对路径）
- * @returns 处理后的绝对 URL
+ * @returns 解析后的 URL。缺少基准或地址时返回空串，解析失败时返回原地址。
  */
 export function resolveUrl(base: string, relative: string): string {
   try {

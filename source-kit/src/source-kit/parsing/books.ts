@@ -15,11 +15,21 @@ export function createBook(fields: Pick<Book, 'name' | 'bookUrl'> & Partial<Book
   }
 }
 
+/** 详情必填字段各自报告失败。目录地址的回退由调用者在传入前选择。 */
+export function createBookDetail(ctx: SourceContext, fields: Pick<Book, 'name' | 'bookUrl' | 'tocUrl'> & Partial<Book>): Book {
+  ctx.require(typeof fields.name === 'string' && fields.name.trim(), 'book.name')
+  ctx.require(typeof fields.bookUrl === 'string' && fields.bookUrl.trim(), 'book.bookUrl')
+  ctx.require(typeof fields.tocUrl === 'string' && fields.tocUrl.trim(), 'book.tocUrl')
+  return createBook(fields)
+}
+
 type BookListOptions = {
-  container: string
   items: string
   containerField: string
-} & ({ invalid: 'skip' } | { invalid: 'error', itemField: string })
+} & (
+  /** `container` 检查页面标记，`within` 限制条目选择范围。 */
+  { container: string, within?: string } | { container?: never, within: string }
+) & ({ invalid: 'skip' } | { invalid: 'error', itemField: string })
 
 export function bookList(
   ctx: SourceContext,
@@ -27,9 +37,10 @@ export function bookList(
   fields: (item: Q) => Pick<Book, 'name' | 'bookUrl'> & Partial<Book>,
   options: BookListOptions,
 ): Book[] {
-  ctx.require(document.find(options.container).exists(), options.containerField)
+  const scope = options.within === undefined ? document : document.find(options.within)
+  ctx.require(scope.exists() && (options.container === undefined || document.find(options.container).exists()), options.containerField)
   const result: Book[] = []
-  for (const item of document.findAll(options.items)) {
+  for (const item of scope.findAll(options.items)) {
     const value = fields(item)
     if (!value.name || !value.bookUrl) {
       if (options.invalid === 'error')
@@ -42,5 +53,5 @@ export function bookList(
 }
 
 export function findGroup(title: string, entries: readonly (readonly [string, string])[]): Find[] {
-  return [{ title, url: '' }, ...entries.map(([title, url]) => ({ title, url, type: 0 as const }))]
+  return [{ kind: 'group', title }, ...entries.map(([title, url]) => ({ kind: 'list' as const, title, url }))]
 }

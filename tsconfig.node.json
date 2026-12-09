@@ -3,6 +3,7 @@
   "include": [
     "source-kit/src/node/**/*.ts",
     "source-kit/tests/node/**/*.ts",
-    "sources/tests/node/**/*.ts"
+    "sources/tests/node/**/*.ts",
+    "sources/tests/seeds/**/*.ts"
   ]
 }

@@ -19,6 +19,7 @@
   },
   "files": [
     "LICENSE",
+    "MIGRATION.md",
     "README.md",
     "bin",
     "dist",
@@ -55,7 +56,8 @@
     "ejs": "catalog:runtime",
     "esbuild": "catalog:runtime",
     "happy-dom": "catalog:runtime",
-    "tsx": "catalog:runtime"
+    "tsx": "catalog:runtime",
+    "valibot": "catalog:runtime"
   },
   "devDependencies": {
     "@release-it/conventional-changelog": "catalog:delivery",

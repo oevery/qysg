@@ -46,17 +46,17 @@ describe('alicesw API', () => {
     const request = vi.fn(async (_method: string, address: string) => reply(pages.get(new URL(address).pathname)))
     const runtime = () => createRuntime(source, { cache, transport: { request } })
     const first = runtime()
-    const finds = await first.execute('getfinds')
+    const finds = await first.execute('getDiscoveryEntries')
     const category = finds.find(item => item.title === '科幻')!
-    const [book] = await first.execute('find', category.url!, 2)
-    expect(await first.execute('info', book.bookUrl)).toMatchObject({ name: row.title, tocUrl: book.tocUrl })
-    expect(await first.execute('chapter', book.tocUrl)).toHaveLength(99)
+    const [book] = await first.execute('browse', { url: category.url!, page: 2 })
+    expect(await first.execute('getBook', { bookUrl: book.bookUrl })).toMatchObject({ name: row.title, tocUrl: book.tocUrl })
+    expect(await first.execute('getChapters', { tocUrl: book.tocUrl })).toHaveLength(99)
     for (const [key, value] of store) {
       const entry = JSON.parse(value)
       store.set(key, key.endsWith('categories') ? 'invalid json' : JSON.stringify({ ...entry, expires: Date.now() - 1 }))
     }
     request.mockClear()
-    expect(await runtime().execute('getfinds')).toEqual(finds)
+    expect(await runtime().execute('getDiscoveryEntries')).toEqual(finds)
     expect(request.mock.calls.map(([, address]) => new URL(address).pathname).sort()).toEqual(['/api/v1/categories', '/api/v1/operations/blocks'])
   })
 
@@ -83,24 +83,24 @@ describe('alicesw API', () => {
       return reply(response)
     })
     const runtime = createRuntime(source, { transport: { request } })
-    const finds = await runtime.execute('getfinds')
+    const finds = await runtime.execute('getDiscoveryEntries')
     expect(request).toHaveBeenCalledTimes(2)
-    expect(finds.filter(item => !item.url).map(item => item.title)).toEqual(['排行榜', '分类'])
+    expect(finds.filter(item => item.kind === 'group').map(item => item.title)).toEqual(['排行榜', '分类'])
     const categoryNames = examples.categories.map((item: { name: string }) => item.name)
     const titles = finds.map(item => item.title)
     const globalRankings = ['热度周榜', '新书周榜', '飙升周榜', '收藏总榜', '字数榜', '热度日榜', '热度月榜']
     expect(titles.slice(1, titles.indexOf('分类'))).toEqual([...globalRankings, ...categoryNames.map((name: string) => `${name}周榜`)])
     expect(titles.slice(titles.indexOf('分类') + 1)).toEqual(['全部', ...categoryNames])
     const urlFor = (title: string) => finds.find(item => item.title === title)!.url!
-    expect(await runtime.execute('find', urlFor('科幻周榜'), 2)).toEqual([])
+    expect(await runtime.execute('browse', { url: urlFor('科幻周榜'), page: 2 })).toEqual([])
     expect(normalizedUrl(request.mock.lastCall![1])).toBe(normalizedUrl(`${api}/operations/blocks/18/books?period=week&category_id=25&page=2&page_size=12&zh=hans`))
     for (const [title, page, number] of [['科幻', 2, 647865], ['热度日榜', 2, 664801], ['全部', 1, 980071]] as const) {
-      const [first] = await runtime.execute('find', urlFor(title), page)
+      const [first] = await runtime.execute('browse', { url: urlFor(title), page })
       expect(first.bookUrl).toBe(`${base}/books/${number}`)
     }
-    expect(await runtime.execute('find', urlFor('科幻'), 36)).toEqual([])
-    expect((await runtime.execute('search', '明月', 2))[0].bookUrl).toBe(`${base}/books/209653`)
-    expect(await runtime.execute('search', 'missing', 1)).toEqual([])
+    expect(await runtime.execute('browse', { url: urlFor('科幻'), page: 36 })).toEqual([])
+    expect((await runtime.execute('search', { keyword: '明月', page: 2 }))[0].bookUrl).toBe(`${base}/books/209653`)
+    expect(await runtime.execute('search', { keyword: 'missing', page: 1 })).toEqual([])
   })
 
   it.each(['分类', '排行榜'])('%s 接口失败时保留可用分组和固定书单', async (missing) => {
@@ -109,7 +109,7 @@ describe('alicesw API', () => {
         return missing === '分类' ? { ...reply(null), statusCode: 503 } : reply(examples.categories)
       return missing === '排行榜' ? { ...reply(null), data: '<html></html>' } : reply(examples['rank-blocks'])
     } } })
-    const titles = (await runtime.execute('getfinds')).map(item => item.title)
+    const titles = (await runtime.execute('getDiscoveryEntries')).map(item => item.title)
     expect(titles).toEqual(expect.arrayContaining(['分类', '全部', missing === '分类' ? '热度周榜' : '校园']))
     expect(titles).not.toContain('校园周榜')
     expect(titles).not.toContain(missing === '分类' ? '校园' : '排行榜')
@@ -129,12 +129,10 @@ describe('alicesw API', () => {
     const request = vi.fn().mockResolvedValueOnce(reply({ ...row, tags })).mockResolvedValueOnce(reply(row))
     const runtime = createRuntime(source, { transport: { request } })
     const url = `${api}/books/10`
-    const book = await runtime.execute('info', url)
+    const book = await runtime.execute('getBook', { bookUrl: url })
     expect(book.kind).toBe('系统')
-    expect(book.intro).toContain('&lt;正文&gt;<br>下一段')
-    expect(book.intro.match(/<a .*?<\/a>/g)).toEqual([`<a href="${base}/search?tag=A%26B">A&amp;B</a>`])
-    expect(book.intro).toContain('更新于 2026-10-29 · 共 26 章')
-    expect((await runtime.execute('info', url)).intro).toBe('<正文>\n下一段\n\n更新于 2026-10-29 · 共 26 章')
+    expect(book.intro).toEqual({ html: `<p>&lt;正文&gt;<br>下一段</p><p>题材：<a href="${base}/search?tag=A%26B">A&amp;B</a></p><p>更新于 2026-10-29 · 共 26 章</p>` })
+    expect((await runtime.execute('getBook', { bookUrl: url })).intro).toBe('<正文>\n下一段\n\n更新于 2026-10-29 · 共 26 章')
     expect(request).toHaveBeenCalledTimes(2)
   })
 
@@ -149,7 +147,7 @@ describe('alicesw API', () => {
       exchanges: [exchange('get', url, fixture('catalog-47596.json'))],
     })
     const runtime = createRuntime(source, { transport })
-    const chapters = await runtime.execute('chapter', url)
+    const chapters = await runtime.execute('getChapters', { tocUrl: url })
     transport.finish()
     expect(chapters).toHaveLength(16)
     expect(chapters[0]).toMatchObject({ chapterId: `${base}/read/58166416`, isVip: false, index: 0 })
@@ -174,21 +172,21 @@ describe('alicesw API', () => {
       ['/lists/71.html?page={{page}}', '/books?category_id=25'],
     ]
     for (const [old, current] of cases) {
-      await runtime.execute('find', base + old, 2)
+      await runtime.execute('browse', { url: base + old, page: 2 })
       expect(normalizedUrl(request.mock.lastCall![1])).toBe(normalizedUrl(`${api}${current}&page=2&page_size=12&zh=hans`))
     }
-    expect(await runtime.execute('find', `${base}/lists/67.html`, 1)).toEqual([])
-    await expect(runtime.execute('find', 'https://example.org/other/rank_hits/order/hits_day.html', 1)).rejects.toMatchObject({ context: { field: 'find.url' } })
+    expect(await runtime.execute('browse', { url: `${base}/lists/67.html`, page: 1 })).toEqual([])
+    await expect(runtime.execute('browse', { url: 'https://example.org/other/rank_hits/order/hits_day.html', page: 1 })).rejects.toMatchObject({ context: { field: 'find.url' } })
     expect(request).toHaveBeenCalledTimes(cases.length + 2)
   })
 
   it.each(['cancelled', 'budget', 'timeout'] as const)('缓存读取不能吞掉 %s', async (code) => {
-    const error = new SourceError(code, { sourceId: source.id, operation: 'getfinds', field: 'cache' })
+    const error = new SourceError(code, { sourceId: source.id, operation: 'getDiscoveryEntries', field: 'cache' })
     const request = vi.fn()
     const runtime = createRuntime(source, { cache: { async get() {
       throw error
     }, set: vi.fn() }, transport: { request } })
-    await expect(runtime.execute('getfinds')).rejects.toBe(error)
+    await expect(runtime.execute('getDiscoveryEntries')).rejects.toBe(error)
     expect(request).not.toHaveBeenCalled()
   })
 

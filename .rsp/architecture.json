@@ -22,7 +22,7 @@
       "id": "source-kit",
       "parent": "kit-package",
       "title": "source-kit · 共享核心",
-      "description": "source-kit/src/source-kit：定义工厂、解析组合、HTML、URL、编码、运行时、HTTP 策略和错误处理。"
+      "description": "source-kit/src/source-kit：定义工厂、解析组合、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
     },
     {
       "id": "sources",
@@ -40,7 +40,19 @@
       "id": "install",
       "parent": "app",
       "title": "App 适配入口",
-      "description": "source-kit/src/app/install.ts 与 protocol.ts：注册全局函数、创建运行时、序列化结果、兼容失败兜底并通知平台就绪。"
+      "description": "source-kit/src/app/install.ts：校验定义、注册全局函数、创建运行时并通知平台就绪。"
+    },
+    {
+      "id": "app-protocol",
+      "parent": "app",
+      "title": "App 操作协议",
+      "description": "source-kit/src/app/protocol.ts：映射位置参数与作者操作，定义 App 返回转换与失败兜底。版本 1 场景复用其输入映射。"
+    },
+    {
+      "id": "app-output",
+      "parent": "app",
+      "title": "App 展示格式",
+      "description": "source-kit/src/app/output.ts：序列化 HTML 简介与封面引用，提供正文共用的纯图片格式化。"
     },
     {
       "id": "bridge",
@@ -58,7 +70,13 @@
       "id": "cli",
       "parent": "node",
       "title": "qysg CLI",
-      "description": "qysg 调用 Node 服务生成书源、执行操作、处理样本或验证产物。浏览器采样由外部 Chrome DevTools CLI 完成。"
+      "description": "qysg 调用 Node 服务生成书源、执行操作、处理样本或验证产物。单文件回放读取版本 1 场景，显式执行及录制接收作者操作名与具名输入。"
+    },
+    {
+      "id": "load-config",
+      "parent": "node",
+      "title": "项目配置加载",
+      "description": "source-kit/src/node/config.ts：加载 defineConfig 的默认导出，校验部署地址和项目默认值，供构建及 Node 命令共用。"
     },
     {
       "id": "run",
@@ -70,7 +88,7 @@
       "id": "evidence",
       "parent": "node",
       "title": "samples / evidence / record",
-      "description": "材料导入、源操作录制、摘要校验及 fixture 冻结；保留独立预期与来源。"
+      "description": "材料导入、摘要校验及 fixture 冻结，保留独立预期与来源。批量录制从 tests/seeds/<id>.ts 读取具名输入并调用实际源操作。"
     },
     {
       "id": "verify",
@@ -88,7 +106,7 @@
       "id": "config",
       "parent": "sources",
       "title": "sources/qysg.config.ts",
-      "description": "由示例工作区提供部署 URL、默认元数据、帮助主页、UA 与构建时区。"
+      "description": "示例工作区使用 defineConfig 配置部署地址、项目主页和作者。其他选项沿用库的默认值。"
     },
     {
       "id": "fixtures",
@@ -152,6 +170,30 @@
       "label": "使用操作类型"
     },
     {
+      "id": "install-app-protocol",
+      "source": "install",
+      "target": "app-protocol",
+      "type": "代码依赖",
+      "description": "按操作映射注册 App 回调并转换参数、结果和失败。",
+      "label": "装配回调协议"
+    },
+    {
+      "id": "app-protocol-output",
+      "source": "app-protocol",
+      "target": "app-output",
+      "type": "代码依赖",
+      "description": "将作者书籍模型转为 App 展示字段。",
+      "label": "格式化书籍"
+    },
+    {
+      "id": "run-positional-input",
+      "source": "run",
+      "target": "app-protocol",
+      "type": "代码依赖",
+      "description": "使用版本 1 的位置参数映射执行作者操作，直接读取内部模型。",
+      "label": "映射历史操作输入"
+    },
+    {
       "id": "run-types",
       "source": "run",
       "target": "types",
@@ -172,8 +214,16 @@
       "source": "install",
       "target": "bridge",
       "type": "代码依赖",
-      "description": "装配 HTTP、Cookie、Cache、调试和通知服务。",
+      "description": "注入浏览器、HTTP、Cookie、Cache、登录数据、调试和通知服务。",
       "label": "注入 App 服务"
+    },
+    {
+      "id": "verify-app-protocol",
+      "source": "verify",
+      "target": "app-protocol",
+      "type": "代码依赖",
+      "description": "核对生成的全局回调，并将版本 1 的本地回放结果序列化为 App 值后比较。",
+      "label": "核对 App 出口"
     },
     {
       "id": "bridge-kit",
@@ -190,6 +240,14 @@
       "type": "命令调用",
       "description": "执行源操作或离线场景。",
       "label": "执行操作"
+    },
+    {
+      "id": "cli-load-config",
+      "source": "cli",
+      "target": "load-config",
+      "type": "代码依赖",
+      "description": "读取运行、回放、录制和验证所需的默认 UA。",
+      "label": "读取运行配置"
     },
     {
       "id": "cli-evidence",
@@ -298,10 +356,18 @@
     {
       "id": "build-config",
       "source": "build",
-      "target": "config",
+      "target": "load-config",
       "type": "构建输入",
-      "description": "读取最新部署 URL 与默认元数据。",
+      "description": "在隔离模块作用域内加载并校验消费项目配置。",
       "label": "读取构建配置"
+    },
+    {
+      "id": "load-project-config",
+      "source": "load-config",
+      "target": "config",
+      "type": "读取配置",
+      "description": "示例工作区和独立作者项目均提供 qysg.config.ts。",
+      "label": "加载消费项目"
     },
     {
       "id": "build-artifacts",
@@ -486,15 +552,15 @@
             "target": "runtime",
             "type": "call",
             "label": "execute",
-            "description": "全局出口等待共享运行时完成。"
+            "description": "全局出口将位置参数转换为具名输入，等待共享运行时完成。"
           },
           {
             "id": "dispatch",
             "source": "runtime",
             "target": "source",
             "type": "call",
-            "label": "operations(ctx)",
-            "description": "将调用级上下文传给源操作函数。"
+            "label": "operation(ctx, input)",
+            "description": "将调用级上下文与具名输入传给源操作函数。"
           },
           {
             "id": "request",
@@ -611,15 +677,15 @@
             "target": "runtime",
             "type": "call",
             "label": "execute",
-            "description": "运行器等待操作或停止信号。"
+            "description": "运行器映射版本 1 场景输入，等待操作或停止信号。"
           },
           {
             "id": "dispatch",
             "source": "runtime",
             "target": "source",
             "type": "call",
-            "label": "operations(ctx)",
-            "description": "传入独立 DOM 与调用级服务上下文。"
+            "label": "operation(ctx, input)",
+            "description": "传入含独立 DOM 的调用级上下文与具名输入。"
           },
           {
             "id": "request",

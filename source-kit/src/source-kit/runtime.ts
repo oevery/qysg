@@ -1,19 +1,37 @@
-import type { HttpOptions, HttpResponse } from '../types/http.ts'
-import type { ErrorContext, RuntimeServices, SessionResponse, SourceContext } from '../types/runtime.ts'
+import type { HttpMethod, HttpOptions, HttpResponse, TransportResponse } from '../types/http.ts'
+import type { ErrorContext, RuntimeServices, SessionResponse, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
 import { EncodingError, SourceError } from './errors.ts'
 import { q, sanitizeHtml } from './html.ts'
+import { prepareRequest, RequestOptionsError } from './http.ts'
+
+function toHttpResponse({ data, body, ...metadata }: TransportResponse): HttpResponse | undefined {
+  const { headers, method, statusMessage, charset } = metadata
+  if (typeof body !== 'string' || typeof method !== 'string' || typeof statusMessage !== 'string'
+    || (charset !== undefined && typeof charset !== 'string')
+    || !headers || typeof headers !== 'object' || Array.isArray(headers)
+    || Object.values(headers).some(values => !Array.isArray(values) || values.some(value => typeof value !== 'string'))) {
+    return undefined
+  }
+  return { ...metadata, text: data, bodyBase64: body }
+}
+
+function toSessionResponse({ data, statusCode }: SessionTransportResponse): SessionResponse {
+  return { text: data, statusCode }
+}
 
 /** 每次调用拥有独立上下文；并发操作不共享当前操作或最后请求。 */
 export function createRuntime(source: SourceDefinition, services: RuntimeServices) {
   const memory = new Map<string, string>()
   let requestSequence = 0
+  const { browser, cache, cookie } = services
   return {
     async execute<K extends keyof SourceMethods>(
       operation: K,
       ...args: Parameters<SourceMethods[K]>
     ): Promise<Awaited<ReturnType<SourceMethods[K]>>> {
       const context: ErrorContext = { sourceId: source.id, operation }
+      const responseContexts = new WeakMap<SessionResponse, ErrorContext>()
       const service = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
         services.check?.()
         if (!invoke)
@@ -29,7 +47,11 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           throw new SourceError('transport', { ...context, field }, cause)
         }
       }
-      const checkedRequest = async <T extends SessionResponse>(send: () => Promise<T | null>) => {
+      const checkedRequest = async <T extends SessionTransportResponse, R extends SessionResponse>(
+        send: () => Promise<T | null>,
+        convert: (response: T) => R | undefined,
+        throwOnHttpError = true,
+      ) => {
         services.check?.()
         const requestContext = { ...context, requestId: ++requestSequence }
         context.requestId = requestContext.requestId
@@ -45,14 +67,35 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           throw new SourceError('transport', requestContext, cause)
         }
         services.check?.()
-        if (!result || typeof result.data !== 'string' || !Number.isInteger(result.statusCode))
+        if (!result || typeof result.data !== 'string' || !Number.isInteger(result.statusCode) || result.statusCode < 100 || result.statusCode > 599)
           throw new SourceError('response', requestContext)
-        if (result.statusCode < 200 || result.statusCode >= 300)
+        const response = convert(result)
+        if (!response)
+          throw new SourceError('response', requestContext)
+        if (throwOnHttpError && (result.statusCode < 200 || result.statusCode >= 300))
           throw new SourceError('http', { ...requestContext, statusCode: result.statusCode })
-        return result
+        responseContexts.set(response, requestContext)
+        return response
       }
-      const request = (method: 'get' | 'head' | 'post', url: string, opts?: HttpOptions) =>
-        checkedRequest<HttpResponse>(() => services.transport.request(method, url, opts))
+      const request = async (method: HttpMethod, url: string, opts: HttpOptions = {}) => {
+        services.check?.()
+        let prepared: ReturnType<typeof prepareRequest>
+        try {
+          prepared = prepareRequest(method, url, opts)
+        }
+        catch (cause) {
+          if (cause instanceof RequestOptionsError)
+            throw new SourceError('operation', { sourceId: source.id, operation, field: cause.field }, cause)
+          if (cause instanceof EncodingError)
+            throw new SourceError('encoding', { sourceId: source.id, operation, field: 'input.encoding' }, cause)
+          throw cause
+        }
+        return checkedRequest(
+          () => services.transport.request(method, prepared.url, prepared.transport),
+          toHttpResponse,
+          prepared.throwOnHttpError,
+        )
+      }
       const ctx: SourceContext = {
         http: {
           get: (url, opts) => request('get', url, opts),
@@ -62,7 +105,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
               return result
             services.check?.()
             return services.transport.request('get', url)
-          }),
+          }, toSessionResponse),
           head: (url, opts) => request('head', url, opts),
           post: (url, opts) => request('post', url, opts),
         },
@@ -74,11 +117,22 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         },
         async requestPage(url, options = {}) {
           const { method = 'get', debugType, ...httpOptions } = options
-          const response = await ctx.http[method](url, httpOptions)
-          return { response, page: ctx.parsePage(response.data, debugType) }
+          if (method !== 'get' && method !== 'post')
+            throw new SourceError('operation', { ...context, field: 'request.method' })
+          const response = await request(method, url, httpOptions)
+          return { response, page: ctx.parsePage(response.text, debugType) }
         },
-        async fetchPage(url, debugType) {
-          return (await ctx.requestPage(url, { debugType })).page
+        async fetchPage(url, options) {
+          return (await ctx.requestPage(url, options)).page
+        },
+        parseJson(response, field = 'response.json') {
+          services.check?.()
+          try {
+            return JSON.parse(response.text)
+          }
+          catch (cause) {
+            throw new SourceError('parse', { ...(responseContexts.get(response) ?? { sourceId: source.id, operation }), field }, cause)
+          }
         },
         require(condition, field, code = 'parse') {
           services.check?.()
@@ -86,11 +140,42 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             throw new SourceError(code, { ...context, field })
         },
         maxPages: services.maxPages ?? 100,
-        cookie: { get: url => service('cookie', services.cookie ? () => services.cookie!.get(url) : undefined) },
+        browser: {
+          open: options => service('browser.open', browser?.open?.bind(browser, options)),
+          start: options => service('browser.start', browser?.start
+            ? () => {
+                ctx.require(!options.intercept || typeof source.operations.shouldAllowNavigation === 'function', 'operations.shouldAllowNavigation', 'unsupported')
+                return browser.start!(options)
+              }
+            : undefined),
+          load: options => service('browser.load', browser?.load?.bind(browser, options)),
+        },
+        cookie: {
+          get: url => service('cookie', cookie?.get?.bind(cookie, url)),
+          remove: url => service('cookie.remove', cookie?.remove?.bind(cookie, url)),
+          set: (url, value) => service('cookie.set', cookie?.set?.bind(cookie, url, value)),
+          getCookie: (url, name) => service('cookie.getCookie', cookie?.getCookie?.bind(cookie, url, name)),
+          setCookie: (url, name, value) => service('cookie.setCookie', cookie?.setCookie?.bind(cookie, url, name, value)),
+        },
         cache: {
           memory,
-          get: key => service('cache', services.cache?.get ? () => services.cache!.get!(key) : undefined),
-          set: (key, value) => service('cache', services.cache ? () => services.cache!.set(key, value) : undefined),
+          get: key => service('cache', cache?.get?.bind(cache, key)),
+          set: (key, value) => service('cache', cache?.set?.bind(cache, key, value)),
+          remove: key => service('cache.remove', cache?.remove?.bind(cache, key)),
+          async getLoginInfo() {
+            const field = 'cache.getLoginInfo'
+            const value = await service<string | null>(field, cache?.getLoginInfo?.bind(cache))
+            if (value == null || value === '')
+              return null
+            if (typeof value !== 'string')
+              throw new SourceError('response', { ...context, field })
+            try {
+              return JSON.parse(value)
+            }
+            catch {
+              throw new SourceError('parse', { ...context, field })
+            }
+          },
         },
         notify(message) { services.notify?.(message) },
       }

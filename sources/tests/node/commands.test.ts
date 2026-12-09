@@ -107,28 +107,32 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
     expect(readFileSync(join(project, 'src/demo.ts'), 'utf8')).toBe(before)
   })
 
-  it('录制入口从 src 读取种子并写入隔离 fixtures，只替代 fetch', () => {
+  it('批量录制跳过未配置的源，明确指定源时报告种子校验和加载错误', () => {
     const project = sandbox()
+    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
+    const seedPath = join(project, 'tests/seeds/demo.ts')
+    const seeds = `export default {
+    search: { keyword: '中文', page: 2 },
+    getBook: { bookUrl: 'https://example.com/book/1' },
+    getChapters: { tocUrl: 'https://example.com/toc/1' },
+    getContent: { chapterId: 'https://example.com/read/1' },
+    browse: { url: 'https://example.com/list/{{page}}', page: 1 },
+}`
+    writeFileSync(seedPath, seeds)
     writeFileSync(join(project, 'src/demo.ts'), `
 import { defineSource } from '@oevery/qysg-source-kit'
 export default defineSource({
   id: 'demo', name: '示例', url: 'https://example.com',
-  testSeeds: {
-    search: { url: 'https://wrong.invalid/unused', method: 'post', body: 'keyword={{key}}', key: '中文', page: 2 },
-    info: 'https://example.com/book/1',
-    chapter: 'https://example.com/toc/1',
-    content: 'https://example.com/read/1',
-    find: 'https://example.com/list/{{page}}',
-  },
   operations: {
-    async search(ctx, key, page) { await ctx.http.post('https://example.com/search?page=' + page, { body: 'keyword=' + encodeURIComponent(key) }); return [] },
-    async info(ctx, url) { const page = await ctx.fetchPage(url); return { bookUrl: url, name: page.text(), author: '', kind: '', coverUrl: '', intro: '', tocUrl: url, wordCount: '', type: '0', latestChapterTitle: '' } },
-    async chapter(ctx, url) { await ctx.fetchPage(url); return [] },
-    async content(ctx, url) { return (await ctx.http.get(url)).data },
-    async find(ctx, url, page) { await ctx.fetchPage(url.replace('{{page}}', String(page))); return [] },
+    async search(ctx, { keyword: key, page }) { await ctx.http.post('https://example.com/search?page=' + page, { body: 'keyword=' + encodeURIComponent(key) }); return [] },
+    async getBook(ctx, { bookUrl: url }) { const page = await ctx.fetchPage(url); return { bookUrl: url, name: page.text(), author: '', kind: '', coverUrl: '', intro: '', tocUrl: url, wordCount: '', type: '0', latestChapterTitle: '' } },
+    async getChapters(ctx, { tocUrl: url }) { await ctx.fetchPage(url); return [] },
+    async getContent(ctx, { chapterId: url }) { return (await ctx.http.get(url)).text },
+    async browse(ctx, { url, page }) { await ctx.fetchPage(url.replace('{{page}}', String(page))); return [] },
   },
 })
 `)
+    writeFileSync(join(project, 'src/optional.ts'), `export default { id: 'optional', name: '未配置种子', url: 'https://example.com', operations: {} }`)
     writeFileSync(join(project, 'boundary.mjs'), `
 import { writeFileSync } from 'node:fs'
 const calls = []
@@ -138,7 +142,7 @@ globalThis.fetch = async (url, options) => {
 }
 process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
 `)
-    const result = run(project, 'record', ['demo'])
+    const result = run(project, 'record')
     expect(result.status, result.log).toBe(0)
     const calls = JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))
     expect(calls).toEqual([
@@ -152,6 +156,24 @@ process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
     expect(records).toHaveLength(5)
     for (const [index, record] of records.entries())
       expect(readFileSync(join(record.path, 'response-1.html'), 'utf8')).toBe(`<p>已录制 ${calls[index].url}</p>`)
+
+    const invalidOutput = join(project, 'invalid-recordings')
+    for (const [input, diagnostic] of [
+      [seeds.replace('getBook:', 'info:'), { field: 'testSeeds.info', replacement: 'testSeeds.getBook' }],
+      [seeds.replace('getBook: { bookUrl:', 'getBook: { url:'), { field: 'testSeeds.getBook.bookUrl' }],
+      ['export default {', { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
+      [undefined, { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
+    ] as const) {
+      if (input === undefined)
+        rmSync(seedPath)
+      else
+        writeFileSync(seedPath, input)
+      const invalid = run(project, 'record', ['demo', '--outdir', invalidOutput])
+      expect(invalid.status).toBe(1)
+      expect(JSON.parse(invalid.log.split('\n')[0])).toMatchObject({ diagnostic: { code: 'operation', ...diagnostic } })
+      expect(JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))).toEqual([])
+      expect(existsSync(invalidOutput)).toBe(false)
+    }
   })
 
   it('缺失或非法 ID 非零退出，导入服务不创建交互或网络 I/O', () => {

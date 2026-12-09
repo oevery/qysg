@@ -8,3 +8,4 @@ export const KIT_ROOT = realpathSync(fileURLToPath(new URL('../../', import.meta
 export const SOURCES_DIR = join(ROOT, 'src')
 export const TEMPLATES_DIR = join(KIT_ROOT, 'templates')
 export const FIXTURES_DIR = join(ROOT, 'tests', 'fixtures')
+export const SEEDS_DIR = join(ROOT, 'tests', 'seeds')

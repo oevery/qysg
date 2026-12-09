@@ -1,12 +1,15 @@
-import type { HttpOptions, HttpResponse, HttpTransport, SourceDefinition, SourceMethods } from '../types/index.ts'
+import type { HttpTransport, SourceDefinition, TransportOptions, TransportResponse } from '../types/index.ts'
+import type { PositionalOperation } from '../types/source.ts'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { Window } from 'happy-dom'
+import { APP_OPERATIONS } from '../app/protocol.ts'
 import { EncodingError, SourceError } from '../source-kit/errors.ts'
 import { DEFAULT_UA, requestHeaders } from '../source-kit/http.ts'
 import { createRuntime } from '../source-kit/runtime.ts'
+import { SourceDefinitionError, validateSourceOperations } from '../source-kit/source-definition.ts'
 
-export type Operation = keyof SourceMethods
+export type Operation = PositionalOperation
 export interface RequestIdentity {
   method: string
   address: string
@@ -15,7 +18,7 @@ export interface RequestIdentity {
 
 export interface Exchange {
   request: RequestIdentity
-  response: HttpResponse
+  response: TransportResponse
   charset: string | null
   capturedAt: string | null
 }
@@ -54,7 +57,7 @@ export interface RunResult {
 }
 
 /** 地址隐藏查询值；完整方法、URL、请求体和头参与匹配摘要。 */
-export function identifyRequest(method: string, url: string, opts: HttpOptions = {}, defaultUA = DEFAULT_UA): RequestIdentity {
+export function identifyRequest(method: string, url: string, opts: TransportOptions = {}, defaultUA = DEFAULT_UA): RequestIdentity {
   const { headers } = requestHeaders(url, opts, method === 'post', defaultUA)
   const parsed = new URL(url)
   const query = [...parsed.searchParams.keys()].map(key => `${encodeURIComponent(key)}=[redacted]`).join('&')
@@ -67,7 +70,7 @@ export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
   let index = 0
   const mismatch = () => new SourceError('mismatch', { sourceId: scenario.sourceId, operation: scenario.operation, requestId: index + 1, field: 'scenario.requests' })
   return {
-    async request(method: 'get' | 'head' | 'post', url: string, opts?: HttpOptions) {
+    async request(method: 'get' | 'head' | 'post', url: string, opts?: TransportOptions) {
       const expected = scenario.exchanges[index]
       if (!expected || expected.request.fingerprint !== identifyRequest(method, url, opts, defaultUA).fingerprint || expected.request.method !== method)
         throw mismatch()
@@ -100,7 +103,12 @@ export function networkTransport(defaultUA = DEFAULT_UA): HttpTransport {
   }
 }
 
-const READ_OPERATIONS = new Set(['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp'])
+export const READ_OPERATIONS = ['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp'] as const
+
+/** 版本 1 的 JSON 数组用 null 占位，允许只指定正文 index 而省略 bookUrl。 */
+export function scenarioInputs(operation: Operation, args: unknown[]) {
+  return operation === 'content' && args[1] === null ? [args[0], undefined, ...args.slice(2)] : args
+}
 
 /** 默认离线；每次调用独立 DOM，核心不安装 Node 全局对象。 */
 export async function runSource(source: SourceDefinition, operation: Operation, args: unknown[], options: RunOptions = {}): Promise<RunResult> {
@@ -137,7 +145,8 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
   try {
     if (Object.values(budget).some(value => !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)))
       throw new SourceError('operation', { ...context, field: 'budget' })
-    if (!READ_OPERATIONS.has(operation) || typeof source.operations[operation] !== 'function')
+    validateSourceOperations(source)
+    if (!(READ_OPERATIONS as readonly Operation[]).includes(operation) || typeof source.operations[APP_OPERATIONS[operation].operation] !== 'function')
       throw new SourceError('unsupported', { ...context, field: 'operation' })
     const pageInput = operation === 'search' || operation === 'find'
     const noInput = operation === 'getfinds' || operation === 'gethelp'
@@ -188,15 +197,17 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
         },
       },
     })
-    const execute = runtime.execute as (operation: Operation, ...args: unknown[]) => Promise<unknown>
-    result.data = await Promise.race([Promise.resolve().then(() => execute(operation, ...args)), stopped])
+    result.data = await Promise.race([Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, scenarioInputs(operation, args))), stopped])
     check()
     replay?.finish()
     result.status = (Array.isArray(result.data) && !result.data.length) || result.data === '' ? 'empty' : 'success'
   }
   catch (error) {
     delete result.data
-    result.diagnostic = (terminal ?? (error instanceof SourceError ? error : new SourceError('operation', context))).diagnostic()
+    const failure = error instanceof SourceError
+      ? error
+      : new SourceError('operation', { ...context, field: error instanceof SourceDefinitionError ? error.field : undefined })
+    result.diagnostic = { ...(terminal ?? failure).diagnostic(), operation }
   }
   finally {
     ended = true

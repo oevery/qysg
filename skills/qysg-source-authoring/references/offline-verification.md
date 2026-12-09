@@ -1,12 +1,20 @@
 # 离线回放与验证
 
-以下命令从含 `qysg.config.ts` 的独立项目根目录运行。示例假定 `tests/fixtures/demo/content.scenario.json` 已记录源 `demo` 的 `content` 操作，输入为示例章节地址。实际运行时，源 ID、操作和参数须与场景一致。
+以下命令从含 `qysg.config.ts` 的独立项目根目录运行。已有场景时，直接传文件即可。`replay` 从场景读取源 ID、操作和输入。
 
 ```sh
-pnpm exec qysg source run demo content '["https://example.invalid/chapter/1"]' --scenario tests/fixtures/demo/content.scenario.json
+pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
 ```
 
-回放按次序匹配请求。失败时先用 `diagnostic.code`、`field`、`requestId` 定位响应；需要查看解析结果时加 `--details`。回放默认离线。`source run --network` 和 `qysg record <id>` 都会联网，后者从源的 `testSeeds` 取输入。两者都限于已获授权的站点与操作。
+需要显式指定输入时，`run` 使用与书源定义相同的操作名和 JSON 对象。提供 `--scenario` 时，显式输入须与清单一致。
+
+```sh
+pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid/chapter/1"}' --scenario tests/fixtures/demo/content.scenario.json
+```
+
+版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。
+
+回放始终离线。`source run --network` 和 `source record --network` 仅在站点与操作已有授权时使用。`qysg record <id>` 从 `tests/seeds/<id>.ts` 的默认导出读取批量联网录制种子。只填写已确认且需要录制的操作，使用具名输入，例如 `getContent: { chapterId }`，并用 `satisfies TestSeeds` 检查类型。种子仅供 Node 录制使用。
 
 ## 准备回归材料
 

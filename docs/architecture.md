@@ -15,24 +15,26 @@ sequenceDiagram
     participant H as App HTTP 服务
     participant N as 原生 HTTP handler
     A->>E: 调用已注册源函数
-    E->>R: execute(operation, args)
-    R->>S: operations(ctx, args)
+    E->>R: execute(operation, input)
+    R->>S: operation(ctx, input)
     S->>R: ctx.http / requestPage
-    R->>H: transport.request
+    R->>H: transport.request(最终 URL、请求体)
     H->>N: callHandler(http, ...)
     N-->>H: Promise 返回原生响应
-    H-->>R: HttpResponse
-    R-->>S: 经检查的响应 / 页面
+    H-->>R: 传输响应
+    R-->>S: HttpResponse / 页面
     S-->>R: 解析结果
     R-->>E: 操作结果
     E-->>A: 协议结果
 ```
 
-原生拒绝、无效响应、非 2xx 或解析失败时，错误传回全局出口，由出口记录安全诊断并返回该操作的兼容兜底值。
+全局出口将 App 的位置参数映射为具名输入，并按操作序列化结果。浏览器、Cookie、Cache 也由安装器注入同一个上下文。简介和图片引用由[展示格式](../source-kit/src/app/output.ts)转换。原生拒绝、无效响应、非 2xx 或解析失败时，全局出口记录安全诊断并返回该操作的兜底值。
 
 ## Node 离线回放
 
-对应 [本地运行器](../source-kit/src/node/run.ts)。调用方先加载场景，再传给 runSource；回放 transport 使用内存中的场景响应，不由源读取 fixture 文件。
+对应 [本地运行器](../source-kit/src/node/run.ts)。调用方先加载场景，再传给 `runSource`。运行器将版本 1 的操作名和位置参数映射为作者操作，回放 transport 使用内存里的场景响应。
+
+`source replay` 直接从场景文件取得源和输入。`source run` 和单次录制先将作者操作名及具名输入转为版本 1 的参数。同一[配置加载器](../source-kit/src/node/config.ts)为构建与本地命令提供默认 UA。
 
 ```mermaid
 sequenceDiagram
@@ -40,10 +42,10 @@ sequenceDiagram
     participant R as 运行时实例
     participant S as 源操作函数
     participant T as 预算封装与回放 transport
-    N->>R: execute(operation, args)
-    R->>S: operations(ctx, args)
+    N->>R: execute(operation, input)
+    R->>S: operation(ctx, input)
     S->>R: ctx.http / requestPage
-    R->>T: transport.request
+    R->>T: transport.request(最终 URL、请求体)
     T-->>R: 严格匹配后的录制响应
     R-->>S: 响应 / 页面
     S-->>R: 解析结果
@@ -52,6 +54,8 @@ sequenceDiagram
 ```
 
 未匹配请求、缺失响应、未消费响应、超时或取消不会回退联网。失败的 RunResult 不保留成功数据；取消或超时停止等待，不证明不合作的底层请求已中止。
+
+`source verify` 另执行构建生成的 HTML，将 Node 回放结果按相同 App 协议序列化后比较。书源测试仍以独立预期核对解析结果。
 
 ## 平台就绪回调
 

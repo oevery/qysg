@@ -1,13 +1,13 @@
 import type { Operation } from './run.ts'
-import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { tsImport } from 'tsx/esm/api'
+import { SourceDefinitionError } from '../source-kit/source-definition.ts'
+import { loadDefaultUserAgent, ProjectConfigError } from './config.ts'
 import { EvidenceError, freezeFixture, importEvidence } from './evidence.ts'
 import { generateTemplate, GenerationError, writeSource } from './new.ts'
-import { ROOT, SOURCES_DIR } from './paths.ts'
+import { commandArgs, commandOperation, commandOperations, OperationInputError } from './operation-input.ts'
+import { SOURCES_DIR } from './paths.ts'
 import { loadSource, recordSources } from './record.ts'
 import { runSource, summarizeRun } from './run.ts'
 import { importSample, loadScenario, recordOperation } from './samples.ts'
@@ -20,14 +20,15 @@ const help = {
     new: 'source new <id> --name <名称> --url <站点URL> [--method GET|POST] [--find|--no-find] [--login|--no-login] [--preview] [--outdir 目录]',
     import: 'source import <文件> [--format html|evidence] [--outdir 目录] [--source-id id] [--url 已知来源] [--status HTTP状态] [--charset 编码] [--captured-at 时间]',
     fixture: 'source fixture <候选sample.json> --name <场景名> [--preview] [--outdir 目录]',
-    run: 'source run <id> <operation> <JSON数组> [--scenario 文件 | --network] [--record --outdir 目录] [--details]',
-    replay: 'source replay <id> <operation> <JSON数组> --scenario 文件',
-    record: 'source record <id> <operation> <JSON数组> --outdir 目录 [--network | --scenario 文件]',
+    run: 'source run <id> <作者操作> [JSON对象] [--scenario 文件 | --network] [--record --outdir 目录] [--details]',
+    replay: 'source replay <场景文件> [--details]',
+    record: 'source record <id> <作者操作> [JSON对象] --outdir 目录 [--network | --scenario 文件]',
     verify: 'source verify <id> [--scenario 文件（可重复）] [--require-evidence] [--details]',
   },
+  operations: commandOperations,
   budget: { requestMs: 10000, operationMs: 30000, maxPages: 100, flags: ['--request-ms', '--operation-ms', '--max-pages'] },
   exits: { success: 0, failedOrIncomplete: 1, cancelled: 130 },
-  notes: ['默认离线；网络须显式授权。pnpm record 为原有联网批量入口。', 'verify 使用已有类型检查、源测试、指定或默认场景及隔离构建/App 契约检查；跳过必要检查时非零退出。', 'stdout 始终为版本化 JSON；预览显式输出代码，details 才包含解析结果。'],
+  notes: ['run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。', 'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。', '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。', 'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。', 'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果。'],
 }
 
 /** 参数、JSON 与退出码属于入口；业务调用既有服务。 */
@@ -63,7 +64,7 @@ export async function operationMain(argv: string[], recording = false) {
       'format': { type: 'string' },
       'require-evidence': { type: 'boolean' },
     } })
-    const [command, id, operation, encoded = '[]'] = positionals
+    const [command, id, name, encoded] = positionals
     if (values.help || command === 'help' || (!command && !recording)) {
       process.stdout.write(`${JSON.stringify(help)}\n`)
       return
@@ -77,21 +78,20 @@ export async function operationMain(argv: string[], recording = false) {
           import: ['format', 'outdir', 'source-id', 'url', 'status', 'charset', 'captured-at'],
           fixture: ['name', 'preview', 'outdir'],
           run: executionFlags,
-          replay: executionFlags,
+          replay: ['details', ...budgetFlags],
           record: executionFlags,
           verify: ['scenario', 'details', 'require-evidence', ...budgetFlags],
         }[command]
     if (!allowed || Object.keys(values).some(key => !['json', ...allowed].includes(key)))
       throw new Error('该命令不支持此选项')
-    if (positionals.length > (recording ? 1 : ['run', 'replay', 'record'].includes(command) ? 4 : 2))
+    if (positionals.length > (recording ? 1 : ['run', 'record'].includes(command) ? 4 : 2))
       throw new Error('多余参数')
     for (const flag of budgetFlags) {
       if (values[flag] !== undefined && (!Number.isInteger(Number(values[flag])) || Number(values[flag]) <= 0 || Number(values[flag]) > 2147483647))
         throw new Error('预算必须为可用的正整数')
     }
-    const configPath = resolve(ROOT, 'qysg.config.ts')
     const usesTransport = recording || ['verify', 'run', 'record', 'replay'].includes(command)
-    const defaultUA = usesTransport && existsSync(configPath) ? (await tsImport(pathToFileURL(configPath).href, import.meta.url)).DEFAULT_UA : undefined
+    const defaultUA = usesTransport ? await loadDefaultUserAgent() : undefined
     const options = { defaultUA, signal: controller.signal, details: values.details, network: recording || values.network === true, requestMs: values['request-ms'] === undefined ? undefined : Number(values['request-ms']), operationMs: values['operation-ms'] === undefined ? undefined : Number(values['operation-ms']), maxPages: values['max-pages'] === undefined ? undefined : Number(values['max-pages']) }
     if (recording) {
       const records = await recordSources(positionals[0], { ...options, outputDir: values.outdir })
@@ -149,28 +149,47 @@ export async function operationMain(argv: string[], recording = false) {
         process.exitCode = controller.signal.aborted ? 130 : 1
       return
     }
-    if (!['run', 'replay', 'record'].includes(command) || !id || !operation)
-      throw new Error('用法: pnpm source run <id> <operation> <JSON数组> [--scenario 文件]；pnpm source import <HTML文件> [--outdir 目录]')
-    const args: unknown = JSON.parse(encoded)
-    if (!Array.isArray(args))
-      throw new Error('操作参数必须为 JSON 数组')
-    if ((values.scenario?.length ?? 0) > 1 || (command === 'replay' && !values.scenario?.length) || (values.network && values.scenario))
+    if ((values.scenario?.length ?? 0) > 1 || (values.network && values.scenario))
       throw new Error('执行模式冲突或缺少场景')
+    let sourceId: string
+    let operation: Operation
+    let args: unknown[]
+    let scenario: ReturnType<typeof loadScenario> | undefined
+    if (command === 'replay') {
+      field = 'scenario.file'
+      if (!id)
+        throw new Error('缺少场景文件')
+      scenario = loadScenario(id)
+      sourceId = scenario.sourceId
+      operation = scenario.operation
+      args = scenario.args
+    }
+    else {
+      field = 'cli.operation'
+      const selected = commandOperation(name ?? '')
+      if (!selected)
+        throw new Error('未知作者操作')
+      operation = selected
+      field = 'operation.input'
+      args = commandArgs(selected, JSON.parse(encoded ?? '{}'))
+      sourceId = id ?? ''
+      field = 'scenario.file'
+      if (values.scenario)
+        scenario = loadScenario(values.scenario[0])
+    }
     field = 'source.id'
-    const source = await loadSource(id)
-    field = 'scenario.file'
-    const scenario = values.scenario ? loadScenario(values.scenario[0]) : undefined
+    const source = await loadSource(sourceId)
     let path: string | undefined
     let result
     if (values.record || command === 'record') {
       if (!values.outdir)
         throw new Error('--record 需要 --outdir')
-      const saved = await recordOperation(source, operation as Operation, args, values.outdir, { ...options, scenario })
+      const saved = await recordOperation(source, operation, args, values.outdir, { ...options, scenario })
       result = saved.result
       path = saved.path
     }
     else {
-      result = await runSource(source, operation as Operation, args, { ...options, scenario })
+      result = await runSource(source, operation, args, { ...options, scenario })
     }
     process.stdout.write(`${JSON.stringify({ ...summarizeRun(result), ...(values.details ? { data: result.data } : {}), path })}\n`)
     if (result.status === 'failed')
@@ -178,8 +197,13 @@ export async function operationMain(argv: string[], recording = false) {
   }
   catch (error) {
     const code = controller.signal.aborted ? 'cancelled' : typeof error?.code === 'string' && ['EACCES', 'EPERM', 'ENOENT', 'EEXIST', 'ENOTDIR'].includes(error.code) ? 'io' : 'operation'
-    process.stdout.write(`${JSON.stringify({ version: 1, status: 'failed', diagnostic: { code, field: error instanceof GenerationError || error instanceof EvidenceError ? error.field : field } })}\n`)
-    process.stderr.write('操作失败：检查命令参数、源、场景及文件权限。\n')
+    const invalidDefinition = error instanceof SourceDefinitionError
+    process.stdout.write(`${JSON.stringify({ version: 1, status: 'failed', diagnostic: {
+      code,
+      field: invalidDefinition || error instanceof GenerationError || error instanceof EvidenceError || error instanceof ProjectConfigError || error instanceof OperationInputError ? error.field : field,
+      ...(invalidDefinition ? { sourceId: error.sourceId, replacement: error.replacement } : {}),
+    } })}\n`)
+    process.stderr.write('操作失败。请查看 diagnostic.field，或运行 qysg source help 查看命令和输入。\n')
     process.exitCode = controller.signal.aborted ? 130 : 1
   }
   finally {

@@ -1,4 +1,14 @@
-/** 书本信息，由 `search`/`info`/`find` 返回 */
+/** 封面和正文可共用的图片引用。 */
+export interface ImageReference {
+  url: string
+  headers?: Record<string, string>
+  /** App 点击正文图片时执行的书源脚本。 */
+  js?: string
+  /** 需要实现 `operations.decryptImage`。默认不解密。 */
+  imageDecode?: boolean
+}
+
+/** `search`、`getBook`、`browse` 返回的书籍信息。 */
 export interface Book {
   /** 书本 URL（唯一标识，不可重复） */
   bookUrl: string
@@ -8,38 +18,31 @@ export interface Book {
   author: string
   /** 分类 */
   kind: string
-  /**
-   * 封面 URL
-   *
-   * 支持在 URL 后附带 JSON 设置 header：`http://example.com/cover.jpg,{'headers':{'Referer':'...'}}`
-   */
-  coverUrl: string
-  /**
-   * 简介
-   *
-   * 支持 HTML 格式，需在最前面添加 `@html:` 前缀，例如 `@html: <p>这是简介</p>`。
-   * 不加前缀则直接显示为纯文本。
-   */
-  intro: string
+  /** 封面地址，可通过图片引用携带请求头或解密选项。 */
+  coverUrl: string | ImageReference
+  /** 直接传入纯文本，或用 `{ html }` 提供 HTML 简介。 */
+  intro: string | { html: string }
   /** 目录页 URL */
   tocUrl: string
   /** 字数 */
   wordCount: string
-  /** 书本类别：`0` 小说 / `1` 听书 / `2` 漫画 */
+  /** App 文档中的类别包括 `'0'` 小说、`'1'` 听书、`'2'` 漫画和 `'4'` 视频。 */
   type: string
   /** 最新章节标题 */
   latestChapterTitle: string
+  /** App 规则中的书籍下载地址。 */
+  downloadUrls?: string
 }
 
 /**
- * 章节目录项，由 `chapter` 返回
+ * 章节目录项，由 `getChapters` 返回
  *
  * 当 `isVip` 为 `true` 且 `isPay` 为 `false` 时，App 会显示购买按钮。
  */
 export interface Chapter {
   /** 章节标题 */
   name: string
-  /** 正文 URL（作为 `content` 函数的参数传入） */
+  /** 正文地址或书源自定义标识，传入 `getContent`。 */
   chapterId: string
   /** 章节索引 */
   index: number
@@ -53,31 +56,22 @@ export interface Chapter {
   tag: string
 }
 
-/**
- * 发现页分类项，由 `getfinds` 返回
- *
- * `url` 和 `js` 只能填一个
- */
-export interface Find {
+interface FindAction {
   /** 标题 */
   title: string
-  /** 分类 URL */
-  url?: string
-  /** 要运行的 JS（与 `url` 互斥） */
-  js?: string
-  /**
-   * 类型
-   * - `0` — 正常解析发现页
-   * - `1` — 用 WebView 打开 URL
-   */
-  type?: 0 | 1
-  /**
-   * 布局宽度
-   * - `0` — 默认（一行 3 个）
-   * - `1` — 一行 2 个
-   * - `3` — 一行 1 个
-   *
-   * 当 `url` 和 `js` 都为空时，按 `width = 3` 处理。
-   */
+  /** App 文档规定 `0` 为三列默认布局，`1` 为两列，`3` 为整行。 */
   width?: 0 | 1 | 3
 }
+
+/** `getDiscoveryEntries` 返回的分组标题和操作。 */
+export type Find
+  = | { kind: 'group', title: string, url?: never, js?: never, intercept?: never, width?: never }
+    | (FindAction & { kind: 'list', url: string, js?: never, intercept?: never })
+    | (FindAction & { kind: 'script', js: string, url?: never, intercept?: never })
+    | (FindAction & {
+      kind: 'webview'
+      url: string
+      js?: never
+      /** 需实现 `operations.shouldAllowNavigation`。 */
+      intercept?: boolean
+    })

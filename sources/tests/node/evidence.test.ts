@@ -16,7 +16,7 @@ afterEach(() => {
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 function sandbox() {
   const project = projects.create()
-  copyTestProject(project, ['src', 'tests/sources', 'package.json', 'tsconfig.json', 'qysg.config.ts'])
+  copyTestProject(project, ['src', 'tests/sources', 'tests/seeds/fqsk.ts', 'package.json', 'tsconfig.json', 'qysg.config.ts'])
   mkdirSync(join(project, 'tests/fixtures'), { recursive: true })
   cpSync(join(exampleRoot, 'tests/fixtures/fqsk'), join(project, 'tests/fixtures/fqsk'), { recursive: true, filter: path => !path.includes('/recordings') && !path.includes('/imports') })
   return project
@@ -79,7 +79,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(created.exit).toBe(0)
     expect(created.report.status).toBe('created')
     const frozen = join(output, 'chapter.scenario.json')
-    const replay = run(project, ['replay', 'fqsk', 'content', '["https://aabook.xyz/read-462749.html"]', '--scenario', frozen])
+    const replay = run(project, ['replay', frozen])
     expect(replay.exit).toBe(0)
     expect(replay.report.responseCount).toBe(2)
     const original = hash(readFileSync(frozen))
@@ -371,7 +371,7 @@ describe('agent 材料到独立证据 fixture', () => {
     const frozen = run(project, ['fixture', join(imported.report.path, 'sample.json'), '--name', 'gbk', '--outdir', join(project, 'frozen')])
     expect(frozen.exit).toBe(0)
     expect(readFileSync(join(project, 'frozen/gbk-response-1.html'))).toEqual(response)
-    const operation = ['run', 'fqsk', 'content', '["https://aabook.xyz/read-462749.html"]', '--scenario', frozen.report.path, '--details']
+    const operation = ['run', 'fqsk', 'getContent', '{"chapterId":"https://aabook.xyz/read-462749.html"}', '--scenario', frozen.report.path, '--details']
     expect(run(project, operation).report.data).toBe('我的')
     const verified = run(project, ['verify', 'fqsk', '--scenario', frozen.report.path])
     expect(verified.exit).toBe(0)
@@ -379,7 +379,7 @@ describe('agent 材料到独立证据 fixture', () => {
     const recorded = run(project, [...operation, '--record', '--outdir', join(project, 'records')])
     expect(recorded.exit).toBe(0)
     const recordedFile = join(recorded.report.path, 'scenario.json')
-    const replay = ['replay', 'fqsk', 'content', '["https://aabook.xyz/read-462749.html"]', '--scenario', recordedFile, '--details']
+    const replay = ['replay', recordedFile, '--details']
     expect(run(project, replay).report.data).toBe('我的')
     const legacy = JSON.parse(readFileSync(recordedFile, 'utf8'))
     expect(legacy.exchanges[0].charset).toBe('gbk')
@@ -449,7 +449,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(frozen.exit).toBe(0)
     expect(existsSync(join(project, 'src/fqsk.ts'))).toBe(false)
     expect(run(project, ['new', 'fqsk', '--name', '隔离示例', '--url', 'https://aabook.xyz', '--no-find']).exit).toBe(0)
-    const operation = ['replay', 'fqsk', 'content', '["https://aabook.xyz/read-462749.html"]', '--scenario', frozen.report.path]
+    const operation = ['replay', frozen.report.path]
     const todo = run(project, operation)
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
@@ -460,8 +460,8 @@ export default defineSource({
   ...reference,
   operations: {
     ...reference.operations,
-    async content(ctx, ...args) {
-      return (await reference.operations.content!(ctx, ...args)) + '\\r\\n\\r\\n合成污染正文。'
+    async getContent(ctx, input) {
+      return (await reference.operations.getContent!(ctx, input)) + '\\r\\n\\r\\n合成污染正文。'
     },
   },
 })

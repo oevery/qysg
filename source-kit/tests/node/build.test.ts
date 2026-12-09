@@ -17,13 +17,12 @@ function source(id: string, overrides: Record<string, unknown> = {}) {
   return `import { defineSource } from '@oevery/qysg-source-kit'
 export default defineSource({
   ...${JSON.stringify({ id, name: id, url: `https://${id}.example/`, ...overrides })},
-  testSeeds: { search: { url: 'https://private.example/not-for-release' } },
   operations: { async search() { throw new Error('构建不能执行源操作') } },
 })
 `
 }
 
-function sandbox(alphaOverrides: Record<string, unknown> = {}) {
+function sandbox(alphaOverrides: Record<string, unknown> = {}, { previous = true } = {}) {
   const project = projects.create()
   copyTestProject(project, ['src', 'qysg.config.ts', 'package.json', 'tsconfig.json'], true)
   rmSync(join(project, 'src'), { recursive: true })
@@ -32,9 +31,11 @@ function sandbox(alphaOverrides: Record<string, unknown> = {}) {
   writeFileSync(join(project, 'src', 'beta.ts'), source('beta'))
 
   const output = join(project, 'dist')
-  const initial = build(project)
-  expect(initial.status, initial.log).toBe(0)
-  writeFileSync(join(output, 'obsolete.txt'), '成功时应移除，失败时应保留')
+  if (previous) {
+    const initial = build(project)
+    expect(initial.status, initial.log).toBe(0)
+    writeFileSync(join(output, 'obsolete.txt'), '成功时应移除，失败时应保留')
+  }
 
   return { project, output }
 }
@@ -113,6 +114,252 @@ syncBuiltinESMExports();
 }
 
 describe('真实构建入口的产物完整性', () => {
+  it('旧键和原生保留函数不能绕过构建校验，也不会替换现有产物', () => {
+    const { project, output } = sandbox()
+    const previous = fingerprint(output)
+    const invalidOperations = [
+      ['getfinds: async () => []', 'operations.getfinds，请使用 operations.getDiscoveryEntries'],
+      ['shouldOverrideUrlLoading: async () => false', 'operations.shouldOverrideUrlLoading，请使用 operations.shouldAllowNavigation'],
+      ['getBook: false', 'operations.getBook'],
+    ]
+    for (const [operation, diagnostic] of invalidOperations) {
+      writeFileSync(join(project, 'src', 'alpha.ts'), `export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: { ${operation} } }`)
+      const result = build(project)
+      expect(result.status).toBe(1)
+      expect(result.log).toContain(`alpha: ${diagnostic}`)
+      expect(fingerprint(output)).toBe(previous)
+    }
+  })
+
+  it('拒绝 App 内嵌种子和种子导入，包括指向目录外的符号链接', () => {
+    const { project, output } = sandbox()
+    const previous = fingerprint(output)
+    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
+    const seeds = join(project, 'tests/seeds/alpha.ts')
+    writeFileSync(seeds, `export default { getBook: { bookUrl: 'https://private.example/not-for-release' } }`)
+    const usesSeed = `import seeds from '../tests/seeds/alpha.ts'
+export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: {
+  async getHelp() { return seeds.getBook.bookUrl },
+} }`
+    const rejectsBuild = (definition: string, diagnostic: string) => {
+      writeFileSync(join(project, 'src', 'alpha.ts'), definition)
+      const result = build(project)
+      expect(result.status).toBe(1)
+      expect(result.log).toContain(diagnostic)
+      expect(fingerprint(output)).toBe(previous)
+    }
+    rejectsBuild(source('alpha', { testSeeds: {} }), 'testSeeds，请使用 tests/seeds/alpha.ts')
+    rejectsBuild(usesSeed, 'App 书源不能导入 tests/seeds')
+    const shared = join(project, 'recording.ts')
+    renameSync(seeds, shared)
+    symlinkSync(shared, seeds)
+    rejectsBuild(usesSeed, 'App 书源不能导入 tests/seeds')
+  })
+
+  it('生成的 HTML 接通登录表单、筛选、浏览器、存储、拦截和媒体出口', async () => {
+    const { project, output } = sandbox({}, { previous: false })
+    writeFileSync(join(project, 'src', 'alpha.ts'), `import { contentImage, createBook, defineSource, findGroup } from '@oevery/qysg-source-kit'
+      const url = 'https://alpha.example/'
+      const image = { url: url + 'cover.jpg', headers: { Referer: url }, imageDecode: true }
+      export default defineSource({ id: 'alpha', name: 'alpha', url, enabledLogin: true, operations: {
+        getLogin() {
+          return { kind: 'form', fields: [{ name: '账号', type: 'text' }, { name: '验证', type: 'button', action: 'verify()' }] }
+        },
+        getSearchFilter: () => url + 'filter',
+        getDiscoveryFilter(_ctx, input) {
+          return input.url === url + 'list' ? 'data:text/html;base64,PGI+eDwvYj4=' : ''
+        },
+        shouldAllowNavigation(_ctx, input) {
+          if (input.url === 'failure') throw new Error('private URL')
+          return input.url === url
+        },
+        decryptImage(_ctx, { url: imageUrl, imageBase64 }) {
+          if (imageUrl !== url + "cover.jpg,{'imageDecode':true}" || imageBase64 !== 'AAf/')
+            throw new Error('private image')
+          return Uint8Array.of(0, 7, 255)
+        },
+        async getBook(_ctx, { bookUrl }) {
+          return createBook({
+            bookUrl, name: '书', coverUrl: image, intro: { html: '<p>简介</p>' },
+            type: '4', downloadUrls: url + 'download',
+          })
+        },
+        async getContent() {
+          return '同行' + contentImage({ url: 'dp:1', js: 'open()' }) + '\\r\\n' + contentImage(image)
+        },
+        async getDiscoveryEntries() {
+          return [
+            ...findGroup('分组', [['榜单', url + 'list']]),
+            { kind: 'script', title: '操作', js: 'open()', width: 3 },
+            { kind: 'webview', title: '网页', url, width: 1, intercept: true },
+            { kind: 'webview', title: '默认网页', url },
+          ]
+        },
+        async login(ctx) {
+          const form = await ctx.cache.getLoginInfo()
+          if (form?.account !== 'sample') return false
+          await ctx.cache.set('session', 'valid')
+          await ctx.cache.remove('stale')
+          await ctx.cookie.set(url, 'a=1; b=2')
+          if (await ctx.cookie.get(url) !== 'a=1; b=2') return false
+          await ctx.cookie.setCookie(url, 'b', '2')
+          if (await ctx.cookie.getCookie(url, 'b') !== '2') return false
+          await ctx.cookie.remove(url)
+          if (!await ctx.browser.open({ url, mimeType: 'text/plain' })) return false
+          if (await ctx.browser.start({ url, title: '网页' }) !== '<p>浏览器</p>') return false
+          await ctx.browser.start({ url, title: '拦截', headers: { Referer: url }, intercept: true })
+          return await ctx.browser.load({
+            url, script: 'read()', html: '<p>页面</p>', body: 'a=1',
+            headers: { Referer: url }, capture: { kind: 'url', pattern: 'result' },
+          }) === url + 'result'
+        },
+      } })
+    `)
+    writeFileSync(join(project, 'src', 'beta.ts'), `export default {
+      id: 'beta', name: 'beta', url: 'https://beta.example/',
+      operations: {
+        async login(ctx) {
+          await ctx.browser.start({ url: 'https://beta.example/', title: '拦截', intercept: true })
+          return true
+        },
+        async getDiscoveryEntries() {
+          return [{ kind: 'webview', title: '拦截', url: 'https://beta.example/', intercept: true }]
+        },
+      },
+    }`)
+    const result = build(project)
+    expect(result.status, result.log).toBe(0)
+    const calls: unknown[][] = []
+    const diagnostics: string[] = []
+    const url = 'https://alpha.example/'
+    let loginInfo: string | null = '{"account":"sample"}'
+    let failCookie = false
+    const mount = (id: string) => {
+      const html = readFileSync(join(output, 'html', `${id}.html`), 'utf8')
+      const scope = createContext({
+        window: { flutter_inappwebview: { async callHandler(name: string, ...args: string[]) {
+          if (name === 'log') {
+            diagnostics.push(args[0])
+            return
+          }
+          calls.push([name, ...args])
+          switch (name) {
+            case 'cache.get': return loginInfo
+            case 'cookie.get': return 'a=1; b=2'
+            case 'cookie.getCookie': return '2'
+            case 'cookie.remove':
+              if (failCookie)
+                throw new Error('private cookie failure')
+              return null
+            case 'openurl': return true
+            case 'startBrowser': return '<p>浏览器</p>'
+            case 'webview': return `${url}result`
+            default: return null
+          }
+        } } },
+      })
+      runInContext(html.split('<script>')[1].split('</script>')[0], scope)
+      return runInContext('window', scope)
+    }
+
+    const alpha = mount('alpha')
+    expect(JSON.parse(await alpha.getloginurl())).toEqual([
+      { name: '账号', type: 'text', action: '' },
+      { name: '验证', type: 'button', action: 'verify()' },
+    ])
+    expect(alpha.getLogin).toBeUndefined()
+    expect(await alpha.login()).toBe(true)
+    expect(calls).toEqual([
+      ['CookieJar', true],
+      ['cache.get', 'LoginInfo'],
+      ['cache.set', 'session', 'valid'],
+      ['cache.remove', 'stale'],
+      ['cookie.set', url, 'a=1; b=2'],
+      ['cookie.get', url],
+      ['cookie.setcookie', url, 'b', '2'],
+      ['cookie.getCookie', url, 'b'],
+      ['cookie.remove', url],
+      ['openurl', url, 'text/plain'],
+      ['startBrowser', url, '网页', '{}'],
+      ['startBrowserWithShouldOverrideUrlLoading', url, '拦截', '{"Referer":"https://alpha.example/"}'],
+      ['webview', url, 'read()', '<p>页面</p>', 'a=1', '{"Referer":"https://alpha.example/"}', 'result', ''],
+    ])
+    expect(await alpha.filter()).toBe(`${url}filter`)
+    expect(await alpha.findfilter(`${url}list`)).toBe('data:text/html;base64,PGI+eDwvYj4=')
+    expect(await alpha.findfilter(`${url}other`)).toBe('')
+    expect(await alpha.shouldOverrideUrlLoading(url)).toBe(true)
+    expect(await alpha.shouldOverrideUrlLoading(`${url}other`)).toBe(false)
+    const bytes = await alpha.imagedecrypt(`${url}cover.jpg,{'imageDecode':true}`, 'AAf/')
+    expect(Array.isArray(bytes)).toBe(true)
+    expect(bytes).toEqual([0, 7, 255])
+    expect(JSON.parse(await alpha.info(`${url}book`))).toMatchObject({
+      bookUrl: `${url}book`,
+      intro: '@html: <p>简介</p>',
+      coverUrl: `${url}cover.jpg,{'headers':{'Referer':'${url}'},'imageDecode':true}`,
+      type: '4',
+      downloadUrls: `${url}download`,
+    })
+    expect(await alpha.content('id')).toBe(`同行<img src="dp:1,{'js':'open()'}" />\r\n<img src="${url}cover.jpg,{'headers':{'Referer':'${url}'},'imageDecode':true}" />`)
+    expect(JSON.parse(await alpha.getfinds())).toEqual([
+      { title: '分组', url: '' },
+      { title: '榜单', url: `${url}list`, type: 0 },
+      { title: '操作', js: 'open()', type: 0, width: 3 },
+      { title: '网页', url, type: 1, width: 1, useShouldOverrideUrlLoading: true },
+      { title: '默认网页', url, type: 1 },
+    ])
+    expect(alpha.decryptImage).toBeUndefined()
+    expect(alpha.getSearchFilter).toBeUndefined()
+    expect(diagnostics).toEqual([])
+
+    loginInfo = ''
+    expect(await alpha.login()).toBe(false)
+    expect(diagnostics).toEqual([])
+    loginInfo = 'private malformed data'
+    expect(await alpha.login()).toBe(false)
+    loginInfo = '{"account":"sample"}'
+    failCookie = true
+    expect(await alpha.login()).toBe(false)
+    expect(await alpha.shouldOverrideUrlLoading('failure')).toBe(false)
+    expect(await alpha.imagedecrypt('failure', 'AAf/')).toEqual([])
+
+    const beta = mount('beta')
+    expect(beta.filter).toBeUndefined()
+    expect(beta.findfilter).toBeUndefined()
+    expect(beta.imagedecrypt).toBeUndefined()
+    expect(beta.shouldOverrideUrlLoading).toBeUndefined()
+    calls.length = 0
+    expect(await beta.login()).toBe(false)
+    expect(await beta.getfinds()).toBe('[]')
+    expect(calls).toEqual([])
+    expect(diagnostics.map(item => JSON.parse(item))).toEqual([
+      { sourceId: 'alpha', operation: 'login', code: 'parse', field: 'cache.getLoginInfo' },
+      { sourceId: 'alpha', operation: 'login', code: 'transport', field: 'cookie.remove' },
+      { sourceId: 'alpha', operation: 'shouldOverrideUrlLoading', code: 'parse' },
+      { sourceId: 'alpha', operation: 'imagedecrypt', code: 'parse' },
+      { sourceId: 'beta', operation: 'login', code: 'unsupported', field: 'operations.shouldAllowNavigation' },
+      { sourceId: 'beta', operation: 'getfinds', code: 'unsupported', field: 'operations.shouldAllowNavigation' },
+    ])
+  })
+
+  it('构建使用规范化后的托管地址，拒绝空查询串和片段且保留旧产物', () => {
+    const { project, output } = sandbox({}, { previous: false })
+    const config = join(project, 'qysg.config.ts')
+    writeFileSync(config, `export default { baseUrl: 'https:reader.example/library/' }`)
+    const initial = build(project)
+    expect(initial.status, initial.log).toBe(0)
+    const [entry] = JSON.parse(readFileSync(join(output, 'json', 'alpha.json'), 'utf8'))
+    expect(entry.html).toBe('https://reader.example/library/html/alpha.html')
+
+    const previous = fingerprint(output)
+    for (const suffix of ['?', '#']) {
+      writeFileSync(config, `export default { baseUrl: 'https://reader.example/library/${suffix}' }`)
+      const result = build(project)
+      expect(result.status).toBe(1)
+      expect(result.log).toContain('config.baseUrl')
+      expect(fingerprint(output)).toBe(previous)
+    }
+  })
+
   it('默认帮助和订阅均优先使用书源作者，缺省时继承项目作者', async () => {
     const { project, output } = sandbox({ author: '独立作者' })
     const { author, homepage } = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'))
@@ -144,6 +391,8 @@ describe('真实构建入口的产物完整性', () => {
     const special = `中文 & 双引号" 单引号'\n反斜杠\\ <img src=x onerror=alert(1)>`
     const metadata = { name: special, group: special, author: special, url: 'https://example.com/?a=1&b=2', enabled: false, enabledFind: false, enabledHelp: false, enabledLogin: true }
     writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha', metadata))
+    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
+    writeFileSync(join(project, 'tests/seeds/alpha.ts'), `export default { getBook: { bookUrl: 'https://private.example/not-for-release' } }`)
     const result = build(project)
     expect(result.status, result.log).toBe(0)
     const single = JSON.parse(readFileSync(join(output, 'json', 'alpha.json'), 'utf8'))
@@ -168,6 +417,7 @@ describe('真实构建入口的产物完整性', () => {
     expect(readdirSync(project).filter(name => name.startsWith('.dist-build-'))).toEqual([])
     for (const file of ['index.html', 'html/alpha.html']) {
       const html = readFileSync(join(output, file), 'utf8')
+      expect(html).not.toContain('private.example')
       const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
       try {
         dom.document.write(html)
@@ -177,7 +427,6 @@ describe('真实构建入口的产物完整性', () => {
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/alpha.json')
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/all.json')
         expect(dom.document.body.textContent).toContain('Asia/Shanghai')
-        expect(dom.document.querySelector('main')?.textContent).not.toContain('private.example')
       }
       finally {
         await dom.happyDOM.close()
@@ -371,7 +620,7 @@ import { buildSources } from './kit/src/node/build.ts'
 await buildSources()
 writeFileSync('labels.ts', "export const label = 'after'")
 writeFileSync('src/alpha.ts', readFileSync('src/alpha.ts', 'utf8').replace('https://before.example/', 'https://after.example/'))
-writeFileSync('qysg.config.ts', readFileSync('qysg.config.ts', 'utf8').replace("group: ''", "group: 'defaults-after'"))
+writeFileSync('qysg.config.ts', readFileSync('qysg.config.ts', 'utf8').replace("{ author }", "{ author, group: 'defaults-after' }"))
 const result = await buildSources()
 assert.equal(result.metas.find(meta => meta.id === 'alpha').name, 'after')
 const json = readFileSync('dist/json/alpha.json', 'utf8')
@@ -426,6 +675,26 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(sourceBefore)
+    expect(fingerprint(output)).toBe(outputBefore)
+  })
+
+  it('拒绝覆盖链接种子的实际目录，保留种子、链接和旧产物', () => {
+    const { project, output } = sandbox()
+    const shared = projects.create()
+    const seed = join(shared, 'recording.ts')
+    const link = join(project, 'tests/seeds/alpha.ts')
+    const content = `export default { getBook: { bookUrl: 'https://example.com/book' } }\n`
+    writeFileSync(seed, content)
+    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
+    symlinkSync(seed, link)
+    const outputBefore = fingerprint(output)
+
+    const result = build(project, { args: ['--outdir', shared] })
+
+    expect(result.status, result.log).toBe(1)
+    expect(result.log).toContain('输出路径不能覆盖')
+    expect(readFileSync(seed, 'utf8')).toBe(content)
+    expect(readlinkSync(link)).toBe(seed)
     expect(fingerprint(output)).toBe(outputBefore)
   })
 

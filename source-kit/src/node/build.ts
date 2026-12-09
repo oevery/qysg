@@ -1,6 +1,7 @@
 import type { ScopedImport } from 'tsx/esm/api'
-import type { ProjectConfig, ResolvedMeta } from '../types/config.ts'
-import type { SourceMeta } from '../types/index.ts'
+import type { ResolvedMeta } from '../types/config.ts'
+import type { SourceDefinition } from '../types/index.ts'
+import type { ResolvedConfig } from './config.ts'
 import { deepStrictEqual } from 'node:assert'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,45 +11,26 @@ import { defu } from 'defu'
 import ejs from 'ejs'
 import * as esbuild from 'esbuild'
 import { register } from 'tsx/esm/api'
-import { KIT_ROOT, ROOT, SOURCES_DIR, TEMPLATES_DIR } from './paths.ts'
+import * as v from 'valibot'
+import { loadProjectConfig } from './config.ts'
+import { KIT_ROOT, ROOT, SEEDS_DIR, SOURCES_DIR, TEMPLATES_DIR } from './paths.ts'
+import { sourceMetaSchema, validateNodeSource } from './schemas.ts'
 
 const ID_PATTERN = /^[a-z\d]+$/i
 
 async function importMeta(sourceFile: string, load: ScopedImport, defaults: ResolvedMeta): Promise<ResolvedMeta> {
-  const config: SourceMeta = (await load(pathToFileURL(sourceFile).href, import.meta.url)).default
-  if (!config || typeof config !== 'object')
-    throw new Error('缺少书源默认导出')
-  for (const key of ['id', 'name', 'url'] as const) {
-    if (typeof config[key] !== 'string' || !config[key].trim())
-      throw new Error(`元数据 ${key} 必须为非空字符串`)
+  const config: SourceDefinition = (await load(pathToFileURL(sourceFile).href, import.meta.url)).default
+  const result = v.safeParse(sourceMetaSchema, config, { abortEarly: true })
+  if (!result.success) {
+    const issue = result.issues[0]
+    const key = issue.path?.[0]?.key
+    throw new Error(typeof key === 'string' ? `元数据 ${key} ${issue.message}` : '缺少书源默认导出')
   }
-  if (!ID_PATTERN.test(config.id) || config.id.toLowerCase() === 'all')
+  const meta = result.output
+  if (!ID_PATTERN.test(meta.id) || meta.id.toLowerCase() === 'all')
     throw new Error('元数据 id 只能包含字母和数字，且不能为保留名 all')
-  for (const key of ['group', 'author'] as const) {
-    if (config[key] !== undefined && typeof config[key] !== 'string')
-      throw new Error(`元数据 ${key} 必须为字符串`)
-  }
-  for (const key of ['jquery', 'cookieJar', 'enabled', 'enabledFind', 'enabledHelp', 'enabledLogin'] as const) {
-    if (config[key] !== undefined && typeof config[key] !== 'boolean')
-      throw new Error(`元数据 ${key} 必须为布尔值`)
-  }
-  if (config.scripts !== undefined && (!Array.isArray(config.scripts) || config.scripts.some(value => typeof value !== 'string')))
-    throw new Error('元数据 scripts 必须为字符串数组')
-
-  return defu({
-    name: config.name,
-    id: config.id,
-    url: config.url,
-    jquery: config.jquery,
-    cookieJar: config.cookieJar,
-    group: config.group,
-    scripts: config.scripts,
-    enabled: config.enabled,
-    enabledFind: config.enabledFind,
-    enabledHelp: config.enabledHelp,
-    enabledLogin: config.enabledLogin,
-    author: config.author,
-  }, defaults)
+  validateNodeSource(config)
+  return defu(meta, defaults)
 }
 
 function indexEntry(meta: ResolvedMeta, baseUrl: string) {
@@ -61,13 +43,13 @@ function indexEntry(meta: ResolvedMeta, baseUrl: string) {
     help: meta.enabledHelp,
     login: meta.enabledLogin,
     author: meta.author,
-    html: `${baseUrl.replace(/\/+$/, '')}/html/${meta.id}.html`,
+    html: `${baseUrl}/html/${meta.id}.html`,
   }
 }
 
-async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ProjectConfig, buildTime: string) {
+async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ResolvedConfig, buildTime: string, seedFiles: ReadonlySet<string>) {
   const installer = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../app/install.ts' : '../app/install.js', import.meta.url))
-  const defaults = { author: meta.author, homepage: config.HOMEPAGE, userAgent: config.DEFAULT_UA }
+  const defaults = { author: meta.author, homepage: config.homepage, userAgent: config.defaultUserAgent }
   const result = await esbuild.build({
     stdin: {
       contents: `import source from ${JSON.stringify(sourceFile)}; import { installApp } from ${JSON.stringify(installer)}; installApp(source, ${meta.cookieJar}, ${JSON.stringify(defaults)});`,
@@ -86,14 +68,19 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     minifySyntax: false,
     metafile: true,
   })
-  const sourceCode = result.outputFiles[0].text
-  const html = ejs.render(htmlTemplate, { meta, sourceCode, buildTime, baseUrl: config.BASE_URL.replace(/\/+$/, '') }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
-  writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
-  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([indexEntry(meta, config.BASE_URL)], null, 2)}\n`)
-  return {
-    code: sourceCode,
-    inputs: Object.keys(result.metafile.inputs).filter(input => input !== 'app-entry.ts').map(input => resolve(input)),
+  const inputs = Object.keys(result.metafile.inputs).filter(input => input !== 'app-entry.ts').map(input => resolve(input))
+  const seedDirectory = resolvePhysical(SEEDS_DIR)
+  if (inputs.some((input) => {
+    const physical = resolvePhysical(input)
+    return contains(SEEDS_DIR, input) || contains(seedDirectory, physical) || seedFiles.has(physical)
+  })) {
+    throw new Error('App 书源不能导入 tests/seeds 中的录制种子')
   }
+  const sourceCode = result.outputFiles[0].text
+  const html = ejs.render(htmlTemplate, { meta, sourceCode, buildTime, baseUrl: config.baseUrl }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
+  writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
+  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([indexEntry(meta, config.baseUrl)], null, 2)}\n`)
+  return { code: sourceCode, inputs }
 }
 
 function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: string[], baseUrl: string) {
@@ -168,12 +155,12 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const identities = new Set<string>()
   // 每次调用独立装载配置、源及其依赖，不能复用 Node 的旧模块图。
   const scope = register({ namespace: randomUUID() })
-  let config: ProjectConfig
+  let config: ResolvedConfig
   try {
-    config = await scope.import(pathToFileURL(join(ROOT, 'qysg.config.ts')).href, import.meta.url)
+    config = await loadProjectConfig(scope.import)
     for (const file of entries) {
       try {
-        const meta = await importMeta(join(SOURCES_DIR, file), scope.import, config.META_DEFAULTS)
+        const meta = await importMeta(join(SOURCES_DIR, file), scope.import, config.sourceDefaults)
         const identity = meta.id.toLowerCase()
         if (identities.has(identity))
           throw new Error(`重复源 id：${meta.id}`)
@@ -195,7 +182,9 @@ export async function buildSources(options: { outdir?: string } = {}) {
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
   const indexTemplate = readFileSync(join(TEMPLATES_DIR, 'index.ejs'), 'utf8')
-  const buildTime = `${new Date().toLocaleString('zh-CN', { timeZone: config.TIMEZONE })} (${config.TIMEZONE})`
+  const buildTime = `${new Date().toLocaleString('zh-CN', { timeZone: config.timezone })} (${config.timezone})`
+  // esbuild 记录符号链接的目标，种子入口可能指向目录外。
+  const seedFiles = new Set(entries.map(file => resolvePhysical(join(SEEDS_DIR, file))))
   mkdirSync(dirname(outdir), { recursive: true })
   const workspace = mkdtempSync(join(dirname(outdir), `.${basename(outdir)}-build-`))
   const candidate = join(workspace, 'candidate')
@@ -207,7 +196,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
     mkdirSync(join(candidate, 'json'))
     const results = await Promise.allSettled(entries.map(async (file, i) => {
       try {
-        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, buildTime)
+        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, buildTime, seedFiles)
       }
       catch (cause) {
         throw new Error(`生成阶段 ${file} 失败`, { cause })
@@ -217,18 +206,18 @@ export async function buildSources(options: { outdir?: string } = {}) {
     if (errors.length)
       throw new AggregateError(errors, '构建失败，不替换旧产物')
     const compiled = results.filter(result => result.status === 'fulfilled').map(result => result.value)
-    // 编译图包含目录内单文件链接和外部依赖，切换前再次保护其真实路径。
-    protectInputs(outdir, compiled.flatMap(result => result.inputs))
+    // 切换前保护编译输入和录制种子的真实路径。
+    protectInputs(outdir, [...seedFiles, ...compiled.flatMap(result => result.inputs)])
     const bundles = compiled.map(result => result.code)
-    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.BASE_URL)), null, 2)}\n`)
+    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.baseUrl)), null, 2)}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
       metas,
       buildTime,
-      homepage: config.HOMEPAGE,
-      baseUrl: config.BASE_URL.replace(/\/+$/, ''),
+      homepage: config.homepage,
+      baseUrl: config.baseUrl,
     }, { filename: join(TEMPLATES_DIR, 'index.ejs') }))
     try {
-      validateArtifacts(candidate, metas, bundles, config.BASE_URL)
+      validateArtifacts(candidate, metas, bundles, config.baseUrl)
     }
     catch (cause) {
       throw new Error('候选产物校验失败，不替换旧产物', { cause })

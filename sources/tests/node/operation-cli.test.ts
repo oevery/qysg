@@ -35,11 +35,18 @@ describe('最小操作 CLI 的真实进程', () => {
     const url = 'https://aabook.xyz/book-6580.html'
     const file = join(dir, 'scenario.json')
     writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'fqsk', operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, fixture('fqsk', 'info'))] }))
-    const result = run(['run', 'fqsk', 'info', JSON.stringify([url]), '--scenario', file])
+    const result = run(['replay', file])
     expect(result.status).toBe(0)
     expect(result.json).toMatchObject({ version: 1, status: 'success', sourceId: 'fqsk', operation: 'info', responseCount: 1 })
     expect(JSON.stringify(result.json)).not.toContain('时间可以停止')
     expect(result.stderr).toBe('')
+    const mismatch = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/other"}', '--scenario', file])
+    expect(mismatch.status).toBe(1)
+    expect(mismatch.json.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.input' })
+    writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'fqsk', operation: 'info', args: [url], provenance: 'synthetic', exchanges: [exchange('get', `${url}?mismatch`, fixture('fqsk', 'info'))] }))
+    const mismatchRequest = run(['replay', file])
+    expect(mismatchRequest.status).toBe(1)
+    expect(mismatchRequest.json.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests' })
     const page = join(dir, 'initial.html')
     writeFileSync(page, '<p>初始页面</p>')
     const imported = run(['import', page, '--outdir', join(dir, 'imports')])
@@ -49,15 +56,24 @@ describe('最小操作 CLI 的真实进程', () => {
   })
 
   it('默认无网络、缺场景和无效输入都非零退出，不产生成功记录', () => {
-    const offline = run(['run', 'fqsk', 'info', '["https://aabook.xyz/book-6580.html"]'])
+    const offline = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}'])
     expect(offline.status).not.toBe(0)
     expect(offline.json.diagnostic.code).toBe('unsupported')
-    const invalid = run(['run', 'fqsk', 'info', '{}'])
-    expect(invalid.status).not.toBe(0)
-    expect(invalid.json.status).toBe('failed')
+    const invalid = run(['run', 'fqsk', 'getBook', '{}'])
+    expect(invalid.status).toBe(1)
+    expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input.bookUrl' })
     expect(invalid.stderr).not.toBe('')
-    const missing = run(['run', 'fqsk', 'info', '[]', '--scenario', join(sandbox(), 'missing.json')])
-    expect(missing.status).not.toBe(0)
+    for (const input of ['[]', '{"extra":true}']) {
+      const invalid = run(['run', 'fqsk', 'getDiscoveryEntries', input])
+      expect(invalid.status).toBe(1)
+      expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input' })
+    }
+    const missing = run(['replay', join(sandbox(), 'missing.json')])
+    expect(missing.status).toBe(1)
+    expect(missing.json.diagnostic).toMatchObject({ code: 'io', field: 'scenario.file' })
+    const unknown = run(['run', 'fqsk', 'info', '{}'])
+    expect(unknown.status).toBe(1)
+    expect(unknown.json.diagnostic).toMatchObject({ code: 'operation', field: 'cli.operation' })
   })
 
   it('超时后迟到的网络替身不写成功记录，进程仍非零退出', () => {
@@ -65,7 +81,7 @@ describe('最小操作 CLI 的真实进程', () => {
     const preload = join(dir, 'network.mjs')
     writeFileSync(preload, 'globalThis.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response("late")), 100));')
     const output = join(dir, 'records')
-    const result = run(['run', 'fqsk', 'info', '["https://aabook.xyz/book-6580.html"]', '--network', '--record', '--outdir', output, '--request-ms', '20'], preload)
+    const result = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}', '--network', '--record', '--outdir', output, '--request-ms', '20'], preload)
     expect(result.status).not.toBe(0)
     expect(result.json.diagnostic).toMatchObject({ code: 'timeout', field: 'request.deadline' })
     expect(existsSync(output)).toBe(false)
@@ -84,7 +100,7 @@ describe('最小操作 CLI 的真实进程', () => {
       'globalThis.fetch = async () => new Response(fs.readFileSync("tests/fixtures/fqsk/info.html"));',
     ].join('\n'))
     const output = dir
-    const result = run(['run', 'fqsk', 'info', '["https://aabook.xyz/book-6580.html"]', '--network', '--record', '--outdir', output], preload)
+    const result = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}', '--network', '--record', '--outdir', output], preload)
     expect(result.status).not.toBe(0)
     expect(result.json.diagnostic).toMatchObject({ code: 'io', field: 'sample.write' })
     expect(readFileSync(join(dir, 'old.html'), 'utf8')).toBe('旧成功样本')
@@ -97,7 +113,7 @@ describe('最小操作 CLI 的真实进程', () => {
     const preload = join(dir, 'waiting.mjs')
     writeFileSync(preload, 'globalThis.fetch = async () => { process.stderr.write("WAITING\\n"); return new Promise(() => {}); };')
     const output = join(dir, 'records')
-    const child = spawn(process.execPath, args(['run', 'fqsk', 'info', '["https://aabook.xyz/book-6580.html"]', '--network', '--record', '--outdir', output], preload), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, args(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}', '--network', '--record', '--outdir', output], preload), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     child.stdout.on('data', (data) => {
       stdout += String(data)

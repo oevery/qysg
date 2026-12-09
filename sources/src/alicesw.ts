@@ -1,5 +1,5 @@
 import type { Book, SourceContext, WebViewSession } from '@oevery/qysg-source-kit'
-import { createBook, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
+import { createBook, createBookDetail, createChapter, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://www.alicesw.com'
 const api = `${baseUrl}/api/v1`
@@ -22,8 +22,8 @@ function endpoint(path: string) {
 }
 
 async function data<T>(ctx: SourceContext, url: string, session?: WebViewSession): Promise<T> {
-  const { data: body } = session ? await ctx.http.getWithSession(url, session) : await ctx.http.get(url)
-  const result = JSON.parse(body)
+  const response = session ? await ctx.http.getWithSession(url, session) : await ctx.http.get(url)
+  const result = ctx.parseJson(response, 'api.data') as { data: T, code?: unknown }
   ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), 'api.data')
   return result.data
 }
@@ -70,7 +70,7 @@ function detailIntro(row: ApiBook) {
 
   const links = Array.from(names, name => `<a href="${baseUrl}/search?tag=${encodeURIComponent(name)}">${escapeText(name)}</a>`)
   const synopsis = escapeText(row.synopsis ?? '').replace(/\r\n?|\n/g, '<br>')
-  return `@html: ${[synopsis, `题材：${links.join(' · ')}`, update].filter(Boolean).map(line => `<p>${line}</p>`).join('')}`
+  return { html: [synopsis, `题材：${links.join(' · ')}`, update].filter(Boolean).map(line => `<p>${line}</p>`).join('') }
 }
 
 function rememberBook(ctx: SourceContext, number: number | string, id: number) {
@@ -216,8 +216,7 @@ async function findTarget(ctx: SourceContext, url: string, page: number) {
   else {
     ctx.require(/^\/api\/v1\/(?:books|operations\/blocks\/\d+\/books)$/.test(target.pathname), 'find.url')
   }
-  target.searchParams.set('page', String(page))
-  return target.href
+  return resolvePagination(target.href, page, 'page')
 }
 
 export default defineSource({
@@ -226,37 +225,30 @@ export default defineSource({
   url: baseUrl,
   cookieJar: false,
   enabledLogin: true,
-  testSeeds: {
-    search: { key: '明月', page: 1 },
-    info: `${baseUrl}/books/766346`,
-    chapter: endpoint('/books/47802/chapters'),
-    content: `${baseUrl}/read/71323298`,
-    find: listUrl('/operations/blocks/18/books?period=day'),
-  },
   operations: {
-    async search(ctx, key, page) {
+    async search(ctx, { keyword: key, page }) {
       const url = listUrl(`/search/books?q=${encodeURIComponent(key)}&sort=relevance`)
       const result = await data<{ items: ApiBook[] }>(ctx, resolvePagination(url, page))
       ctx.require(Array.isArray(result.items), 'search.list')
       return result.items.map(row => toBook(ctx, row))
     },
-    async info(ctx, url) {
+    async getBook(ctx, { bookUrl: url }) {
       const id = await bookId(ctx, url)
       const row = await data<ApiBook>(ctx, endpoint(`/books/${id}`))
       ctx.require(String(row.id) === id, 'book.id')
-      return { ...toBook(ctx, row, url), intro: detailIntro(row) }
+      return createBookDetail(ctx, { ...toBook(ctx, row, url), intro: detailIntro(row) })
     },
-    async chapter(ctx, url) {
+    async getChapters(ctx, { tocUrl: url }) {
       const id = await bookId(ctx, url)
       const rows = await data<ApiChapter[]>(ctx, endpoint(`/books/${id}/chapters`), readingSession)
       ctx.require(Array.isArray(rows) && rows.length, 'chapter.list')
       return rows.map((row, index) => {
         const name = row.display_title || row.title
         ctx.require(validId(row.chapter_no) && typeof name === 'string' && name.trim() && typeof row.is_free === 'boolean', 'chapter.item')
-        return { name, chapterId: `${baseUrl}/read/${row.chapter_no}`, index, isVip: !row.is_free, isPay: !row.is_free && row.is_unlocked === true, isVolume: false, tag: '' }
+        return createChapter({ name, chapterId: `${baseUrl}/read/${row.chapter_no}`, isVip: !row.is_free, isPay: !row.is_free && row.is_unlocked === true }, index)
       })
     },
-    async content(ctx, url) {
+    async getContent(ctx, { chapterId: url }) {
       const path = await canonicalPath(ctx, url, /^\/book\/\d+\/[\w-]+\.html$/)
       const number = path.match(/^\/read\/(\d+)$/)?.[1]
       ctx.require(number, 'chapter.url')
@@ -265,7 +257,7 @@ export default defineSource({
       ctx.require(typeof result.content === 'string' && result.content.trim(), 'content.text')
       return result.content.replace(/\r\n?|\n/g, '\r\n\r\n')
     },
-    async getfinds(ctx) {
+    async getDiscoveryEntries(ctx) {
       const [ranks, kinds] = await Promise.all([
         navigation(ctx, 'rankings').catch(skipUnavailableGroup),
         navigation(ctx, 'categories').catch(skipUnavailableGroup),
@@ -280,7 +272,7 @@ export default defineSource({
         ]),
       ]
     },
-    async find(ctx, url, page) {
+    async browse(ctx, { url, page }) {
       const target = await findTarget(ctx, url, page)
       if (!target)
         return []
@@ -288,7 +280,7 @@ export default defineSource({
       ctx.require(Array.isArray(result.books), 'find.list')
       return result.books.map(row => toBook(ctx, row))
     },
-    async getloginurl() { return `${baseUrl}/login?redirect=%2F` },
+    async getLogin() { return { kind: 'webview', url: `${baseUrl}/login?redirect=%2F` } },
     async login(ctx) {
       try {
         const user = await data<Record<string, unknown>>(ctx, endpoint('/users/me'), siteSession)

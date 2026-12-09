@@ -20,8 +20,10 @@ npx skills add oevery/qysg --skill qysg-source-authoring
 
 ## 编写一个书源
 
-[生成骨架与最小正文实现](https://github.com/oevery/qysg/blob/main/skills/qysg-source-authoring/references/getting-started.md#编写一个书源)展示如何创建 `src/demo.ts`、请求页面并返回正文。
+项目通过 `export default defineConfig({ baseUrl, sourceDefaults })` 配置部署地址和共用元数据。书源用 `defineSource({ id, name, url, operations })` 定义，每个操作通过 `(ctx, input)` 获取上下文和具名输入。[生成骨架与最小正文实现](https://github.com/oevery/qysg/blob/main/skills/qysg-source-authoring/references/getting-started.md#编写一个书源)
+
+已有项目升级时，按[迁移指南](MIGRATION.md)调整配置、源操作和命令。
 
 ## 构建与离线验证
 
-使用 `pnpm exec qysg build` 生成 HTML 和订阅 JSON。见[构建与输出目录](https://github.com/oevery/qysg/blob/main/skills/qysg-source-authoring/references/getting-started.md#构建与离线验证)和[单场景回放与验证](https://github.com/oevery/qysg/blob/main/skills/qysg-source-authoring/references/offline-verification.md)。
+使用 `pnpm exec qysg source replay <场景文件>` 离线重放单个场景。运行 `pnpm exec qysg source verify <id>` 检查类型、书源测试、默认场景和生成 HTML 的 App 出口。`pnpm exec qysg build` 生成 HTML 和订阅 JSON。[单场景回放与验证](https://github.com/oevery/qysg/blob/main/skills/qysg-source-authoring/references/offline-verification.md)

@@ -10,12 +10,13 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
+import { APP_OPERATIONS } from '../app/protocol.ts'
 import { SourceError } from '../source-kit/errors.ts'
 import { buildSources } from './build.ts'
 import { checkContentExpectation, EvidenceError, scenarioEvidence } from './evidence.ts'
 import { FIXTURES_DIR, ROOT } from './paths.ts'
 import { loadSource } from './record.ts'
-import { replayTransport, runSource, summarizeRun } from './run.ts'
+import { replayTransport, runSource, scenarioInputs, summarizeRun } from './run.ts'
 import { loadScenario } from './samples.ts'
 
 interface Check {
@@ -64,7 +65,9 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
     scope.window = scope
     scope.flutter_inappwebview = { async callHandler(name: string, ...args: any[]) {
       if (name === 'CookieJar') {
-        ready = ['gethelp', ...Object.keys(source.operations)].every(key => typeof scope[key] === 'function')
+        ready = typeof scope.gethelp === 'function' && Object.entries(APP_OPERATIONS)
+          .filter(([, mapping]) => typeof source.operations[mapping.operation] === 'function')
+          .every(([key]) => typeof scope[key] === 'function')
       }
       if (name === 'log')
         errors.push(args[0])
@@ -80,18 +83,22 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       throw new Error('App 入口不唯一')
     runInContext(scripts[1].split('</script>')[0], createContext(scope))
     // App 检查也消费已有执行器的截止/取消，不再维护一套等待器。
-    const observed = await runSource({ id: source.id, name: source.name, url: source.url, operations: { async content() {
+    const observed = await runSource({ id: source.id, name: source.name, url: source.url, operations: { async getContent() {
       if (!ready || typeof await scope.gethelp() !== 'string')
         throw new Error('App 未正确就绪')
       if (scenario && result) {
         if (result.status === 'failed')
           throw new Error('源回放失败，不作为 App 兼容通过')
-        const value = await scope[scenario.operation](...scenario.args)
+        const value = await scope[scenario.operation](...scenarioInputs(scenario.operation, scenario.args))
         if (typeof value !== 'string' || errors.length)
           throw new Error('App 返回或诊断异常')
         if (expected)
           checkContentExpectation(value, expected)
-        deepStrictEqual(['content', 'gethelp'].includes(scenario.operation) ? value : JSON.parse(value), result.data)
+        const expectedApp = APP_OPERATIONS[scenario.operation].encodeResult(result.data, source)
+        if (typeof expectedApp !== 'string')
+          throw new TypeError('场景的 App 返回应为字符串')
+        const plainText = scenario.operation === 'content' || scenario.operation === 'gethelp'
+        deepStrictEqual(plainText ? value : JSON.parse(value), plainText ? expectedApp : JSON.parse(expectedApp))
         replay!.finish()
       }
       return ''

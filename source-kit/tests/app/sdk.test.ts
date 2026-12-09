@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { AppCache, FlutterJSBridge } from '../../src/app/bridge'
+import { AppCache } from '../../src/app/bridge'
 import { installApp } from '../../src/app/install'
 import { AppBrowser, BridgeError } from '../../src/app/native'
 import { createRuntime } from '../../src/source-kit/runtime'
@@ -8,31 +8,22 @@ import { defineSource } from '../../src/source-kit/source-definition'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('浏览器命名参数与兼容入口保持原生位置及序列化', async () => {
+it('捕获页面资源时将匹配规则传给原生的资源参数', async () => {
   const callHandler = vi.fn().mockResolvedValue('result')
   vi.stubGlobal('window', { flutter_inappwebview: { callHandler } })
   const browser = new AppBrowser()
   expect(await browser.load({ url: 'https://example.com', capture: { kind: 'source', pattern: '/chapter/' } })).toBe('result')
   expect(callHandler).toHaveBeenLastCalledWith('webview', 'https://example.com', '', '', '', '{}', '', '/chapter/')
-  await new FlutterJSBridge().webViewGetOverrideUrl('url', 'script', 'html', 'body', { Referer: 'ref' }, 'pattern')
-  expect(callHandler).toHaveBeenLastCalledWith('webview', 'url', 'script', 'html', 'body', '{"Referer":"ref"}', 'pattern', '')
-  await browser.start({ url: 'url', title: 'title', intercept: true })
-  expect(callHandler).toHaveBeenLastCalledWith('startBrowserWithShouldOverrideUrlLoading', 'url', 'title', '{}')
-  await browser.open('url', { mimeType: 'text/html' })
-  expect(callHandler).toHaveBeenLastCalledWith('openurl', 'url', 'text/html')
 })
 
-it('严格 SDK 区分不可用和拒绝，兼容入口保留原兜底', async () => {
+it('原生调用区分不可用和拒绝，并保留可安全输出的诊断', async () => {
   await expect(new AppBrowser().open('url')).rejects.toMatchObject({ code: 'unavailable', handler: 'openurl' })
   const cause = new Error('private credential')
   vi.stubGlobal('window', { flutter_inappwebview: { callHandler: vi.fn().mockRejectedValue(cause) } })
-  const error = await new AppCache({ failure: 'throw' }).get('secret').catch(error => error)
+  const error = await new AppCache().get('secret').catch(error => error)
   expect(error).toBeInstanceOf(BridgeError)
   expect(error.cause).toBe(cause)
   expect(error.diagnostic()).toEqual({ code: 'call', handler: 'cache.get' })
-  expect(JSON.stringify(error.diagnostic())).not.toContain('secret')
-  await expect(new AppCache().get('secret')).resolves.toBeNull()
-  await expect(new FlutterJSBridge().openUrl('url')).resolves.toBe(false)
 })
 
 it('真实装配不会把缓存写失败当作登录成功，原生正常空返回仍允许成功', async () => {
@@ -69,7 +60,7 @@ it('真实装配不会把缓存写失败当作登录成功，原生正常空返�
 
 it('运行时缓存区分未命中、不可用和失败，实例内存独立', async () => {
   const source = defineSource({ id: 'cache', name: 'Cache', url: 'https://example.com', operations: {
-    async gethelp(ctx) {
+    async getHelp(ctx) {
       const previous = ctx.cache.memory.get('last') ?? 'cold'
       ctx.cache.memory.set('last', 'warm')
       return `${previous}/${await ctx.cache.get('key')}`
@@ -78,11 +69,46 @@ it('运行时缓存区分未命中、不可用和失败，实例内存独立', a
   const transport = { request: vi.fn() }
   const cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn() }
   const runtime = createRuntime(source, { transport, cache })
-  expect(await runtime.execute('gethelp')).toBe('cold/null')
+  expect(await runtime.execute('getHelp')).toBe('cold/null')
   cache.get.mockResolvedValue('stored')
-  expect(await runtime.execute('gethelp')).toBe('warm/stored')
-  expect(await createRuntime(source, { transport, cache }).execute('gethelp')).toBe('cold/stored')
-  await expect(createRuntime(source, { transport }).execute('gethelp')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cache' } })
+  expect(await runtime.execute('getHelp')).toBe('warm/stored')
+  expect(await createRuntime(source, { transport, cache }).execute('getHelp')).toBe('cold/stored')
+  await expect(createRuntime(source, { transport }).execute('getHelp')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cache' } })
   cache.get.mockRejectedValue(new Error('read failure'))
-  await expect(runtime.execute('gethelp')).rejects.toMatchObject({ code: 'transport', context: { field: 'cache' } })
+  await expect(runtime.execute('getHelp')).rejects.toMatchObject({ code: 'transport', context: { field: 'cache' } })
+})
+
+it('离线运行时仅调用注入的服务', async () => {
+  const url = 'https://example.com/'
+  const source = defineSource({ id: 'services', name: 'Services', url, operations: {
+    async getHelp(ctx) {
+      return await ctx.browser.load({ url })
+    },
+    async getSearchFilter(ctx) {
+      await ctx.cookie.remove(url)
+      return ''
+    },
+    async getDiscoveryFilter(ctx) {
+      await ctx.cache.remove('entry')
+      return ''
+    },
+    async login(ctx) {
+      return (await ctx.cache.getLoginInfo()) !== null
+    },
+  } })
+  const transport = { request: vi.fn() }
+  const runtime = createRuntime(source, { transport })
+  await expect(runtime.execute('getHelp')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'browser.load' } })
+  await expect(runtime.execute('getSearchFilter')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cookie.remove' } })
+  await expect(runtime.execute('getDiscoveryFilter', { url })).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cache.remove' } })
+  await expect(runtime.execute('login')).rejects.toMatchObject({ code: 'unsupported', context: { field: 'cache.getLoginInfo' } })
+  const load = vi.fn().mockResolvedValue('<html></html>')
+  const getLoginInfo = vi.fn().mockResolvedValue(null)
+  const injected = createRuntime(source, { transport, browser: { load }, cache: { getLoginInfo } })
+  await expect(injected.execute('getHelp')).resolves.toBe('<html></html>')
+  expect(load).toHaveBeenCalledWith({ url })
+  await expect(injected.execute('login')).resolves.toBe(false)
+  getLoginInfo.mockResolvedValue('{"account":"sample"}')
+  await expect(injected.execute('login')).resolves.toBe(true)
+  expect(transport.request).not.toHaveBeenCalled()
 })

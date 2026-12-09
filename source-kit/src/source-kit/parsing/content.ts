@@ -42,6 +42,8 @@ function contentNodeTextIsAd(text: string): boolean {
 interface ExtractContentOptions {
   /** 是否对内容进行净化，去除广告 */
   sanitize?: boolean
+  /** `preserve` 通过段落和换行标签保留同行图。默认在每张图后换行。 */
+  imageLayout?: 'newline' | 'preserve'
 }
 
 /**
@@ -88,7 +90,8 @@ export function extractContent(container: Q | Element, opts: ExtractContentOptio
         const src = child.getAttribute('src') || child.getAttribute('data-src') || ''
         if (src) {
           parts.push(`<img src="${src}" />`)
-          parts.push(CRLF)
+          if (opts.imageLayout !== 'preserve')
+            parts.push(CRLF)
         }
       }
       else {
@@ -106,13 +109,13 @@ export function readContent(
   ctx: SourceContext,
   document: Q,
   container: Q | string,
-  options: { sanitize?: boolean, exclude?: string } = {},
+  options: ExtractContentOptions & { exclude?: string } = {},
 ): string {
   const contentNode = typeof container === 'string' ? document.find(container) : container
   const element = contentNode.raw?.cloneNode(true) as Element | undefined
   if (options.exclude)
     element?.querySelectorAll(options.exclude).forEach(node => node.remove())
-  const text = extractContent(element ?? contentNode, { sanitize: options.sanitize })
+  const text = extractContent(element ?? contentNode, options)
   ctx.require(!contentIsFailure(document, text), 'content.text')
   return text
 }
