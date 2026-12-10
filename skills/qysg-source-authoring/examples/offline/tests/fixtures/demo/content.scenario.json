@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "sourceId": "demo",
+  "operation": "content",
+  "args": ["https://example.invalid/chapter/1"],
+  "provenance": "synthetic",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://example.invalid/chapter/1",
+        "fingerprint": "82e83bea6e1ea7ba48d34f6dd7e65ae720cfba3419b2df7ca628b0f853d0278e"
+      },
+      "charset": "utf-8",
+      "capturedAt": null,
+      "response": {
+        "method": "get",
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {},
+        "body": "",
+        "file": "content.html"
+      }
+    }
+  ]
+}

@@ -18,6 +18,12 @@ import { sourceMetaSchema, validateNodeSource } from './schemas.ts'
 
 const ID_PATTERN = /^[a-z\d]+$/i
 
+export class SourceBuildError extends Error {
+  constructor(readonly file: string, readonly phase: 'metadata' | 'identity' | 'generate', message: string, cause?: unknown) {
+    super(message, { cause })
+  }
+}
+
 async function importMeta(sourceFile: string, load: ScopedImport, defaults: ResolvedMeta): Promise<ResolvedMeta> {
   const config: SourceDefinition = (await load(pathToFileURL(sourceFile).href, import.meta.url)).default
   const result = v.safeParse(sourceMetaSchema, config, { abortEarly: true })
@@ -168,7 +174,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
         metas.push(meta)
       }
       catch (cause) {
-        throw new Error(`元数据阶段 ${file} 失败`, { cause })
+        throw new SourceBuildError(`src/${file}`, 'metadata', `元数据阶段 ${file} 失败`, cause)
       }
     }
   }
@@ -176,8 +182,9 @@ export async function buildSources(options: { outdir?: string } = {}) {
     await scope.unregister()
   }
   for (let i = 0; i < entries.length; i++) {
-    if (entries[i] !== `${metas[i].id}.ts`)
-      throw new Error(`身份校验 ${entries[i]} 失败：id 必须与文件名一致`)
+    const file = entries[i]
+    if (file !== `${metas[i].id}.ts`)
+      throw new SourceBuildError(`src/${file}`, 'identity', `身份校验 ${file} 失败：id 必须与文件名一致`)
   }
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
@@ -199,7 +206,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
         return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, buildTime, seedFiles)
       }
       catch (cause) {
-        throw new Error(`生成阶段 ${file} 失败`, { cause })
+        throw new SourceBuildError(`src/${file}`, 'generate', `生成阶段 ${file} 失败`, cause)
       }
     }))
     const errors = results.filter(result => result.status === 'rejected').map(result => result.reason)

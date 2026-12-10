@@ -15,6 +15,28 @@ pnpm add -D typescript@5.9.3 vitest@4.1.7
 
 如果 pnpm 11 安装时报告 `ERR_PNPM_IGNORED_BUILDS` 并列出 `esbuild`，运行 `pnpm approve-builds`，选中 `esbuild` 以允许其安装构建工具。
 
+需要为 Agent 安装 Skill 时，从消费项目根目录导入已安装版本的 Skill。导入后用 Skill 内的相对链接打开随包手册与示例。
+
+```sh
+npx skills add ./node_modules/@oevery/qysg-source-kit/skills/qysg-source-authoring
+```
+
+## 跑通离线示例
+
+在已安装上述依赖的空 ESM 项目中，复制随包的 [正文示例](../examples/offline/)。示例提供项目配置、最小 `getContent`、合成 HTML 响应、场景和一条正文断言。复制后去掉测试文件的 `.example` 后缀，让 Vitest 发现项目里的测试。
+
+```sh
+cp -R ./node_modules/@oevery/qysg-source-kit/skills/qysg-source-authoring/examples/offline/. .
+mv tests/sources/demo.test.ts.example tests/sources/demo.test.ts
+pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
+pnpm exec qysg source verify demo
+pnpm exec qysg build
+```
+
+回放返回 `success`，`data` 为 `第一章`。验证返回 `passed`，包含一条测试和一次生成 HTML 的正文回放。构建生成 `dist/html/demo.html`、`dist/json/demo.json` 和 `dist/json/all.json`。示例使用保留域名与合成响应，采用默认验证模式；`--require-evidence` 用于核验有完整实录和独立预期的场景。
+
+## 配置自己的项目
+
 在项目根目录创建 `qysg.config.ts`。`baseUrl` 是部署后提供 HTML 和 JSON 的地址，`homepage` 用于 App 帮助。可按需设置 `defaultUserAgent`，构建和回放会使用同一默认 UA。
 
 ```ts

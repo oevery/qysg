@@ -346,9 +346,49 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     writeFileSync(sourceTest, testBefore.replace('独立样本书', '错误预期'))
     const badExpected = run(project, verify)
     expect(badExpected.exit).toBe(1)
-    expect(badExpected.report.checks.find(check => check.name === 'source-tests').status).toBe('failed')
+    expect(badExpected.report.checks.find(check => check.name === 'source-tests')).toMatchObject({ status: 'failed' })
+    expect(badExpected.report.checks.find(check => check.name === 'source-tests')).not.toHaveProperty('details')
     expect(badExpected.report.checks.find(check => check.name === 'app').status).toBe('passed')
   }, 60000)
+
+  it('verify --details 定位类型、断言和另一源的构建失败', () => {
+    const { project, sourceFile, testFile, verify } = contentSandbox()
+    const source = readFileSync(sourceFile, 'utf8')
+    writeFileSync(sourceFile, `const typeProbe: number = 'type-probe-input'
+void typeProbe
+${source}`)
+    writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('独立确认的正文。', 'assertion-probe-input'))
+    writeFileSync(join(project, 'src/other.ts'), source.replace('id: \'demo\'', 'id: \'wrongid\''))
+
+    const { exit, report } = run(project, [...verify, '--details'])
+    expect(exit).toBe(1)
+    expect(report.status).toBe('failed')
+    expect(report.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'project-types', status: 'failed', details: { file: 'src/demo.ts', line: 1, column: 7, code: 'TS2322' } }),
+      expect.objectContaining({ name: 'source-tests', status: 'failed', details: { file: 'tests/sources/demo.test.ts', test: '正文符合独立预期' } }),
+      expect.objectContaining({ name: 'build', status: 'failed', details: { file: 'src/other.ts', phase: 'identity' } }),
+      expect.objectContaining({ name: 'app', status: 'skipped' }),
+    ]))
+    expect(JSON.stringify(report)).not.toContain('type-probe-input')
+    expect(JSON.stringify(report)).not.toContain('assertion-probe-input')
+  }, 15000)
+
+  it('目标源无法加载时，verify --details 仍保留语法错误的位置', () => {
+    const { project, sourceFile, verify } = contentSandbox()
+    writeFileSync(sourceFile, `export const broken = ;\n${readFileSync(sourceFile, 'utf8')}`)
+
+    const { exit, report } = run(project, [...verify, '--details'])
+    expect(exit).toBe(1)
+    expect(report.status).toBe('failed')
+    expect(report.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'project-types', status: 'failed', details: { file: 'src/demo.ts', line: 1, column: 23, code: 'TS1109' } }),
+      expect.objectContaining({ name: 'source-load', status: 'failed', diagnostic: { code: 'operation', field: 'source.file' } }),
+      ...['source-tests', 'replay', 'build', 'app'].map(name =>
+        expect.objectContaining({ name, status: 'skipped', diagnostic: { code: 'dependency', field: 'source-load' } }),
+      ),
+    ]))
+    expect(report.runs).toEqual([])
+  }, 15000)
 
   it('verify 缺少源测试和默认场景时分别报告缺项', () => {
     const { project, testFile } = contentSandbox()

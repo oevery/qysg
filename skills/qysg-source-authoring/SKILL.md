@@ -5,7 +5,7 @@ description: 使用 @oevery/qysg-source-kit 编写和修复轻悦时光书源，
 
 # 开发轻悦时光书源
 
-找到含 `qysg.config.ts` 的书源项目。以下路径和命令以独立项目为基准。首次配置、生成骨架或构建订阅时，读[作者入门](references/getting-started.md)。
+找到含 `qysg.config.ts` 的书源项目。以下路径和命令以独立项目为基准。首次配置或生成骨架时，读[作者入门](references/getting-started.md)。需要先跑通完整验证时，在空项目复制[离线示例](references/getting-started.md#跑通离线示例)。
 
 在 qysg 仓内，书源项目位于 `sources/`。从仓库根目录运行命令时，源、测试和场景路径加 `sources/` 前缀，`pnpm exec qysg source …` 写作 `pnpm --silent source …`。仓库的 `sources/README.md` 按站点列出了实例，公共运行时与 App 桥接的归属见根 `CONTEXT.md`。
 
@@ -23,6 +23,6 @@ description: 使用 @oevery/qysg-source-kit 编写和修复轻悦时光书源，
 
 ## 材料不足时
 
-先用已有响应或离线 `source import`。需要补采时，按已获授权的站点和操作采样，原始材料放在项目忽略目录。qysg 仓内使用 `sources/tests/fixtures/imports/`，采样和冻结分别见仓库的 `docs/guides/sampling.md` 和 `docs/guides/fixtures.md`。
+先用已有响应。只有 HTML 或 DOM 时，可以离线 `source import` 留存素材；需要回放或冻结时，按[离线验证手册](references/offline-verification.md#准备回归材料)补齐对应场景和证据。需要补采时，按已获授权的站点和操作采样，原始材料放在项目忽略目录。qysg 仓内使用 `sources/tests/fixtures/imports/`，采样和冻结分别见仓库的 `docs/guides/sampling.md` 和 `docs/guides/fixtures.md`。
 
 需要长期保留新回归时，按[离线验证手册](references/offline-verification.md)固定 fixture。报告通过、失败、跳过数量与覆盖缺口，分别标明离线回归、在线访问和 App 实机的实际结果。

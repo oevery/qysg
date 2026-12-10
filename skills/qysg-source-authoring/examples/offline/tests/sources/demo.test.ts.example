@@ -1,0 +1,10 @@
+import { loadScenario, runSource } from '@oevery/qysg-source-kit/testing'
+import { expect, it } from 'vitest'
+import source from '../../src/demo.js'
+
+it('提取正文并排除章节导航', async () => {
+  const scenario = loadScenario('tests/fixtures/demo/content.scenario.json')
+  const result = await runSource(source, scenario.operation, scenario.args, { scenario })
+  expect(result.status).toBe('success')
+  expect(result.data).toBe('第一章')
+})

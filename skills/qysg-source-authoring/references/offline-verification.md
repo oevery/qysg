@@ -18,9 +18,9 @@ pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid
 
 ## 准备回归材料
 
-只有页面文件时，可用 `pnpm exec qysg source import ./page.html --outdir ./candidate` 离线导入。候选进入正式回归前，先脱敏，并独立核对书名、链接、章节顺序或正文范围。保留历史材料和失败记录，未知的请求信息留空。仅有渲染 DOM 时，将其标为 DOM，回放仍需要按实际次序取得请求和响应。
+只有页面文件时，可用 `pnpm exec qysg source import ./page.html --outdir ./candidate` 离线留存。输出的 `path` 是候选目录，里面的 `sample.json` 记录素材和已知元数据。回放需要完整场景，其中包含源、操作、输入、请求指纹和按次序排列的响应。可参照[合成正文场景](../examples/offline/tests/fixtures/demo/content.scenario.json)核对字段。仅有渲染 DOM 时，将其标为 DOM，保留未知项，响应材料按实际采集情况补齐。
 
-需要冻结已整理的候选时，先用 `pnpm exec qysg source fixture ./candidate/sample.json --name content-example --preview` 核对，候选路径取自 import 的实际输出。材料齐全后去掉 `--preview` 写入正式目录。导入和录制的候选不默认提交。
+要用 `fixture` 冻结正文回归，先准备和脱敏证据清单、响应、场景和独立预期。预期来自单独观察的正文范围，场景和预期引用清单内带 SHA-256 的材料。qysg 仓库的[样本指南](https://github.com/oevery/qysg/blob/main/docs/guides/fixtures.md#agent-材料清单与-fixture-冻结)有完整清单示例。运行 `pnpm exec qysg source import ./evidence/sample.json --format evidence`，取实际返回的 `path`，将其中的 `sample.json` 传给 `pnpm exec qysg source fixture <清单路径> --name content-example --preview`。预览通过后去掉 `--preview` 写入正式目录。原始材料和失败记录留在候选目录。
 
 ## 检查结果
 
@@ -32,3 +32,5 @@ pnpm exec qysg source verify demo
 ```
 
 `verify` 汇总类型、目标源测试、场景回放和实际生成 HTML 的 App 出口检查。`--scenario` 可缩小回放和对应出口的检查范围。需要完整实录和可执行的独立预期时，选定场景并加 `--require-evidence`。证据缺失返回 `incomplete`，核对不符返回 `failed`。在线站点状态和 App 实机体验按实际执行情况单独记录。
+
+失败时可加 `--details`。报告的 `checks[].details` 在可定位时给出首个 TypeScript 诊断的文件、行列和编号，失败测试文件与首个用例名，或构建失败的配置、源文件和阶段。要查看完整工具输出，运行失败项的 `command`；构建可用 `pnpm exec qysg build --outdir <专用目录>` 单独复现。

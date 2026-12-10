@@ -6,13 +6,15 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { SourceError } from '../source-kit/errors.ts'
-import { buildSources } from './build.ts'
+import { SourceDefinitionError } from '../source-kit/source-definition.ts'
+import { buildSources, SourceBuildError } from './build.ts'
+import { ProjectConfigError } from './config.ts'
 import { checkContentExpectation, EvidenceError, scenarioEvidence } from './evidence.ts'
 import { FIXTURES_DIR, ROOT } from './paths.ts'
 import { loadSource } from './record.ts'
@@ -22,9 +24,17 @@ import { loadScenario } from './samples.ts'
 interface Check {
   name: string
   status: 'passed' | 'failed' | 'skipped'
-  diagnostic?: { code: string, field?: string }
+  diagnostic?: { code: string, field?: string, replacement?: string }
   command?: string
   counts?: { passed: number, failed: number, skipped: number }
+  details?: {
+    file?: string
+    line?: number
+    column?: number
+    code?: string
+    test?: string
+    phase?: string
+  }
 }
 
 function tool(file: string, args: string[], signal?: AbortSignal): Promise<{ ok: boolean, stdout: string }> {
@@ -32,6 +42,16 @@ function tool(file: string, args: string[], signal?: AbortSignal): Promise<{ ok:
     const child = execFile(process.execPath, [file, ...args], { cwd: ROOT, signal, timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => resolve({ ok: !error, stdout }))
     child.stdin?.end()
   })
+}
+
+function typeFailure(stdout: string, configFile: string): Check['details'] {
+  const match = /^(?:(.+)\((\d+),(\d+)\): )?error (TS\d+):/m.exec(stdout)
+  if (!match)
+    return { file: configFile }
+  const [, file, line, column, code] = match
+  return file
+    ? { file: relative(ROOT, resolve(ROOT, file)), line: Number(line), column: Number(column), code }
+    : { file: configFile, code }
 }
 
 export function summarizeSourceTests(ok: boolean, report: { numPassedTests: number, numFailedTests: number, numPendingTests: number, numTodoTests: number }): Pick<Check, 'counts' | 'status'> {
@@ -114,10 +134,21 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
 
 /** 组合现有检查，不安装工具、不联网采样，构建仅写专用临时目录。 */
 export async function verifySource(id: string, options: RunOptions & { scenarioFiles?: string[], details?: boolean, requireEvidence?: boolean } = {}) {
-  const source = await loadSource(id)
   const checks: Check[] = []
   const runs: { file: string, result: RunResult, scenario: Scenario, evidence?: EvidenceReport, expectation?: ContentExpectation }[] = []
   const cancelled = () => options.signal?.aborted === true
+  function report() {
+    const status = cancelled() || checks.some(check => check.status === 'failed') ? 'failed' : checks.some(check => check.status === 'skipped') ? 'incomplete' : 'passed'
+    return {
+      version: 1,
+      sourceId: id,
+      status,
+      ...(cancelled() ? { diagnostic: { code: 'cancelled', field: 'verify.signal' } } : {}),
+      checks,
+      runs: runs.map(({ file, result, evidence }) => ({ file, ...summarizeRun(result), evidence, ...(options.details ? { data: result.data } : {}) })),
+      limits: ['仅回放列出的场景；解析语义由源测试及已关联的独立预期保障。', 'App 为本地桥接契约检查，不代表真实站点、原生登录或设备验收。'],
+    }
+  }
   const resolveTool = createRequire(join(ROOT, 'package.json')).resolve
   const configs = existsSync(join(ROOT, 'tsconfig.runtime.json')) && existsSync(join(ROOT, 'tsconfig.node.json'))
     ? ['runtime', 'node']
@@ -128,19 +159,61 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
       checks.push({ name, status: 'skipped', diagnostic: { code: 'cancelled', field: name } })
       continue
     }
-    const result = await tool(resolveTool('typescript/bin/tsc'), ['-p', config === 'project' ? 'tsconfig.json' : `tsconfig.${config}.json`], options.signal)
-    checks.push({ name, status: result.ok ? 'passed' : 'failed', command: config === 'project' ? 'pnpm exec tsc -p tsconfig.json' : `pnpm typecheck:${config === 'runtime' ? 'runtime' : 'tools'}`, ...(!result.ok ? { diagnostic: { code: cancelled() ? 'cancelled' : 'tool', field: name } } : {}) })
+    const configFile = config === 'project' ? 'tsconfig.json' : `tsconfig.${config}.json`
+    const result = await tool(resolveTool('typescript/bin/tsc'), ['-p', configFile, '--pretty', 'false'], options.signal)
+    const check: Check = { name, status: result.ok ? 'passed' : 'failed', command: config === 'project' ? 'pnpm exec tsc -p tsconfig.json' : `pnpm typecheck:${config === 'runtime' ? 'runtime' : 'tools'}` }
+    if (!result.ok) {
+      check.diagnostic = { code: cancelled() ? 'cancelled' : 'tool', field: name }
+      if (options.details && !cancelled())
+        check.details = typeFailure(result.stdout, configFile)
+    }
+    checks.push(check)
+  }
+  let source: SourceDefinition | undefined
+  if (!cancelled()) {
+    try {
+      source = await loadSource(id)
+    }
+    catch (error) {
+      const diagnostic = error instanceof SourceDefinitionError
+        ? { code: 'operation', field: error.field, replacement: error.replacement }
+        : { code: 'operation', field: 'source.file' }
+      checks.push({ name: 'source-load', status: 'failed', diagnostic })
+    }
+  }
+  if (!source) {
+    for (const name of ['source-tests', 'replay', 'build', 'app']) {
+      const diagnostic = cancelled() ? { code: 'cancelled', field: name } : { code: 'dependency', field: 'source-load' }
+      checks.push({ name, status: 'skipped', diagnostic })
+    }
+    return report()
   }
   const test = `tests/sources/${id}.test.ts`
+  const testCommand = `pnpm exec vitest run ${test}`
   if (!existsSync(join(ROOT, test)) || cancelled()) {
-    checks.push({ name: 'source-tests', status: 'skipped', command: `pnpm exec vitest run ${test}`, diagnostic: { code: cancelled() ? 'cancelled' : 'missing', field: test } })
+    checks.push({ name: 'source-tests', status: 'skipped', command: testCommand, diagnostic: { code: cancelled() ? 'cancelled' : 'missing', field: test } })
   }
   else {
     const result = await tool(join(dirname(resolveTool('vitest/package.json')), 'vitest.mjs'), ['run', test, '--reporter=json'], options.signal)
+    const check: Check = { name: 'source-tests', status: 'failed', command: testCommand }
     try {
-      checks.push({ name: 'source-tests', ...summarizeSourceTests(result.ok, JSON.parse(result.stdout)), command: `pnpm exec vitest run ${test}` })
+      const report: Parameters<typeof summarizeSourceTests>[1] & {
+        testResults?: { name: string, status: string, assertionResults: { status: string, fullName: string }[] }[]
+      } = JSON.parse(result.stdout)
+      Object.assign(check, summarizeSourceTests(result.ok, report))
+      if (options.details && check.status === 'failed' && !cancelled()) {
+        const suite = report.testResults?.find(suite => suite.status === 'failed')
+        const failed = suite?.assertionResults.find(assertion => assertion.status === 'failed')
+        check.details = { file: suite ? relative(ROOT, resolve(ROOT, suite.name)) : test, test: failed?.fullName.trim() }
+      }
     }
-    catch { checks.push({ name: 'source-tests', status: 'failed', diagnostic: { code: cancelled() ? 'cancelled' : 'tool', field: test } }) }
+    catch {
+      check.status = 'failed'
+      check.diagnostic = { code: cancelled() ? 'cancelled' : 'tool', field: test }
+      if (options.details && !cancelled())
+        check.details = { file: test }
+    }
+    checks.push(check)
   }
   const directory = join(FIXTURES_DIR, id)
   const files = options.scenarioFiles ?? (existsSync(directory) ? readdirSync(directory).filter(file => file.endsWith('.scenario.json')).sort().map(file => join(directory, file)) : [])
@@ -211,12 +284,19 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
       }
       catch (error) { checks.push({ name: 'app', status: 'failed', diagnostic: { code: cancelled() ? 'cancelled' : error instanceof SourceError ? error.code : 'contract', field: 'app.output' } }) }
     }
-    catch {
-      checks.push({ name: 'build', status: 'failed', diagnostic: { code: 'build', field: 'artifacts' } })
+    catch (error) {
+      const check: Check = { name: 'build', status: 'failed', diagnostic: { code: 'build', field: 'artifacts' } }
+      if (options.details) {
+        const failure = error instanceof AggregateError ? error.errors[0] : error
+        if (failure instanceof SourceBuildError)
+          check.details = { file: failure.file, phase: failure.phase }
+        else if (failure instanceof ProjectConfigError)
+          check.details = { file: 'qysg.config.ts', phase: 'config', code: failure.field }
+      }
+      checks.push(check)
       checks.push({ name: 'app', status: 'skipped', diagnostic: { code: 'dependency', field: 'build' } })
     }
     finally { rmSync(temp, { recursive: true, force: true }) }
   }
-  const status = cancelled() || checks.some(check => check.status === 'failed') ? 'failed' : checks.some(check => check.status === 'skipped') ? 'incomplete' : 'passed'
-  return { version: 1, sourceId: id, status, ...(cancelled() ? { diagnostic: { code: 'cancelled', field: 'verify.signal' } } : {}), checks, runs: runs.map(({ file, result, evidence }) => ({ file, ...summarizeRun(result), evidence, ...(options.details ? { data: result.data } : {}) })), limits: ['仅回放列出的场景；解析语义由源测试及已关联的独立预期保障。', 'App 为本地桥接契约检查，不代表真实站点、原生登录或设备验收。'] }
+  return report()
 }

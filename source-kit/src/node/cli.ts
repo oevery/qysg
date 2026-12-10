@@ -28,7 +28,7 @@ const help = {
   operations: commandOperations,
   budget: { requestMs: 10000, operationMs: 30000, maxPages: 100, flags: ['--request-ms', '--operation-ms', '--max-pages'] },
   exits: { success: 0, failedOrIncomplete: 1, cancelled: 130 },
-  notes: ['run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。', 'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。', '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。', 'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。', 'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果。'],
+  notes: ['run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。', 'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。', '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。', 'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。', 'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果和 verify 失败的位置。'],
 }
 
 /** 参数、JSON 与退出码属于入口；业务调用既有服务。 */
