@@ -382,7 +382,7 @@
       "source": "artifacts",
       "target": "hosting",
       "type": "独立发布",
-      "description": "示例工作流在 main 的产物输入变更或手动运行后校验并上传 dist 至 Cloudflare Pages，独立于核心包的标签发布。",
+      "description": "main 的 CI 通过检查后构建 dist，仅在产物对应当前分支头时上传至 Cloudflare Pages，独立于核心包的标签发布。",
       "label": "独立发布"
     },
     {

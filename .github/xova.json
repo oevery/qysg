@@ -6,14 +6,26 @@
     "install-command": "pnpm install --frozen-lockfile",
     "cache": { "pnpm": "pnpm-lock.yaml" }
   },
-  "code": {
-    "check-command": "pnpm -w lint && pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w test"
+  "checks": {
+    "full": "pnpm -w lint && pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w test"
   },
   "npm": {
     "package-manager": "pnpm",
     "tag-prefix": "source-kit@",
     "verify-command": "pnpm run prepack",
-    "package-verify-command": "pnpm run test:pack",
-    "environment-name": "npm-publish"
+    "tarball-verify-command": "pnpm run test:pack",
+    "environment": "npm-publish"
+  },
+  "artifact": {
+    "provider": "cloudflare-pages",
+    "project-name": "qysg",
+    "component": "qysg",
+    "deployment-branch": "main",
+    "working-directory": ".",
+    "check-command": ":",
+    "build-command": "pnpm build",
+    "output-directory": "dist",
+    "environment": "cloudflare-pages",
+    "concurrency-group": "cloudflare-pages-qysg-production"
   }
 }
