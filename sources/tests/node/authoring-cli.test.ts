@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { generateTemplate } from '../../../source-kit/src/node/new'
 import { summarizeSourceTests } from '../../../source-kit/src/node/verify'
 import { createRuntime } from '../../../source-kit/src/source-kit/runtime'
+import { runNode } from '../../../source-kit/tests/node/process'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 import { exchange } from '../sources/scenarios'
 
@@ -25,9 +26,7 @@ function sandbox() {
 }
 
 function run(project: string, args: string[], command = 'source') {
-  const child = spawnSync(process.execPath, ['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], { cwd: project, encoding: 'utf8', input: '', timeout: 30000 })
-  expect(child.error).toBeUndefined()
-  expect(child.signal).toBeNull()
+  const child = runNode(['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], project, 30000)
   return { exit: child.status, report: JSON.parse(child.stdout), stderr: child.stderr }
 }
 

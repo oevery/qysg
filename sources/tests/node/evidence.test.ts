@@ -1,11 +1,11 @@
 // @vitest-environment node
 
 import { Buffer } from 'node:buffer'
-import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runNode } from '../../../source-kit/tests/node/process'
 import { copyTestProject, exampleRoot, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
 const projects = temporaryDirectories('qysg-evidence-')
@@ -22,9 +22,7 @@ function sandbox() {
   return project
 }
 function run(project: string, args: string[], preload?: string) {
-  const child = spawnSync(process.execPath, [...(preload ? ['--import', preload] : []), '--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'source', ...args], { cwd: project, encoding: 'utf8', input: '', timeout: 30000 })
-  expect(child.error).toBeUndefined()
-  expect(child.signal).toBeNull()
+  const child = runNode([...(preload ? ['--import', preload] : []), '--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'source', ...args], project, 30000)
   return { exit: child.status, report: JSON.parse(child.stdout), stderr: child.stderr }
 }
 function candidate(project: string, partial = false) {
@@ -88,7 +86,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(hash(readFileSync(frozen))).toBe(original)
     const expected = JSON.parse(readFileSync(join(output, 'chapter.expected.json'), 'utf8'))
     for (const [file, digest] of Object.entries(expected.responseSha256)) expect(hash(readFileSync(join(output, file)))).toBe(digest)
-  })
+  }, 60000)
 
   it('摘要篡改、路径逃逸和源身份冲突均被拒绝，原输入保持不变', () => {
     const project = sandbox()

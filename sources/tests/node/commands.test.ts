@@ -1,15 +1,16 @@
 // @vitest-environment node
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runNode } from '../../../source-kit/tests/node/process'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
 const projects = temporaryDirectories('qysg-commands-')
 const pages: Window[] = []
+const cliTimeout = 20000
 
 afterEach(async () => {
   await Promise.all(pages.splice(0).map(page => page.happyDOM.close()))
@@ -25,17 +26,11 @@ function sandbox() {
 }
 
 function run(project: string, command: string, args: string[] = []) {
-  const result = spawnSync(process.execPath, ['--import', 'tsx', '--import', './boundary.mjs', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], {
-    cwd: project,
-    encoding: 'utf8',
-    timeout: 20000,
-  })
-  expect(result.error).toBeUndefined()
-  expect(result.signal).toBeNull()
+  const result = runNode(['--import', 'tsx', '--import', './boundary.mjs', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], project, cliTimeout)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
-describe('迁移后的薄命令入口', () => {
+describe('迁移后的薄命令入口', { timeout: cliTimeout + 5000 }, () => {
   it.each([
     ['GET', false, false],
     ['POST', true, true],
@@ -105,20 +100,20 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
     expect(duplicate.status).not.toBe(0)
     expect(duplicate.log).toContain('已存在')
     expect(readFileSync(join(project, 'src/demo.ts'), 'utf8')).toBe(before)
-  })
+  }, 3 * cliTimeout + 5000)
 
-  it('批量录制跳过未配置的源，明确指定源时报告种子校验和加载错误', () => {
-    const project = sandbox()
-    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
-    const seedPath = join(project, 'tests/seeds/demo.ts')
-    const seeds = `export default {
+  const validSeeds = `export default {
     search: { keyword: '中文', page: 2 },
     getBook: { bookUrl: 'https://example.com/book/1' },
     getChapters: { tocUrl: 'https://example.com/toc/1' },
     getContent: { chapterId: 'https://example.com/read/1' },
     browse: { url: 'https://example.com/list/{{page}}', page: 1 },
 }`
-    writeFileSync(seedPath, seeds)
+  function recordingProject(seeds: string | undefined) {
+    const project = sandbox()
+    mkdirSync(join(project, 'tests/seeds'), { recursive: true })
+    if (seeds !== undefined)
+      writeFileSync(join(project, 'tests/seeds/demo.ts'), seeds)
     writeFileSync(join(project, 'src/demo.ts'), `
 import { defineSource } from '@oevery/qysg-source-kit'
 export default defineSource({
@@ -132,7 +127,6 @@ export default defineSource({
   },
 })
 `)
-    writeFileSync(join(project, 'src/optional.ts'), `export default { id: 'optional', name: '未配置种子', url: 'https://example.com', operations: {} }`)
     writeFileSync(join(project, 'boundary.mjs'), `
 import { writeFileSync } from 'node:fs'
 const calls = []
@@ -142,6 +136,12 @@ globalThis.fetch = async (url, options) => {
 }
 process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
 `)
+    return project
+  }
+
+  it('批量录制跳过未配置的源并写入各操作响应', () => {
+    const project = recordingProject(validSeeds)
+    writeFileSync(join(project, 'src/optional.ts'), `export default { id: 'optional', name: '未配置种子', url: 'https://example.com', operations: {} }`)
     const result = run(project, 'record')
     expect(result.status, result.log).toBe(0)
     const calls = JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))
@@ -156,24 +156,21 @@ process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
     expect(records).toHaveLength(5)
     for (const [index, record] of records.entries())
       expect(readFileSync(join(record.path, 'response-1.html'), 'utf8')).toBe(`<p>已录制 ${calls[index].url}</p>`)
+  })
 
+  it.each([
+    ['旧操作名', validSeeds.replace('getBook:', 'info:'), { field: 'testSeeds.info', replacement: 'testSeeds.getBook' }],
+    ['旧参数名', validSeeds.replace('getBook: { bookUrl:', 'getBook: { url:'), { field: 'testSeeds.getBook.bookUrl' }],
+    ['语法错误', 'export default {', { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
+    ['文件缺失', undefined, { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
+  ] as const)('明确指定源时，种子%s报告诊断且无请求或产物', (_, seeds, diagnostic) => {
+    const project = recordingProject(seeds)
     const invalidOutput = join(project, 'invalid-recordings')
-    for (const [input, diagnostic] of [
-      [seeds.replace('getBook:', 'info:'), { field: 'testSeeds.info', replacement: 'testSeeds.getBook' }],
-      [seeds.replace('getBook: { bookUrl:', 'getBook: { url:'), { field: 'testSeeds.getBook.bookUrl' }],
-      ['export default {', { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
-      [undefined, { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
-    ] as const) {
-      if (input === undefined)
-        rmSync(seedPath)
-      else
-        writeFileSync(seedPath, input)
-      const invalid = run(project, 'record', ['demo', '--outdir', invalidOutput])
-      expect(invalid.status).toBe(1)
-      expect(JSON.parse(invalid.log.split('\n')[0])).toMatchObject({ diagnostic: { code: 'operation', ...diagnostic } })
-      expect(JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))).toEqual([])
-      expect(existsSync(invalidOutput)).toBe(false)
-    }
+    const invalid = run(project, 'record', ['demo', '--outdir', invalidOutput])
+    expect(invalid.status, invalid.log).toBe(1)
+    expect(JSON.parse(invalid.log.split('\n')[0])).toMatchObject({ diagnostic: { code: 'operation', ...diagnostic } })
+    expect(JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))).toEqual([])
+    expect(existsSync(invalidOutput)).toBe(false)
   })
 
   it('缺失或非法 ID 非零退出，导入服务不创建交互或网络 I/O', () => {
@@ -185,7 +182,7 @@ readline.createInterface = () => { throw new Error('不应创建交互') }
 syncBuiltinESMExports()
 globalThis.fetch = async () => { throw new Error('不应联网') }
 `)
-    const imported = spawnSync(process.execPath, ['--import', 'tsx', '--import', './boundary.mjs', '--input-type=module', '-e', 'await import(\'@oevery/qysg-source-kit/cli\')'], { cwd: project, encoding: 'utf8' })
+    const imported = runNode(['--import', 'tsx', '--import', './boundary.mjs', '--input-type=module', '-e', 'await import(\'@oevery/qysg-source-kit/cli\')'], project, cliTimeout)
     expect(imported.status, imported.stderr).toBe(0)
     for (const args of [[], ['../escape']]) {
       const invalid = run(project, 'new', args)
@@ -193,5 +190,5 @@ globalThis.fetch = async () => { throw new Error('不应联网') }
       expect(invalid.log).toMatch(/用法|只能包含/)
     }
     expect(existsSync(join(project, 'tests'))).toBe(false)
-  })
+  }, 3 * cliTimeout + 5000)
 })

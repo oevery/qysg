@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +11,7 @@ import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '../../../source-kit/src/app/bridge'
 import { replayTransport } from '../../../source-kit/src/node/run'
+import { runNode } from '../../../source-kit/tests/node/process'
 import { assertRecordedResult, recordedCases } from '../sources/recorded'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -42,8 +42,9 @@ function distFingerprint() {
 beforeAll(() => {
   distBefore = distFingerprint()
   outputDir = mkdtempSync(join(tmpdir(), 'qysg-app-runtime-'))
-  execFileSync(process.execPath, ['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', '--outdir', outputDir], { cwd: root })
-})
+  const result = runNode(['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', '--outdir', outputDir], root, 20000)
+  expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
+}, 25000)
 
 afterEach(async () => {
   vi.unstubAllGlobals()

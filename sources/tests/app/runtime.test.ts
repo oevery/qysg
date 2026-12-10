@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { execFileSync } from 'node:child_process'
 import { defineSource } from '@oevery/qysg-source-kit'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FlutterJSBridge } from '../../../source-kit/src/app/bridge'
 import { installApp } from '../../../source-kit/src/app/install'
+import { runNode } from '../../../source-kit/tests/node/process'
 
 const meta = { id: 'contract', name: '契约', url: 'https://example.com' }
 
@@ -59,8 +59,9 @@ describe('源契约与 App 适配', () => {
       'await import("../source-kit/src/app/bridge.ts");',
       'if (keys.some((key, index) => globalThis[key] !== before[index])) throw new Error("unexpected globals");',
     ].join('\n')
-    expect(() => execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], { cwd: new URL('../../', import.meta.url) })).not.toThrow()
-  })
+    const result = runNode(['--import', 'tsx', '--input-type=module', '-e', script], new URL('../../', import.meta.url), 10000)
+    expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
+  }, 15000)
 
   it('正式适配透传 search env、chapter bookurl、content bookurl/index', async () => {
     const target: Record<string, any> = { flutter_inappwebview: { callHandler: vi.fn().mockResolvedValue(null) } }

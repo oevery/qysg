@@ -1,17 +1,21 @@
 // @vitest-environment node
 
-import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { runNode } from './process'
 import { copyTestProject, temporaryDirectories } from './project'
 
 const projects = temporaryDirectories('qysg-build-test-')
+const fixtures = temporaryDirectories('qysg-build-fixture-')
+const buildTimeout = 20000
+let previousOutput: string
 
 afterEach(() => projects.cleanup())
+afterAll(() => fixtures.cleanup())
 
 function source(id: string, overrides: Record<string, unknown> = {}) {
   return `import { defineSource } from '@oevery/qysg-source-kit'
@@ -22,20 +26,17 @@ export default defineSource({
 `
 }
 
-function sandbox(alphaOverrides: Record<string, unknown> = {}, { previous = true } = {}) {
-  const project = projects.create()
+function sandbox({ previous = true, directories = projects } = {}) {
+  const project = directories.create()
   copyTestProject(project, ['src', 'qysg.config.ts', 'package.json', 'tsconfig.json'], true)
   rmSync(join(project, 'src'), { recursive: true })
   mkdirSync(join(project, 'src'))
-  writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha', alphaOverrides))
+  writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha'))
   writeFileSync(join(project, 'src', 'beta.ts'), source('beta'))
 
   const output = join(project, 'dist')
-  if (previous) {
-    const initial = build(project)
-    expect(initial.status, initial.log).toBe(0)
-    writeFileSync(join(output, 'obsolete.txt'), '成功时应移除，失败时应保留')
-  }
+  if (previous)
+    cpSync(previousOutput, output, { recursive: true })
 
   return { project, output }
 }
@@ -103,35 +104,38 @@ syncBuiltinESMExports();
 `)
     imports.push('--import', preload)
   }
-  const result = spawnSync(process.execPath, [...imports, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', ...options.args ?? []], {
-    cwd: project,
-    encoding: 'utf8',
-    timeout: 20000,
-  })
-  expect(result.error).toBeUndefined()
-  expect(result.signal).toBeNull()
+  const result = runNode([...imports, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', ...options.args ?? []], project, buildTimeout)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
-describe('真实构建入口的产物完整性', () => {
-  it('旧键和原生保留函数不能绕过构建校验，也不会替换现有产物', () => {
+describe('真实构建入口的产物完整性', { timeout: buildTimeout + 5000 }, () => {
+  beforeAll(() => {
+    const { project, output } = sandbox({ previous: false, directories: fixtures })
+    const initial = build(project)
+    expect(initial.status, initial.log).toBe(0)
+    writeFileSync(join(output, 'obsolete.txt'), '成功时应移除，失败时应保留')
+    previousOutput = output
+  }, buildTimeout + 5000)
+
+  it.each([
+    ['旧版发现操作', 'getfinds: async () => []', 'operations.getfinds，请使用 operations.getDiscoveryEntries'],
+    ['原生保留导航函数', 'shouldOverrideUrlLoading: async () => false', 'operations.shouldOverrideUrlLoading，请使用 operations.shouldAllowNavigation'],
+    ['非函数操作', 'getBook: false', 'operations.getBook'],
+  ])('%s不能绕过构建校验，也不会替换现有产物', (_, operation, diagnostic) => {
     const { project, output } = sandbox()
     const previous = fingerprint(output)
-    const invalidOperations = [
-      ['getfinds: async () => []', 'operations.getfinds，请使用 operations.getDiscoveryEntries'],
-      ['shouldOverrideUrlLoading: async () => false', 'operations.shouldOverrideUrlLoading，请使用 operations.shouldAllowNavigation'],
-      ['getBook: false', 'operations.getBook'],
-    ]
-    for (const [operation, diagnostic] of invalidOperations) {
-      writeFileSync(join(project, 'src', 'alpha.ts'), `export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: { ${operation} } }`)
-      const result = build(project)
-      expect(result.status).toBe(1)
-      expect(result.log).toContain(`alpha: ${diagnostic}`)
-      expect(fingerprint(output)).toBe(previous)
-    }
+    writeFileSync(join(project, 'src', 'alpha.ts'), `export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: { ${operation} } }`)
+    const result = build(project)
+    expect(result.status, result.log).toBe(1)
+    expect(result.log).toContain(`alpha: ${diagnostic}`)
+    expect(fingerprint(output)).toBe(previous)
   })
 
-  it('拒绝 App 内嵌种子和种子导入，包括指向目录外的符号链接', () => {
+  it.each([
+    ['内嵌种子', 'testSeeds，请使用 tests/seeds/alpha.ts'],
+    ['直接导入种子', 'App 书源不能导入 tests/seeds'],
+    ['通过符号链接导入种子', 'App 书源不能导入 tests/seeds'],
+  ])('拒绝%s，保留旧产物', (kind, diagnostic) => {
     const { project, output } = sandbox()
     const previous = fingerprint(output)
     mkdirSync(join(project, 'tests/seeds'), { recursive: true })
@@ -141,23 +145,20 @@ describe('真实构建入口的产物完整性', () => {
 export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: {
   async getHelp() { return seeds.getBook.bookUrl },
 } }`
-    const rejectsBuild = (definition: string, diagnostic: string) => {
-      writeFileSync(join(project, 'src', 'alpha.ts'), definition)
-      const result = build(project)
-      expect(result.status).toBe(1)
-      expect(result.log).toContain(diagnostic)
-      expect(fingerprint(output)).toBe(previous)
+    if (kind === '通过符号链接导入种子') {
+      const shared = join(project, 'recording.ts')
+      renameSync(seeds, shared)
+      symlinkSync(shared, seeds)
     }
-    rejectsBuild(source('alpha', { testSeeds: {} }), 'testSeeds，请使用 tests/seeds/alpha.ts')
-    rejectsBuild(usesSeed, 'App 书源不能导入 tests/seeds')
-    const shared = join(project, 'recording.ts')
-    renameSync(seeds, shared)
-    symlinkSync(shared, seeds)
-    rejectsBuild(usesSeed, 'App 书源不能导入 tests/seeds')
+    writeFileSync(join(project, 'src', 'alpha.ts'), kind === '内嵌种子' ? source('alpha', { testSeeds: {} }) : usesSeed)
+    const result = build(project)
+    expect(result.status, result.log).toBe(1)
+    expect(result.log).toContain(diagnostic)
+    expect(fingerprint(output)).toBe(previous)
   })
 
   it('生成的 HTML 接通登录表单、筛选、浏览器、存储、拦截和媒体出口', async () => {
-    const { project, output } = sandbox({}, { previous: false })
+    const { project, output } = sandbox({ previous: false })
     writeFileSync(join(project, 'src', 'alpha.ts'), `import { contentImage, createBook, defineSource, findGroup } from '@oevery/qysg-source-kit'
       const url = 'https://alpha.example/'
       const image = { url: url + 'cover.jpg', headers: { Referer: url }, imageDecode: true }
@@ -342,7 +343,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
   })
 
   it('构建使用规范化后的托管地址，拒绝空查询串和片段且保留旧产物', () => {
-    const { project, output } = sandbox({}, { previous: false })
+    const { project, output } = sandbox({ previous: false })
     const config = join(project, 'qysg.config.ts')
     writeFileSync(config, `export default { baseUrl: 'https:reader.example/library/' }`)
     const initial = build(project)
@@ -358,10 +359,13 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       expect(result.log).toContain('config.baseUrl')
       expect(fingerprint(output)).toBe(previous)
     }
-  })
+  }, 3 * buildTimeout + 5000)
 
   it('默认帮助和订阅均优先使用书源作者，缺省时继承项目作者', async () => {
-    const { project, output } = sandbox({ author: '独立作者' })
+    const { project, output } = sandbox({ previous: false })
+    writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha', { author: '独立作者' }))
+    const result = build(project)
+    expect(result.status, result.log).toBe(0)
     const { author, homepage } = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'))
     for (const [id, expectedAuthor] of [['alpha', '独立作者'], ['beta', author]]) {
       const [entry] = JSON.parse(readFileSync(join(output, 'json', `${id}.json`), 'utf8'))
@@ -379,8 +383,8 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     mkdirSync(join(caller, 'dist'))
     writeFileSync(join(caller, 'dist', 'existing.txt'), '已有产物')
     const cli = join(project, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs')
-    const result = spawnSync(process.execPath, [cli, '--project', project, 'build'], { cwd: caller, encoding: 'utf8' })
-    expect(result.status, result.stderr).toBe(0)
+    const result = runNode([cli, '--project', project, 'build'], caller, buildTimeout)
+    expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
     expect(readFileSync(join(caller, 'dist', 'existing.txt'), 'utf8')).toBe('已有产物')
     expect(existsSync(join(output, 'obsolete.txt'))).toBe(false)
     expect(existsSync(join(output, 'json/all.json'))).toBe(true)
@@ -435,11 +439,10 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
   })
 
   it.each(['index.html', 'html/alpha.html'])('%s 复制完整链接、更新提示计时，失败时支持手动复制', async (file) => {
-    const { output } = sandbox()
     const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
     vi.useFakeTimers()
     try {
-      dom.document.write(readFileSync(join(output, file), 'utf8'))
+      dom.document.write(readFileSync(join(previousOutput, file), 'utf8'))
       const inputs = [...dom.document.querySelectorAll('input')]
       const buttons = [...dom.document.querySelectorAll('button')]
       const status = dom.document.querySelector('[role="status"]')!
@@ -541,8 +544,7 @@ export default { id: 'beta', name: 'beta', url: 'https://beta.example/', search:
   })
 
   it('首次构建切换失败不留下部分输出', () => {
-    const { project, output } = sandbox()
-    rmSync(output, { recursive: true })
+    const { project, output } = sandbox({ previous: false })
     const result = build(project, { fault: 'switch' })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出切换失败/)
@@ -642,8 +644,7 @@ await assert.rejects(buildSources(), /身份校验 alpha.ts/)
 assert.equal(readFileSync('dist/json/alpha.json', 'utf8'), json)
 assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
 `)
-    const result = spawnSync(process.execPath, ['--import', 'tsx', 'repeat.mts'], { cwd: project, encoding: 'utf8', timeout: 20000 })
-    expect(result.error).toBeUndefined()
+    const result = runNode(['--import', 'tsx', 'repeat.mts'], project, buildTimeout)
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
   })
 
@@ -714,7 +715,7 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
     expect(fingerprint(output)).toBe(outputBefore)
-  })
+  }, 2 * buildTimeout + 5000)
 
   it('拒绝覆盖单个链接的核心依赖所在目录', () => {
     const { project, output } = sandbox()
@@ -731,7 +732,7 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
     expect(fingerprint(output)).toBe(outputBefore)
-  })
+  }, 2 * buildTimeout + 5000)
 
   it('拒绝将项目 Codex 配置目录替换为产物，保留配置与旧输出', () => {
     const { project, output } = sandbox()
