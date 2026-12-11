@@ -53,7 +53,7 @@ function indexEntry(meta: ResolvedMeta, baseUrl: string) {
   }
 }
 
-async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ResolvedConfig, buildTime: string, seedFiles: ReadonlySet<string>) {
+async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string }, seedFiles: ReadonlySet<string>) {
   const installer = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../app/install.ts' : '../app/install.js', import.meta.url))
   const defaults = { author: meta.author, homepage: config.homepage, userAgent: config.defaultUserAgent }
   const result = await esbuild.build({
@@ -83,7 +83,7 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     throw new Error('App 书源不能导入 tests/seeds 中的录制种子')
   }
   const sourceCode = result.outputFiles[0].text
-  const html = ejs.render(htmlTemplate, { meta, sourceCode, buildTime, baseUrl: config.baseUrl }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
+  const html = ejs.render(htmlTemplate, { ...page, meta, sourceCode, baseUrl: config.baseUrl }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
   writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([indexEntry(meta, config.baseUrl)], null, 2)}\n`)
   return { code: sourceCode, inputs }
@@ -189,7 +189,16 @@ export async function buildSources(options: { outdir?: string } = {}) {
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
   const indexTemplate = readFileSync(join(TEMPLATES_DIR, 'index.ejs'), 'utf8')
-  const buildTime = `${new Date().toLocaleString('zh-CN', { timeZone: config.timezone })} (${config.timezone})`
+  const { code: css } = await esbuild.transform(readFileSync(join(TEMPLATES_DIR, 'page.css'), 'utf8'), {
+    loader: 'css',
+    sourcefile: 'page.css',
+    charset: 'utf8',
+    minifyWhitespace: true,
+  })
+  const page = {
+    buildTime: `${new Date().toLocaleString('zh-CN', { timeZone: config.timezone })} (${config.timezone})`,
+    pageCss: css.trim(),
+  }
   // esbuild 记录符号链接的目标，种子入口可能指向目录外。
   const seedFiles = new Set(entries.map(file => resolvePhysical(join(SEEDS_DIR, file))))
   mkdirSync(dirname(outdir), { recursive: true })
@@ -203,7 +212,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
     mkdirSync(join(candidate, 'json'))
     const results = await Promise.allSettled(entries.map(async (file, i) => {
       try {
-        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, buildTime, seedFiles)
+        return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, page, seedFiles)
       }
       catch (cause) {
         throw new SourceBuildError(`src/${file}`, 'generate', `生成阶段 ${file} 失败`, cause)
@@ -218,8 +227,8 @@ export async function buildSources(options: { outdir?: string } = {}) {
     const bundles = compiled.map(result => result.code)
     writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.baseUrl)), null, 2)}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
+      ...page,
       metas,
-      buildTime,
       homepage: config.homepage,
       baseUrl: config.baseUrl,
     }, { filename: join(TEMPLATES_DIR, 'index.ejs') }))
