@@ -79,7 +79,7 @@ export default defineSource({
 })
 ```
 
-`ctx` 提供当前操作的 HTTP、DOM 和诊断能力。`fetchPage(url, options)` 返回页面，`requestPage(url, options)` 同时返回响应，原文从 `response.text` 读取。页面默认用 GET，可传 `query`。页面请求提交 `form` 或 `body` 时须指定 `method: 'post'`。站点明确使用 GBK 表单时传 `formEncoding: 'gbk'`。
+`ctx` 提供当前操作的 HTTP、DOM 和诊断能力。`fetchPage(url, options)` 返回页面，`requestPage(url, options)` 同时返回响应，原文从 `response.text` 读取。直接请求用 `ctx.http(url)`，多接口站点可用 `ctx.http.create({ baseUrl })`。请求体、编码与登录示例见 [HTTP 与会话](http.md)。
 
 详情可用 `createBookDetail` 校验必填字段，书单用 `bookList`，分页目录用 `chapterPages`。App 适配层负责序列化。站点选择器、字段、目录回退和特殊请求由书源定义。
 

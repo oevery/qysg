@@ -16,7 +16,7 @@ export interface SourceMeta {
   url: string
   /** 是否加载 jQuery（默认 `false`） */
   jquery?: boolean
-  /** 是否启用 CookieJar（默认 `true`） */
+  /** App 原生 HTTP 的 CookieJar 开关，默认开启。WebView 自行处理 Cookie。 */
   cookieJar?: boolean
   /** 书源分组名称（默认 `""`） */
   group?: string
@@ -70,7 +70,7 @@ export interface SourceMethods {
   getHelp: () => Promise<string> | string
   /** 返回登录入口。表单提交后 App 调用 `login`，未提供入口时返回 `null`。 */
   getLogin: () => Promise<LoginEntry | null>
-  /** 处理表单提交，成功返回 `true`。可通过 `ctx.cache.getLoginInfo()` 读取输入。 */
+  /** 检查站点登录是否有效，成功返回 `true`。表单登录可通过 `ctx.cache.getLoginInfo()` 读取输入。 */
   login: () => Promise<boolean>
   /** 返回筛选页 URL 或 Base64 HTML 的 data URL。返回 `''` 表示当前不提供筛选。 */
   getSearchFilter: () => Promise<string> | string

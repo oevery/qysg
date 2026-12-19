@@ -105,6 +105,7 @@ export function extractContent(container: Q | Element, opts: ExtractContentOptio
   return parts.join('').replace(/(\r\n){3,}/g, DOUBLE_CRLF).trim()
 }
 
+/** 提取正文并检查失败页与空内容。exclude 仅从副本移除匹配节点。 */
 export function readContent(
   ctx: SourceContext,
   document: Q,
@@ -112,9 +113,11 @@ export function readContent(
   options: ExtractContentOptions & { exclude?: string } = {},
 ): string {
   const contentNode = typeof container === 'string' ? document.find(container) : container
-  const element = contentNode.raw?.cloneNode(true) as Element | undefined
-  if (options.exclude)
-    element?.querySelectorAll(options.exclude).forEach(node => node.remove())
+  let element = contentNode.raw
+  if (element && options.exclude) {
+    element = element.cloneNode(true) as Element
+    element.querySelectorAll(options.exclude).forEach(node => node.remove())
+  }
   const text = extractContent(element ?? contentNode, options)
   ctx.require(!contentIsFailure(document, text), 'content.text')
   return text

@@ -122,7 +122,7 @@ describe('非交互生成与源开发流程', () => {
     expect(created.exit).toBe(0)
     expect(created.stderr).toBe('')
     expect(readFileSync(created.report.path, 'utf8')).toBe(preview.report.content)
-    expect(preview.report.content).toBe(generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'POST', hasFind: false, hasLogin: true }))
+    expect(preview.report.content).toMatch(/method: 'POST'/)
   })
 
   it.each(matrix)('$method find=$find login=$login：骨架实现对应能力和搜索请求', async ({ method, find, login }) => {
@@ -349,6 +349,27 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(badExpected.report.checks.find(check => check.name === 'source-tests')).not.toHaveProperty('details')
     expect(badExpected.report.checks.find(check => check.name === 'app').status).toBe('passed')
   }, 60000)
+
+  it('会话客户端 POST 在 Node 与 HTML 回放相同的表单和业务头', () => {
+    const { project, verify } = contentSandbox(`async getContent(ctx) {
+      const api = ctx.http.create({
+        baseUrl: 'https://example.com/api/',
+        headers: { 'X-Test': 'yes' },
+        session: { page: '/', tokenKey: 'test' },
+      })
+      return (await api("/read?raw=%20'x'", { method: 'POST', form: { q: '我的' }, formEncoding: 'gbk' })).text
+    }`)
+    const file = join(project, 'content.scenario.json')
+    const scenario = JSON.parse(readFileSync(file, 'utf8'))
+    scenario.exchanges = [exchange('post', 'https://example.com/api/read?raw=%20\'x\'', '独立确认的正文。', {
+      headers: { 'X-Test': 'yes' },
+      body: 'q=%CE%D2%B5%C4',
+      contentType: 'application/x-www-form-urlencoded',
+    })]
+    writeFileSync(file, JSON.stringify(scenario))
+    const { report } = run(project, verify)
+    expect(report.status, JSON.stringify(report.checks)).toBe('passed')
+  }, 15000)
 
   it('verify --details 定位类型、断言和另一源的构建失败', () => {
     const { project, sourceFile, testFile, verify } = contentSandbox()

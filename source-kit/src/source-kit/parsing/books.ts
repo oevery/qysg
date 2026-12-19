@@ -31,6 +31,10 @@ type BookListOptions = {
   { container: string, within?: string } | { container?: never, within: string }
 ) & ({ invalid: 'skip' } | { invalid: 'error', itemField: string })
 
+/**
+ * 用 container 检查页面标记，within 限制查找范围。合法空列表返回空数组。
+ * 缺少书名或地址时，invalid 决定跳过条目或按 itemField 报错。
+ */
 export function bookList(
   ctx: SourceContext,
   document: Q,

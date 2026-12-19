@@ -15,7 +15,7 @@ export default defineSource({
 
       const searchUrl = resolveUrl(baseUrl, '/s.php')
       const document = await ctx.fetchPage(searchUrl, {
-        method: 'post',
+        method: 'POST',
         debugType: 'list',
         form: { s: key, type: 'articlename' },
         formEncoding: 'gbk',

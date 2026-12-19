@@ -36,7 +36,7 @@ export default defineConfig({
 
 从 `response.text` 读取解码后的 HTTP 响应文本，从 `response.bodyBase64` 读取原始字节的 Base64 表示，分别替代 `response.data` 和 `response.body`。需要同时取得响应和 DOM 时用 `ctx.requestPage(url, options)`，只使用 DOM 时用 `ctx.fetchPage(url, options)`。请求选项仍使用 `body` 表示已编码请求体。常规查询与表单可分别用 `query` 和 `form`。
 
-将 `ctx.fetchPage(url, 'info')` 改为 `ctx.fetchPage(url, { debugType: 'info' })`。提交 `body` 或 `form` 的页面请求须显式设置 `method: 'post'`。
+将 `ctx.fetchPage(url, 'info')` 改为 `ctx.fetchPage(url, { debugType: 'info' })`。页面请求默认 GET，提交 `body`、`form` 或 `json` 时设置 `method: 'POST'`。已有的小写 `get` 和 `post` 仍可用。
 
 登录入口用 `{ kind: 'webview', url }`、`{ kind: 'form', fields }` 或 `null`。发现项使用 `kind: 'group' | 'list' | 'script' | 'webview'`，常见的标题与列表组合仍可用 `findGroup`。
 

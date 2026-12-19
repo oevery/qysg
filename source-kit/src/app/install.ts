@@ -17,7 +17,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
 
   const runtime = createRuntime(source, {
     transport: http,
-    sessionGet: (url, session) => browser.sessionGet(source.url, url, session),
+    sessionRequest: (method, url, session, options) => browser.sessionRequest(source.url, method, url, session, options),
     browser: {
       open: ({ url, mimeType }) => browser.open(url, { mimeType }),
       start: options => browser.start(options),

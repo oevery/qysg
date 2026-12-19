@@ -211,19 +211,30 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     }
   })
 
-  it('alicesw 仅为身份、目录和正文使用同源令牌，过期后仍可匿名阅读免费章', async () => {
+  it('alicesw 身份、目录和正文携带同源令牌，正文附加阅读票据头且过期后可匿名阅读免费章', async () => {
     const origin = 'https://www.alicesw.com'
-    const calls: [string, string | undefined][] = []
+    const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
     let token = 'test-session'
     const page = loadPage('alicesw')
     page.callHandler.mockImplementation(async (handler, ...args) => {
       if (handler === 'http') {
+        const method = String(args[0])
         const path = new URL(String(args[1])).pathname
-        calls.push([path, JSON.parse(String(args[3])).authorization])
+        const headers = JSON.parse(String(args[3])) as Record<string, string>
+        events.push({ channel: 'http', method, path, headers })
+        if (path === '/api/v1/reader/ticket') {
+          expect(method).toBe('post')
+          expect(headers['x-reader-client']).toBe('web-reader-1')
+          return response(JSON.stringify({ code: 200, data: { token: 'test-ticket', expires_in: 1200 }, token: 'test-ticket', expires_in: 1200 }))
+        }
         if (path === '/api/v1/search/books')
           return response(JSON.stringify({ data: { items: [] } }))
-        if (path === '/api/v1/chapters/23')
+        if (path === '/api/v1/chapters/23') {
+          expect(headers.authorization).toBeUndefined()
+          expect(headers['x-reader-token']).toBe('test-ticket')
+          expect(headers['x-reader-shield']).toBe('1')
           return response(JSON.stringify({ data: { can_read: true, content: '免费正文' } }))
+        }
         return response('{}', 404)
       }
       if (handler !== 'webview')
@@ -237,13 +248,18 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
           path = ''
           status = 200
           responseText = ''
-          open(_method: string, url: string) { this.path = new URL(url).pathname }
+          headers: Record<string, string> = {}
+          open(method: string, url: string) {
+            this.path = new URL(url).pathname
+            expect(method).toBe('GET')
+          }
+
           setRequestHeader(key: string, value: string) {
-            expect(key).toBe('Authorization')
-            calls.push([this.path, value])
+            this.headers[key.toLowerCase()] = value
           }
 
           send() {
+            events.push({ channel: 'webview', method: 'GET', path: this.path, headers: this.headers })
             if (token === 'expired') {
               this.status = 401
               return
@@ -277,15 +293,23 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     token = 'expired'
     expect(await page.scope.content(free.chapterId)).toBe('免费正文')
     expect(await page.scope.login()).toBe(false)
-    expect(calls).toEqual([
-      ['/api/v1/users/me', 'Bearer test-session'],
-      ['/api/v1/books/17/chapters', 'Bearer test-session'],
-      ['/api/v1/chapters/22', 'Bearer test-session'],
-      ['/api/v1/search/books', undefined],
-      ['/api/v1/chapters/23', 'Bearer expired'],
-      ['/api/v1/chapters/23', undefined],
-      ['/api/v1/users/me', 'Bearer expired'],
+    expect(events.map(({ channel, method, path }) => `${channel} ${method} ${path}`)).toEqual([
+      'webview GET /api/v1/users/me',
+      'webview GET /api/v1/books/17/chapters',
+      'http post /api/v1/reader/ticket',
+      'webview GET /api/v1/chapters/22',
+      'http get /api/v1/search/books',
+      'http post /api/v1/reader/ticket',
+      'webview GET /api/v1/chapters/23',
+      'http get /api/v1/chapters/23',
+      'webview GET /api/v1/users/me',
     ])
+    const chapter22 = events.find(event => event.path === '/api/v1/chapters/22')!
+    expect(chapter22.headers).toMatchObject({ 'authorization': 'Bearer test-session', 'x-reader-token': 'test-ticket', 'x-reader-shield': '1' })
+    const chapter23 = events.find(event => event.channel === 'webview' && event.path === '/api/v1/chapters/23')!
+    expect(chapter23.headers).toMatchObject({ 'authorization': 'Bearer expired', 'x-reader-token': 'test-ticket', 'x-reader-shield': '1' })
+    const search = events.find(event => event.path === '/api/v1/search/books')!
+    expect(search.headers.authorization).toBeUndefined()
     const guest = loadPage('alicesw', () => response('{}', 401))
     expect(await guest.scope.login()).toBe(false)
     expect(guest.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)

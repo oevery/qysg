@@ -30,23 +30,14 @@ export type EncodingLabel
 
 // ─── 编码映射表 ────────────────────────────────────────────
 
-/** 缓存已构建的 Unicode → 目标编码 字节映射表 */
-const encodingTables = new Map<string, Map<string, number[]>>()
+let gbkTable: Map<string, number[]> | undefined
 
-/**
- * 构建 Unicode 字符 → 目标编码字节序列的映射表
- *
- * 利用 `TextDecoder(encoding)` 遍历所有合法双字节序列，反向得到编码表。
- * 首次调用约 50ms（取决于编码范围），结果缓存后零开销复用。
- */
-function getEncodingTable(encoding: EncodingLabel): Map<string, number[]> {
-  const key = encoding.toLowerCase()
-  let table = encodingTables.get(key)
-  if (table)
-    return table
-
-  table = new Map<string, number[]>()
-  const decoder = new TextDecoder(encoding, { fatal: true })
+/** 反向建立 GBK 字节表，首次编码非 ASCII 字符时初始化。 */
+function getGbkTable() {
+  if (gbkTable)
+    return gbkTable
+  const table = new Map<string, number[]>()
+  const decoder = new TextDecoder('gbk', { fatal: true })
   for (let byte = 0x80; byte <= 0xFF; byte++) {
     try {
       table.set(decoder.decode(new Uint8Array([byte])), [byte])
@@ -65,7 +56,7 @@ function getEncodingTable(encoding: EncodingLabel): Map<string, number[]> {
     }
   }
 
-  encodingTables.set(key, table)
+  gbkTable = table
   return table
 }
 
@@ -100,11 +91,9 @@ export function encodeText(str: string, to: EncodingLabel, from: EncodingLabel =
       throw new EncodingError()
   }
 
-  // 目标是 utf-8，直接用 TextEncoder
   if (toNorm === 'utf8')
     return new TextEncoder().encode(str)
 
-  const table = getEncodingTable(to)
   const bytes: number[] = []
 
   for (const char of str) {
@@ -113,7 +102,7 @@ export function encodeText(str: string, to: EncodingLabel, from: EncodingLabel =
       bytes.push(code)
     }
     else {
-      const mapped = table.get(char)
+      const mapped = getGbkTable().get(char)
       if (mapped)
         bytes.push(...mapped)
       else
@@ -168,8 +157,8 @@ export function percentEncodeGBK(str: string): string {
   return percentEncode(encodeText(str, 'gbk'))
 }
 
-/** 严格解码现有 Base64/UTF-8 格式；不依赖 atob、Node 或原生 handler。 */
-export function decodeBase64Utf8(encoded: string): string {
+/** 校验标准 Base64 的字符、长度与填充，返回原始字节。 */
+export function decodeBase64(encoded: string): Uint8Array {
   if (!encoded || !/^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded))
     throw new EncodingError()
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -184,6 +173,12 @@ export function decodeBase64Utf8(encoded: string): string {
         bytes[offset++] = (bits >> shift) & 0xFF
     }
   }
+  return bytes
+}
+
+/** 从标准 Base64 严格解码 UTF-8。任一格式非法时抛出 EncodingError。 */
+export function decodeBase64Utf8(encoded: string): string {
+  const bytes = decodeBase64(encoded)
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   }

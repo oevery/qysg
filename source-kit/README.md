@@ -22,7 +22,7 @@ npx skills add oevery/qysg --skill qysg-source-authoring
 
 项目通过 `export default defineConfig({ baseUrl, sourceDefaults })` 配置部署地址和共用元数据。书源用 `defineSource({ id, name, url, operations })` 定义，每个操作通过 `(ctx, input)` 获取上下文和具名输入。随包的 `skills/qysg-source-authoring/examples/offline/` 包含可以直接回放、验证和构建的最小正文项目。
 
-已有项目升级时，按[迁移指南](MIGRATION.md)调整配置、源操作和命令。
+请求 JSON、复用 API 地址、配置会话与编码见包内 `skills/qysg-source-authoring/references/http.md`。已有项目升级时，按[迁移指南](MIGRATION.md)调整配置、源操作和命令。
 
 ## 构建与离线验证
 

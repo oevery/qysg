@@ -1,6 +1,7 @@
 export { Http } from './app/bridge.ts'
 export { checkContentExpectation, scenarioEvidence } from './node/evidence.ts'
 export { identifyRequest, replayTransport, runSource, summarizeRun } from './node/run.ts'
-export type { Operation, Scenario } from './node/run.ts'
+export type { Exchange, Operation, RequestIdentity, RunOptions, RunResult, Scenario } from './node/run.ts'
 export { loadScenario } from './node/samples.ts'
 export { createRuntime } from './source-kit/runtime.ts'
+export type { HttpTransport, RuntimeServices, TransportOptions, TransportResponse } from './types/index.ts'

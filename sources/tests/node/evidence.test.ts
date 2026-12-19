@@ -66,6 +66,27 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(existsSync(join(project, 'frozen'))).toBe(false)
   })
 
+  it('冻结动态 POST 后，Node 与正式 HTML 均能按场景回放', () => {
+    const project = sandbox()
+    const dir = join(project, 'external')
+    mkdirSync(dir)
+    const scenarioFile = 'content-live.scenario.json'
+    const expectedFile = 'content-live.expected.json'
+    const materials = [scenarioFile, expectedFile, 'content-live-ticket-response.json', 'content-live-response-1.json'].map((file) => {
+      const bytes = readFileSync(join(exampleRoot, 'tests/fixtures/alicesw', file))
+      writeFileSync(join(dir, file), bytes)
+      const kind = file === scenarioFile ? 'scenario' : file === expectedFile ? 'expected' : 'response'
+      return { file, kind, provenance: 'recorded', sha256: hash(bytes) }
+    })
+    const input = join(dir, 'sample.json')
+    const evidence = { version: 1, scenarioFile, expectedFile, materials, handoff: null }
+    writeFileSync(input, JSON.stringify({ version: 1, sourceId: 'alicesw', kind: 'import', status: 'candidate', evidence }))
+    const frozen = run(project, ['fixture', input, '--name', 'dynamic', '--outdir', join(project, 'frozen')])
+    expect(frozen.exit).toBe(0)
+    const verified = run(project, ['verify', 'alicesw', '--scenario', frozen.report.path, '--require-evidence'])
+    expect(verified.report.runs[0].evidence).toMatchObject({ expected: 'passed', appExpected: 'passed' })
+  }, 30000)
+
   it('预览不写盘，完整两响应独占冻结后可严格回放，重复和大小写冲突不覆盖', () => {
     const project = sandbox()
     const input = candidate(project)

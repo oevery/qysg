@@ -29,7 +29,7 @@ export default defineSource({
 
       const searchUrl = resolveUrl(baseUrl, '/search/')
       const document = await ctx.fetchPage(searchUrl, {
-        method: 'post',
+        method: 'POST',
         debugType: 'list',
         form: { searchkey: key, action: 'login', submit: '' },
       })

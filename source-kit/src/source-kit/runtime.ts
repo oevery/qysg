@@ -1,8 +1,9 @@
-import type { HttpMethod, HttpOptions, HttpResponse, TransportResponse } from '../types/http.ts'
-import type { ErrorContext, RuntimeServices, SessionResponse, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
+import type { HttpMethod, HttpOptions, HttpResponse, SessionResponse, TransportResponse } from '../types/http.ts'
+import type { ErrorContext, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
 import { EncodingError, SourceError } from './errors.ts'
 import { q, sanitizeHtml } from './html.ts'
+import { createHttp } from './http-client.ts'
 import { prepareRequest, RequestOptionsError } from './http.ts'
 
 function toHttpResponse({ data, body, ...metadata }: TransportResponse): HttpResponse | undefined {
@@ -77,11 +78,12 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         responseContexts.set(response, requestContext)
         return response
       }
-      const request = async (method: HttpMethod, url: string, opts: HttpOptions = {}) => {
+      const prepare = (method: HttpMethod, url: string, opts: HttpOptions = {}) => {
         services.check?.()
-        let prepared: ReturnType<typeof prepareRequest>
+        if (opts.signal?.aborted)
+          throw new SourceError('cancelled', { ...context, field: 'request.signal' })
         try {
-          prepared = prepareRequest(method, url, opts)
+          return prepareRequest(method, url, opts)
         }
         catch (cause) {
           if (cause instanceof RequestOptionsError)
@@ -90,6 +92,9 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             throw new SourceError('encoding', { sourceId: source.id, operation, field: 'input.encoding' }, cause)
           throw cause
         }
+      }
+      const request = async (method: HttpMethod, url: string, opts?: HttpOptions) => {
+        const prepared = prepare(method, url, opts)
         return checkedRequest(
           () => services.transport.request(method, prepared.url, prepared.transport),
           toHttpResponse,
@@ -97,18 +102,27 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         )
       }
       const ctx: SourceContext = {
-        http: {
-          get: (url, opts) => request('get', url, opts),
-          getWithSession: (url, session) => checkedRequest(async () => {
-            const result = await services.sessionGet?.(url, session)
-            if (result && !(result.statusCode === 401 && session.retryUnauthorizedAsGuest))
+        http: createHttp(request, async (method, url, session, opts) => {
+          const prepared = prepare(method, url, opts)
+          const { transport, url: target } = prepared
+          const origin = new URL(source.url).origin
+          const page = new URL(session.page, origin)
+          if (page.protocol !== 'https:' || page.origin !== origin || new URL(target).origin !== origin)
+            throw new SourceError('operation', { ...context, field: 'session.origin' })
+          if (transport.headers)
+            delete transport.headers.authorization
+          return checkedRequest(async () => {
+            const result = services.sessionRequest
+              ? await services.sessionRequest(method, target, session, transport)
+              : method === 'get' && await services.sessionGet?.(target, session, transport.headers)
+            if (result && !(method === 'get' && result.statusCode === 401 && session.retryUnauthorizedAsGuest))
               return result
+            if (method === 'post')
+              throw new SourceError('unsupported', { ...context, field: 'session.required' })
             services.check?.()
-            return services.transport.request('get', url)
-          }, toSessionResponse),
-          head: (url, opts) => request('head', url, opts),
-          post: (url, opts) => request('post', url, opts),
-        },
+            return services.transport.request('get', target, transport.headers ? { headers: transport.headers } : undefined)
+          }, toSessionResponse, prepared.throwOnHttpError)
+        }),
         parsePage(data, debugType) {
           services.check?.()
           if (debugType !== undefined)
@@ -116,10 +130,13 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           return q(sanitizeHtml(data), services.document)
         },
         async requestPage(url, options = {}) {
-          const { method = 'get', debugType, ...httpOptions } = options
-          if (method !== 'get' && method !== 'post')
+          const { method = 'GET', debugType, session, ...opts } = options
+          if (session !== undefined)
+            throw new SourceError('operation', { ...context, field: 'request.session' })
+          const verb = method === 'GET' ? 'get' : method === 'POST' ? 'post' : method
+          if (verb !== 'get' && verb !== 'post')
             throw new SourceError('operation', { ...context, field: 'request.method' })
-          const response = await request(method, url, httpOptions)
+          const response = await request(verb, url, opts)
           return { response, page: ctx.parsePage(response.text, debugType) }
         },
         async fetchPage(url, options) {
@@ -134,10 +151,12 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             throw new SourceError('parse', { ...(responseContexts.get(response) ?? { sourceId: source.id, operation }), field }, cause)
           }
         },
-        require(condition, field, code = 'parse') {
+        require(condition, field, code = 'parse', response) {
           services.check?.()
-          if (!condition)
-            throw new SourceError(code, { ...context, field })
+          if (!condition) {
+            const origin = response ? responseContexts.get(response) : context
+            throw new SourceError(code, { ...(origin ?? { sourceId: source.id, operation }), field })
+          }
         },
         maxPages: services.maxPages ?? 100,
         browser: {
@@ -192,6 +211,8 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
       catch (cause) {
         if (cause instanceof SourceError)
           throw cause
+        if (cause instanceof RequestOptionsError)
+          throw new SourceError('operation', { ...context, field: cause.field }, cause)
         if (cause instanceof EncodingError)
           throw new SourceError('encoding', { ...context, field: 'input.encoding' }, cause)
         throw new SourceError('parse', { ...context }, cause)

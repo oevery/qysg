@@ -12,7 +12,7 @@ pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
 pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid/chapter/1"}' --scenario tests/fixtures/demo/content.scenario.json
 ```
 
-版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。
+版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。易变 POST 可在录制前声明 `dynamicBody: true`。回放按场景标记忽略整个请求体，源测试应另行核对其业务字段。
 
 回放始终离线。`source run --network` 和 `source record --network` 仅在站点与操作已有授权时使用。`qysg record <id>` 从 `tests/seeds/<id>.ts` 的默认导出读取批量联网录制种子。只填写已确认且需要录制的操作，使用具名输入，例如 `getContent: { chapterId }`，并用 `satisfies TestSeeds` 检查类型。种子仅供 Node 录制使用。
 

@@ -1,14 +1,51 @@
 // 仅由 pnpm typecheck:runtime 编译检查，不作为运行脚本。
 import type { FlutterJSBridge } from '../../src/app/bridge'
-import type { Find, Q, SourceContext } from '../../src/index'
+import type { Find, HttpClientOptions, HttpRequestOptions, Q, SourceContext } from '../../src/index'
 import { bookList, contentImage, defineSource } from '../../src/index'
 
 declare const ctx: SourceContext
 declare const document: Q
 declare const bridge: FlutterJSBridge
 
-ctx.fetchPage('https://example.com', { debugType: 'list' })
-ctx.requestPage('https://example.com', { method: 'post', form: { q: 1 } })
+ctx.fetchPage('https://example.com', { method: 'GET', debugType: 'list' })
+ctx.fetchPage('https://example.com', { method: 'get' })
+ctx.requestPage('https://example.com', { method: 'post', body: '' })
+const post = { method: 'POST' as const, form: { q: 1 } }
+ctx.http('https://example.com', post)
+ctx.requestPage('https://example.com', { ...post, debugType: 'list' })
+// @ts-expect-error HEAD 没有可解析的页面。
+ctx.fetchPage('https://example.com', { method: 'HEAD' })
+const session = { page: '/', tokenKey: 'test' }
+ctx.http('https://example.com', { method: 'POST', json: { page: 1 }, dynamicBody: true })
+ctx.http('https://example.com', { session, method: 'POST', body: '' })
+const api = ctx.http.create({ baseUrl: 'https://example.com' })
+const options = { session, method: 'POST' as const, json: {} }
+// @ts-expect-error 页面请求不能隐式忽略会话。
+ctx.requestPage('https://example.com', options)
+const pending = api('/read', options)
+// @ts-expect-error 单次会话没有完整响应头。
+pending.then(response => response.headers)
+const config = { baseUrl: 'https://example.com', session }
+// @ts-expect-error 普通客户端配置不能擦除已绑定的会话。
+const ordinaryClient: HttpClientOptions = config
+// @ts-expect-error 普通请求选项不能擦除单次会话。
+const ordinaryRequest: HttpRequestOptions = options
+void [ordinaryClient, ordinaryRequest]
+const reader = ctx.http.create(config)
+// @ts-expect-error 已绑定的会话不能通过变量覆盖。
+reader('/read', options)
+// @ts-expect-error WebView 不支持 HEAD。
+ctx.http('https://example.com', { session, method: 'HEAD' })
+// @ts-expect-error 提交 JSON 需要 POST。
+ctx.http('https://example.com', { json: {} })
+// @ts-expect-error 普通请求的取消由运行器控制。
+ctx.http('https://example.com', { signal: new AbortController().signal })
+// @ts-expect-error GET 无请求体类型。
+ctx.http('https://example.com', { contentType: 'text/plain' })
+// @ts-expect-error 只有 POST 可声明动态请求体。
+ctx.http.get('https://example.com', { dynamicBody: true })
+// @ts-expect-error JSON 和表单互斥。
+ctx.http.post('https://example.com', { json: {}, form: {} })
 ctx.http.head('https://example.com', { query: { q: 1 } })
 const withBody = { headers: { 'Content-Type': 'text/plain' }, body: 'q=1' }
 // @ts-expect-error GET 不接受原始请求体，即使选项来自变量。

@@ -6,7 +6,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineSource, encodeText, EncodingError, percentEncodeGBK } from '@oevery/qysg-source-kit'
+import { decodeBase64, decodeBase64Utf8, defineSource, encodeText, EncodingError, percentEncodeGBK } from '@oevery/qysg-source-kit'
+import { createRuntime } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identifyRequest, runSource, summarizeRun } from '../../../source-kit/src/node/run'
 import { loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
@@ -76,6 +77,55 @@ describe('操作执行、匹配和诊断', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('书源捕获额外请求的异常后，回放仍报告首次不匹配', async () => {
+    const url = 'https://example.com/read'
+    const source = defineSource({ id: 'optional', name: '可选请求', url, operations: {
+      async getContent(ctx) {
+        const { text } = await ctx.http(url)
+        await ctx.http(`${url}/optional`).catch(() => null)
+        return text
+      },
+    } })
+    const scenario: Scenario = { version: 1, sourceId: source.id, operation: 'content', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, '正文')] }
+    const result = await runSource(source, 'content', scenario.args, { scenario })
+    expect(result.status).toBe('failed')
+    expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 2 })
+  })
+
+  it('发现页并发请求逆序完成后可按发起顺序回放', async () => {
+    const transport = { async request(_method: string, url: string) {
+      if (url.includes('/operations/blocks'))
+        await new Promise(resolve => setImmediate(resolve))
+      return response('{"data":[]}')
+    } }
+    const recorded = await runSource(alice, 'getfinds', [], { transport })
+    expect(recorded.status).toBe('success')
+    const scenario: Scenario = { version: 1, sourceId: alice.id, operation: 'getfinds', args: [], provenance: 'synthetic', exchanges: recorded.exchanges }
+    const replay = await runSource(alice, 'getfinds', [], { scenario })
+    expect(replay.status).toBe('success')
+    expect(replay.data).toEqual(recorded.data)
+  })
+
+  it('dynamicBody 请求按忽略 body 的指纹回放，地址和请求头仍参与匹配', async () => {
+    const url = 'https://example.com/api/ticket'
+    const source = defineSource({ id: 'volatile', name: '易变请求', url: 'https://example.com', operations: {
+      async getContent(ctx) {
+        const response = await ctx.http.post(url, { headers: { 'X-Client': 'web' }, body: 'changed', dynamicBody: true })
+        return response.text
+      },
+    } })
+    const expected = identifyRequest('post', url, { headers: { 'X-Client': 'web' }, dynamicBody: true })
+    expect(expected.dynamicBody).toBe(true)
+    const scenario: Scenario = { version: 1, sourceId: 'volatile', operation: 'content', args: [url], provenance: 'synthetic', exchanges: [{ request: expected, response: { ...response('ok'), method: 'post' }, charset: null, capturedAt: null }] }
+    expect((await runSource(source, 'content', [url], { scenario })).data).toBe('ok')
+    scenario.exchanges[0].request = identifyRequest('post', url, { headers: { 'X-Client': 'web' }, body: '' })
+    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    scenario.exchanges[0].request = identifyRequest('post', url, { headers: { 'X-Client': 'other' }, dynamicBody: true })
+    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    scenario.exchanges[0].request = identifyRequest('post', 'https://example.com/api/other', { headers: { 'X-Client': 'web' }, dynamicBody: true })
+    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+  })
+
   it('明确合成的 fqsk 两请求正文，匹配后续 URL 和 Referer', async () => {
     const url = 'https://aabook.xyz/read-1.html'
     const entry = '<script>ajaxGetContent("1"); var api="_getcontent.php?id="+chapid+"&v=sampleToken";</script><div id="chapter_content">内容读取中</div>'
@@ -125,19 +175,110 @@ describe('操作执行、匹配和诊断', () => {
     expect(invalid.diagnostic).toMatchObject({ code: 'response', requestId: 1 })
   })
 
-  it('并行响应的 JSON 语法错误关联被解析的请求', async () => {
+  it('客户端地址和实际请求一致，配置隔离并拒绝跨源请求', async () => {
+    const url = 'https://example.com'
+    const request = vi.fn(async () => response('ok'))
+    const source = defineSource({ id: 'client', name: '客户端', url, operations: {
+      async getContent(ctx) {
+        const defaults = { baseUrl: `${url}/api/`, query: { lang: 'zh', drop: 1 }, headers: { 'Accept': 'json', 'X-Test': 'a' } }
+        const api = ctx.http.create(defaults)
+        defaults.headers.Accept = 'changed'
+        defaults.query.lang = 'changed'
+        const path = '/books?raw=%20\'x\'#list'
+        const query = [['q', 'a b'], ['q', ''], ['drop', undefined]] as const
+        const address = api.url(path, query)
+        expect(address).toBe(`${url}/api/books?raw=%20'x'&q=a%20b&q=&lang=zh#list`)
+        await api(path, { query, headers: { 'accept': 'text', 'x-test': undefined } })
+        expect(request).toHaveBeenLastCalledWith('get', address, { headers: { accept: 'text' } })
+        await api('books', { method: 'HEAD', query: { lang: 'en' } })
+        expect(request).toHaveBeenLastCalledWith('head', `${url}/api/books?lang=en&drop=1`, { headers: { 'accept': 'json', 'x-test': 'a' } })
+        await api('https://elsewhere.invalid/books')
+        return ''
+      },
+    } })
+    await expect(createRuntime(source, { transport: { request } }).execute('getContent', { chapterId: url }))
+      .rejects
+      .toMatchObject({ code: 'operation', context: { field: 'request.origin' } })
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([null, 401])('会话 POST 缺少身份或收到 %s 时禁止重发', async (status) => {
+    const url = 'https://example.com/read'
+    const session = { page: '/', tokenKey: 'test', retryUnauthorizedAsGuest: true }
+    const source = defineSource({ id: 'sessionpost', name: '会话', url, operations: {
+      async getContent(ctx) {
+        const api = ctx.http.create({ baseUrl: 'https://example.com' })
+        const options = { method: 'POST' as const, session, headers: { Authorization: 'ignored' }, json: { page: 1 } }
+        return (await api('/read', options)).text
+      },
+    } })
+    const sessionRequest = vi.fn(async () => status ? response('', status) : null)
+    const request = vi.fn()
+    const runtime = createRuntime(source, { sessionRequest, transport: { request } })
+    await expect(runtime.execute('getContent', { chapterId: url })).rejects.toMatchObject(status
+      ? { code: 'http', context: { statusCode: status } }
+      : { code: 'unsupported', context: { field: 'session.required' } })
+    expect(sessionRequest).toHaveBeenCalledExactlyOnceWith('post', url, session, {
+      headers: {},
+      body: '{"page":1}',
+      contentType: 'application/json; charset=utf-8',
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('会话和 401 回退共享查询与业务头，认证信息由会话提供', async () => {
+    const url = 'https://example.com/read?raw=%20'
+    const session = { page: '/', tokenKey: 'test', retryUnauthorizedAsGuest: true }
+    const source = defineSource({ id: 'session', name: '会话', url, operations: {
+      async getContent(ctx) {
+        const response = await ctx.http.getWithSession(url, session, {
+          query: { page: 1 },
+          headers: { 'AUTHORIZATION': 'ignored', 'X-Test': 'first', 'x-test': 'last' },
+          throwOnHttpError: false,
+        })
+        return response.text
+      },
+    } })
+    const sessionGet = vi.fn(async () => response('', 401))
+    const request = vi.fn(async () => response('guest', 404))
+    const runtime = createRuntime(source, { sessionGet, transport: { request } })
+    expect(await runtime.execute('getContent', { chapterId: url })).toBe('guest')
+    const headers = { 'x-test': 'last' }
+    expect(sessionGet).toHaveBeenCalledWith(`${url}&page=1`, session, headers)
+    expect(request).toHaveBeenCalledWith('get', `${url}&page=1`, { headers })
+  })
+
+  it.each(['response.json', 'book.id'])('并行响应的 %s 错误关联被校验的请求', async (field) => {
     const url = 'https://example.com/read'
     const source = defineSource({ id: 'responsejson', name: '响应解析', url, operations: {
       async getContent(ctx) {
         const [first] = await Promise.all([ctx.http.get(`${url}/first`), ctx.http.get(`${url}/second`)])
-        return JSON.stringify(ctx.parseJson(first))
+        const parsed = ctx.parseJson(first)
+        ctx.require(parsed, 'book.id', 'parse', first)
+        return JSON.stringify(parsed)
       },
     } })
-    const request = vi.fn(async (_method, target: string) => response(target.endsWith('/first') ? '{ incomplete' : '{"ok":true}'))
+    const request = vi.fn(async (_method, target: string) => response(target.endsWith('/first') ? (field === 'book.id' ? 'null' : '{ incomplete') : '{"ok":true}'))
     const result = await runSource(source, 'content', [url], { transport: { request } })
     expect(result.requests).toHaveLength(2)
-    expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'response.json', requestId: 1 })
+    expect(result.diagnostic).toMatchObject({ code: 'parse', field, requestId: 1 })
     expect(JSON.stringify(result.diagnostic)).not.toContain('incomplete')
+  })
+
+  it.each([{ method: 'POST' }, { method: 'post' }] as const)('页面 $method 使用 JSON，混用原始请求体在发送前失败', async (options) => {
+    const url = 'https://example.com/'
+    const source = defineSource({ id: 'json', name: 'JSON', url, operations: {
+      async getContent(ctx) {
+        await ctx.fetchPage(url, { ...options, json: { page: 1 } })
+        // @ts-expect-error JS 调用方也必须遵守互斥规则。
+        await ctx.http.post(url, { json: null, body: 'raw' })
+        return ''
+      },
+    } })
+    const request = vi.fn(async () => response(''))
+    const result = await runSource(source, 'content', [url], { transport: { request } })
+    expect(request).toHaveBeenCalledExactlyOnceWith('post', url, expect.objectContaining({ body: '{"page":1}', contentType: 'application/json; charset=utf-8' }))
+    expect(result.diagnostic).toMatchObject({ code: 'operation', field: 'request.json' })
   })
 
   it('未编码表单用 UTF-8 或 GBK 共同准备，非法组合在发出请求前失败', async () => {
@@ -276,6 +417,13 @@ describe('目录完整性与执行预算', () => {
 })
 
 describe('明确的编码支持范围', () => {
+  it('分别校验 Base64 字节与 UTF-8 文本', () => {
+    expect([...decodeBase64('/w==')]).toEqual([255])
+    expect(() => decodeBase64Utf8('/w==')).toThrow(EncodingError)
+    for (const value of ['AAA', 'A===', '=AAA', '!!!!'])
+      expect(() => decodeBase64(value)).toThrow(EncodingError)
+  })
+
   it('已确认 GBK 字节和 UTF-8；不可表示字符及旧未支持编码明确拒绝', () => {
     expect([...encodeText('我的', 'gbk')]).toEqual([0xCE, 0xD2, 0xB5, 0xC4])
     expect(percentEncodeGBK('A&B+C#D')).toBe('A%26B%2BC%23D')

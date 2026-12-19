@@ -1,4 +1,8 @@
-import type { BrowserStartOptions, SessionTransportResponse, WebViewOptions, WebViewSession } from '../types/runtime.ts'
+import type { TransportOptions, WebViewSession } from '../types/http.ts'
+import type { BrowserStartOptions, SessionTransportResponse, WebViewOptions } from '../types/runtime.ts'
+
+// 离线验证只模拟此类会话脚本的 XHR 边界。
+export const SESSION_POST_SCRIPT = '/* qysg-session-post */'
 
 export class BridgeError extends Error {
   constructor(readonly code: 'unavailable' | 'call', readonly handler: string, cause?: unknown) {
@@ -25,25 +29,28 @@ export async function callNative<T>(handler: string, ...args: unknown[]): Promis
 
 /** 严格 SDK 入口：原生调用失败直接拒绝，不伪装成正常空结果。 */
 export class AppBrowser {
-  async sessionGet(sourceUrl: string, url: string, session: WebViewSession): Promise<SessionTransportResponse | null> {
+  async sessionRequest(sourceUrl: string, method: 'get' | 'post', url: string, session: WebViewSession, options: TransportOptions): Promise<SessionTransportResponse | null> {
     const { origin } = new URL(sourceUrl)
     const page = new URL(session.page, origin)
-    const target = new URL(url)
-    if (page.protocol !== 'https:' || page.origin !== origin || target.origin !== origin)
-      throw new TypeError('session.origin')
+    const headers = { ...options.headers }
+    if (options.contentType !== undefined)
+      headers['content-type'] = options.contentType
     // WebView 的同步脚本可直接返回字符串。凭据仅在实际加载的同源页面中读取。
-    const script = `(() => {
+    const script = `${method === 'post' ? SESSION_POST_SCRIPT : ''}(() => {
       if (location.origin !== ${JSON.stringify(origin)}) return '';
       const token = localStorage.getItem(${JSON.stringify(session.tokenKey)});
       if (!token) return '';
+      const headers = ${JSON.stringify(headers)};
       const policy = document.createElement('meta');
       policy.httpEquiv = 'Content-Security-Policy';
       policy.content = "connect-src 'self'";
       document.head.appendChild(policy);
       const xhr = new XMLHttpRequest();
-      xhr.open('GET', ${JSON.stringify(target.href)}, false);
+      xhr.open(${JSON.stringify(method.toUpperCase())}, ${JSON.stringify(url)}, false);
+      for (const name of Object.keys(headers))
+        xhr.setRequestHeader(name, headers[name]);
       xhr.setRequestHeader('Authorization', 'Bearer ' + token);
-      xhr.send();
+      xhr.send(${JSON.stringify(options.body ?? null)});
       return JSON.stringify({statusCode: xhr.status, data: xhr.responseText});
     })()`
     const raw = await this.load({ url: page.href, script })

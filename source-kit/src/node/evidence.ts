@@ -250,7 +250,28 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
   const responseBytes = origins.map(origin => input.bytes.get(origin.file)!)
   const expected: ContentExpectation = { ...input.expected, responseSha256: Object.fromEntries(responseBytes.map((bytes, index) => [responses[index], digest(bytes)])) }
   const materials = origins.map((origin, index) => ({ file: responses[index], kind: 'response', provenance: origin.provenance, sha256: expected.responseSha256[responses[index]], origin: { file: origin.file, sha256: origin.sha256, metadata: origin.metadata } }))
-  const stored = { version: 1, sourceId: scenario.sourceId, operation: scenario.operation, args: scenario.args, provenance: scenario.provenance, evidence: { version: 1, materials, handoff: input.manifest.evidence.handoff, transformations: input.manifest.evidence.transformations }, exchanges: scenario.exchanges.map((exchange, index) => ({ request: { method: exchange.request.method, address: exchange.request.address, fingerprint: exchange.request.fingerprint }, charset: exchange.charset, capturedAt: exchange.capturedAt, response: { method: exchange.response.method, body: exchange.response.body, statusCode: exchange.response.statusCode, statusMessage: exchange.response.statusMessage, headers: responseHeadersForStorage(exchange.response.headers), file: responses[index], fileEncoding: exchange.response.fileEncoding } })) }
+  const stored = {
+    version: 1,
+    sourceId: scenario.sourceId,
+    operation: scenario.operation,
+    args: scenario.args,
+    provenance: scenario.provenance,
+    evidence: { version: 1, materials, handoff: input.manifest.evidence.handoff, transformations: input.manifest.evidence.transformations },
+    exchanges: scenario.exchanges.map(({ request, response, charset, capturedAt }, index) => ({
+      request: { method: request.method, address: request.address, fingerprint: request.fingerprint, dynamicBody: request.dynamicBody },
+      charset,
+      capturedAt,
+      response: {
+        method: response.method,
+        body: response.body,
+        statusCode: response.statusCode,
+        statusMessage: response.statusMessage,
+        headers: responseHeadersForStorage(response.headers),
+        file: responses[index],
+        fileEncoding: response.fileEncoding,
+      },
+    })),
+  }
   const output: (string | Buffer)[] = [...responseBytes, JSON.stringify(expected, null, 2), JSON.stringify(stored, null, 2)]
   const created: string[] = []
   mkdirSync(outdir, { recursive: true })

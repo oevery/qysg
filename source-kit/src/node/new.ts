@@ -110,25 +110,15 @@ export function generateTemplate(opts: TemplateOptions): string {
     '  operations: {',
     `    async search(ctx, { keyword${searchMethod === 'GET' ? ', page' : ''} }) {`,
     '      // TODO: 根据实际接口与页面完成解析，然后移除 implementation.todo 检查。',
+    '      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search\'), {',
+    '        debugType: \'list\',',
   ]
-  if (searchMethod === 'POST') {
-    lines.push(
-      '      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search\'), {',
-      '        method: \'post\',',
-      '        debugType: \'list\',',
-      '        form: { keyword },',
-      '      })',
-    )
-  }
-  else {
-    lines.push(
-      '      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search\'), {',
-      '        debugType: \'list\',',
-      '        query: { q: keyword, page },',
-      '      })',
-    )
-  }
+  if (searchMethod === 'POST')
+    lines.push('        method: \'POST\',', '        form: { keyword },')
+  else
+    lines.push('        query: { q: keyword, page },')
   lines.push(
+    '      })',
     '      ctx.require(false, \'implementation.todo\')',
     '      return bookList(ctx, document, (item) => {',
     '        const titleLink = item.find(\'a\')',

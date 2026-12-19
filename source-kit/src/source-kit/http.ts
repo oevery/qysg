@@ -1,4 +1,4 @@
-import type { HttpMethod, HttpOptions, HttpParameters, TransportOptions } from '../types/http.ts'
+import type { HttpHeaders, HttpMethod, HttpOptions, HttpParameters, TransportOptions } from '../types/http.ts'
 import { percentEncodeGBK } from './encoding.ts'
 import { EncodingError } from './errors.ts'
 
@@ -11,8 +11,12 @@ export class RequestOptionsError extends Error {
   }
 }
 
+export function parameterPairs(parameters: HttpParameters): readonly (readonly [string, string | number | boolean | undefined])[] {
+  return Array.isArray(parameters) ? parameters : Object.entries(parameters)
+}
+
 function encodeParameters(parameters: HttpParameters, encode: (value: string) => string) {
-  const pairs = Array.isArray(parameters) ? parameters : Object.entries(parameters)
+  const pairs = parameterPairs(parameters)
   const fields: string[] = []
   try {
     for (const [key, value] of pairs) {
@@ -28,7 +32,9 @@ function encodeParameters(parameters: HttpParameters, encode: (value: string) =>
   }
 }
 
-function appendQuery(url: string, query: string) {
+/** 在片段前追加 UTF-8 参数，保留原查询串与重复键。 */
+export function withQuery(url: string, parameters: HttpParameters) {
+  const query = encodeParameters(parameters, encodeURIComponent)
   if (!query)
     return url
   const fragmentIndex = url.indexOf('#')
@@ -41,26 +47,52 @@ function appendQuery(url: string, query: string) {
 }
 
 export function prepareRequest(method: HttpMethod, url: string, options: HttpOptions) {
-  const { query, form, formEncoding, throwOnHttpError, ...transport } = options
+  const { query, form, formEncoding, json, throwOnHttpError, headers, ...rest } = options
+  const transport: TransportOptions = rest
+  if (headers)
+    transport.headers = Object.fromEntries(Object.entries(headers).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  if (json !== undefined) {
+    if (method !== 'post' || form !== undefined || transport.body !== undefined)
+      throw new RequestOptionsError('request.json')
+    try {
+      transport.body = JSON.stringify(json)
+    }
+    catch {
+      throw new RequestOptionsError('request.json')
+    }
+    if (transport.body === undefined)
+      throw new RequestOptionsError('request.json')
+  }
   if ((form !== undefined && transport.body !== undefined) || (form === undefined && formEncoding !== undefined))
     throw new RequestOptionsError('request.form')
-  if (method !== 'post' && (form !== undefined || transport.body !== undefined))
+  if (method !== 'post' && (form !== undefined || transport.body !== undefined || transport.dynamicBody !== undefined))
     throw new RequestOptionsError(form === undefined ? 'request.body' : 'request.form')
   if (formEncoding !== undefined && formEncoding !== 'utf-8' && formEncoding !== 'gbk')
     throw new RequestOptionsError('request.formEncoding')
-  if (form !== undefined) {
+  if (form !== undefined)
     transport.body = encodeParameters(form, formEncoding === 'gbk' ? percentEncodeGBK : encodeURIComponent)
-    if (transport.contentType === undefined && !Object.keys(transport.headers ?? {}).some(key => key.toLowerCase() === 'content-type'))
-      transport.contentType = FORM_CONTENT_TYPE
+  if ((form !== undefined || json !== undefined) && transport.contentType === undefined
+    && !Object.keys(transport.headers ?? {}).some(key => key.toLowerCase() === 'content-type')) {
+    transport.contentType = form !== undefined ? FORM_CONTENT_TYPE : 'application/json; charset=utf-8'
   }
-  return { url: query ? appendQuery(url, encodeParameters(query, encodeURIComponent)) : url, transport, throwOnHttpError }
+  return { url: query ? withQuery(url, query) : url, transport, throwOnHttpError }
+}
+
+export function normalizeHeaders(input: HttpHeaders = {}, defaults?: Record<string, string>) {
+  const headers = { ...defaults }
+  for (const [key, value] of Object.entries(input)) {
+    const name = key.toLowerCase()
+    if (value === undefined)
+      delete headers[name]
+    else
+      headers[name] = value
+  }
+  return headers
 }
 
 /** App 与本地环境共享显式头、来源与 POST 类型规则。 */
 export function requestHeaders(url: string, opts: TransportOptions, post: boolean, defaultUA: string) {
-  const headers: Record<string, string> = {}
-  for (const [key, value] of Object.entries(opts.headers ?? {}))
-    headers[key.toLowerCase()] = value
+  const headers = normalizeHeaders(opts.headers)
   headers['user-agent'] ??= defaultUA
   const parsed = new URL(url)
   if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

@@ -24,7 +24,9 @@
 
 发现控件 `type: 2–4` 的 `chars`、缓存和分页交互，以及 `Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用、阅读上下文和半屏 WebView 尚无作者入口。现有证据覆盖 App 导出规则、离线替身的参数和返回类型。布局、图片解密显示、段评 `dp:`、点击及各端可用范围尚待实机确认。
 
-`ctx.http.getWithSession` 在书源所属的 HTTPS 站点页面内读取指定 localStorage 键并发送同源 GET，只向书源返回状态码与响应文本。没有会话时使用普通 GET；允许游客阅读的调用可选择在认证请求返回 401 后重试一次匿名请求。离线场景通过普通 transport 回放。
+书源通过 `ctx.http(url, options)` 请求完整地址，默认 GET，支持 HEAD 和 POST。保留 get、head、post 和 getWithSession。操作内可用 `ctx.http.create({ baseUrl, query, headers, session })` 绑定 HTTP(S) 前缀和默认值。请求与 `api.url(path, query)` 共用地址规则，前导斜杠保留前缀，完整地址限同源。先追加本次查询，再补缺失的默认参数。请求头忽略大小写，显式 undefined 移除继承项。
+
+普通客户端和 `ctx.http` 均可按次传入 session，绑定会话的客户端拒绝覆盖。会话请求时，在书源 HTTPS 同源页面内读取指定 localStorage 键，以 Bearer 身份发起 GET 或 POST，仅返回状态码和文本。过滤调用方 Authorization。缺少身份时 GET 回退普通请求，启用 retryUnauthorizedAsGuest 时认证 GET 收到 401 也回退一次。POST 缺少身份报 session.required，禁止自动重发。Node 仅在离线回放时模拟会话 POST。
 
 ## Contracts
 
@@ -37,20 +39,20 @@
 - 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断，不承诺 UI 已区分错误。
 - 原生 handler 名称、参数次序及序列化由 `app/bridge.ts` 和 `app/native.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
 - 上游提醒 bookUrl/tocUrl/chapterId 地址参数直接携带 JSON 字符串在 iOS 18 以下可能失败，必要时使用 Base64；这是未实机核实的上游限制，不影响返回模型整体 JSON 序列化的 App 契约。
-- 运行时先将 `query` 或 POST `form` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。`form` 和 `body` 互斥。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
+- 运行时将 `query` 和 POST 的 `body`、`form` 或 `json` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。三种请求体互斥，JSON 默认使用 `application/json; charset=utf-8`。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
 - `followRedirects` 和 `throwOnHttpError` 分别控制跟随跳转和非 2xx 检查，均默认为 `true`。显式关闭状态检查后可读取 3xx 的状态和 `Location`。完整 HTTP 响应须满足传输字段类型，缺失或无效字段报告 `response`。WebView 会话读取只要求状态与文本。
 - App 安装器先建立服务、默认或源级帮助及已实现函数，再执行平台就绪通知；已就绪时立即通知，延迟平台事件只通知一次。
 - 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；App 安装边界映射成 text handler 的 0/1/2/3。省略类别时不输出，也不按操作自动推断。
 - 平台 SDK 隐藏原生位置参数和桥接细节。App 安装器注入严格服务，运行时将服务拒绝关联到操作，App 回调按各自返回协议兜底。Node 上下文缺少对应服务时报告 `unsupported`，测试可通过 `createRuntime` 注入。表单数据形状错误由源校验，缓存中非空文本解析失败报告 `parse`。`ctx.cache.memory` 跨同一运行时的操作复用，每个新运行时独立。
 - `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、发现分组、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
 - `bookList` 用 `container` 检查页面标记，用可选的 `within` 限定条目查找范围。范围为空列表合法，缺标记或范围报告 `containerField`，缺条目字段按源选择的 skip/error 处理。`createBookDetail` 检查书名、书籍地址和目录地址，回退由源决定。HTML 与 JSON 目录可共用 `createChapter` 的字段缺省值和索引。单页与分页目录保留各自校验、去重、循环及预算规则。
-- `requestPage` 和 `fetchPage` 使用相同的具名请求选项，默认 GET，提交 `form` 或 `body` 须显式指定 `method: 'post'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
+- 页面入口 `requestPage` 和 `fetchPage` 共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。默认 GET，提交 `json`、`form` 或 `body` 须显式指定 `method: 'POST'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
 
 ### 本地执行与回放
 
 - App 与 Node 共用运行时和源操作，不另写本地请求算法；每次本地运行通过上下文注入独立 DOM，不安装共享全局 HTTP/DOM。Node 默认离线，不用普通 fetch 模拟 WebView 登录、过盾或特殊协议。
 - 本地单请求等待、整个操作截止和目录页数预算默认为 10000ms、30000ms、100，调用者可显式调整，报告包含生效值。取消/超时后停止后续请求和成功提交，忽略迟到结果，清理本地计时器、监听与 DOM；不能据此声称原生或不合作传输已经中止。同步死循环不在抢占保证内。
-- 回放严格匹配源、操作输入、方法、已编码 URL/body、规范化请求头和次序；意外请求、缺响应或未消费响应均失败，不回退到网络。
+- 录制按请求发起顺序保存响应，冻结保留 POST 的 `dynamicBody` 标记。回放严格匹配源、操作输入、方法、已编码 URL/body、规范化请求头、重定向策略和次序。仅场景明确标记 `dynamicBody: true` 的 POST 忽略 body。意外请求、缺响应或未消费响应均失败，不回退到网络。
 - 版本 1 场景与执行报告保留原有操作名，场景输入保留位置数组。Node 复用位置参数映射调用作者操作，原清单、请求指纹与独立预期继续使用。验证器将本地结果转成 App 形态后，再与生成 HTML 的输出比较。
 
 ### 样本与证据
@@ -71,6 +73,7 @@
 
 ### 编码与站点解析
 
+- `decodeBase64` 校验标准 Base64 格式并返回字节，`decodeBase64Utf8` 另做严格 UTF-8 解码。
 - UTF-8/GBK 编码拒绝不可表示字符和非法代理字符，不静默删除；旧编码标签签名保留，其他目标或非 UTF-8 源参数明确拒绝，不承诺全编码支持。网络响应按声明字符集严格解码，已知字符集和原始字节可随响应记录。
 - `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱。正文按容器与启发式过滤，隐藏节点、动态正文识别与独立预期仍由源负责。正文提取默认在图片后换行。显式使用 `imageLayout: 'preserve'` 时由段落和换行标签决定图片位置，App 的段评显示和点击另行实机验证。
 - Q 文本读取去掉前后空白，属性 fallback 取首个非空原值。相对地址使用源选定的基准，分页目录省略基准时使用当前请求页。`resolvePagination` 可替换 `{{page}}` 模板，或在绝对 URL 中更新指定查询字段。

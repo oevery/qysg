@@ -1,4 +1,4 @@
-import type { HttpTransport, SourceDefinition, TransportOptions, TransportResponse } from '../types/index.ts'
+import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse } from '../types/index.ts'
 import type { PositionalOperation } from '../types/source.ts'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -14,6 +14,8 @@ export interface RequestIdentity {
   method: string
   address: string
   fingerprint: string
+  /** 请求体含时间戳或随机数时，离线匹配忽略 body；方法、地址和头仍核对。 */
+  dynamicBody?: boolean
 }
 
 export interface Exchange {
@@ -56,29 +58,36 @@ export interface RunResult {
   exchanges: Exchange[]
 }
 
-/** 地址隐藏查询值；完整方法、URL、请求体和头参与匹配摘要。 */
+/** 地址隐藏查询值。仅动态 POST 省略请求体，方法、完整 URL、头和重定向策略仍参与匹配。 */
 export function identifyRequest(method: string, url: string, opts: TransportOptions = {}, defaultUA = DEFAULT_UA): RequestIdentity {
   const { headers } = requestHeaders(url, opts, method === 'post', defaultUA)
   const parsed = new URL(url)
   const query = [...parsed.searchParams.keys()].map(key => `${encodeURIComponent(key)}=[redacted]`).join('&')
   const address = `${parsed.protocol}//${parsed.host}${parsed.pathname}${query ? `?${query}` : ''}`
-  const canonical = JSON.stringify([method, url, method === 'post' ? opts.body ?? '' : '', Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)), opts.followRedirects ?? true])
-  return { method, address, fingerprint: createHash('sha256').update(canonical).digest('hex') }
+  const dynamic = method === 'post' && opts.dynamicBody === true
+  const body = method === 'post' && !dynamic ? opts.body ?? '' : ''
+  const canonical = JSON.stringify([method, url, body, Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)), opts.followRedirects ?? true])
+  return { method, address, fingerprint: createHash('sha256').update(canonical).digest('hex'), ...(dynamic ? { dynamicBody: true } : {}) }
 }
 
 export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
   let index = 0
-  const mismatch = () => new SourceError('mismatch', { sourceId: scenario.sourceId, operation: scenario.operation, requestId: index + 1, field: 'scenario.requests' })
+  let failure: SourceError | undefined
+  function mismatch() {
+    failure ??= new SourceError('mismatch', { sourceId: scenario.sourceId, operation: scenario.operation, requestId: index + 1, field: 'scenario.requests' })
+    return failure
+  }
   return {
     async request(method: 'get' | 'head' | 'post', url: string, opts?: TransportOptions) {
       const expected = scenario.exchanges[index]
-      if (!expected || expected.request.fingerprint !== identifyRequest(method, url, opts, defaultUA).fingerprint || expected.request.method !== method)
+      const candidate = identifyRequest(method, url, { ...opts, dynamicBody: expected?.request.dynamicBody }, defaultUA)
+      if (!expected || expected.request.fingerprint !== candidate.fingerprint || expected.request.method !== method)
         throw mismatch()
       index++
       return structuredClone(expected.response)
     },
     finish() {
-      if (index !== scenario.exchanges.length)
+      if (failure || index !== scenario.exchanges.length)
         throw mismatch()
     },
   }
@@ -126,9 +135,9 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
   void stopped.catch(() => {})
   const controller = new AbortController()
   const timers = new Set<ReturnType<typeof setTimeout>>()
-  const stop = (code: 'timeout' | 'cancelled', field: string) => {
+  const stop = (code: 'timeout' | 'cancelled', field: string, requestId = result.requests.at(-1)?.requestId) => {
     if (!terminal && !ended) {
-      terminal = new SourceError(code, { ...context, requestId: result.requests.at(-1)?.requestId, field })
+      terminal = new SourceError(code, { ...context, requestId, field })
       controller.abort()
       rejectStop(terminal)
     }
@@ -161,7 +170,7 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
     options.signal?.addEventListener('abort', cancel, { once: true })
     if (options.signal?.aborted)
       cancel()
-    const runtime = createRuntime(source, {
+    const services: RuntimeServices = {
       document: dom.document as unknown as Document,
       maxPages: budget.maxPages,
       check,
@@ -169,24 +178,32 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
         async request(method, url, opts = {}) {
           check()
           const requestId = result.requests.length + 1
-          const summary: RunResult['requests'][number] = { requestId, method, ...(options.details ? { match: identifyRequest(method, url, opts, options.defaultUA) } : {}) }
+          const recorded = options.scenario?.exchanges[requestId - 1]
+          const match = identifyRequest(method, url, recorded ? { ...opts, dynamicBody: recorded.request.dynamicBody } : opts, options.defaultUA)
+          const summary: RunResult['requests'][number] = { requestId, method, ...(options.details ? { match } : {}) }
           result.requests.push(summary)
           if (!/^https?:$/.test(new URL(url).protocol) && !replay)
             throw new SourceError('unsupported', { ...context, requestId, field: 'request.protocol' })
           if (!transport)
             throw new SourceError('unsupported', { ...context, requestId, field: 'network.authorization' })
-          const requestTimer = setTimeout(stop, budget.requestMs, 'timeout', 'request.deadline')
+          const requestTimer = setTimeout(stop, budget.requestMs, 'timeout', 'request.deadline', requestId)
           const requestStarted = performance.now()
           timers.add(requestTimer)
           try {
             const response = await Promise.race([transport.request(method, url, { ...opts, signal: controller.signal }), stopped])
             if (performance.now() - requestStarted >= budget.requestMs)
-              stop('timeout', 'request.deadline')
+              stop('timeout', 'request.deadline', requestId)
             check()
             if (response) {
               summary.statusCode = response.statusCode
               const charset = response.charset ?? Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1]?.[0]?.match(/charset=([\w-]+)/i)?.[1] ?? null
-              result.exchanges.push({ request: identifyRequest(method, url, opts, options.defaultUA), response: structuredClone(response), charset, capturedAt: replay ? options.scenario!.exchanges[requestId - 1].capturedAt : new Date().toISOString() })
+              // 并发响应可能逆序完成，失败请求留下的空位在返回前移除。
+              result.exchanges[requestId - 1] = {
+                request: match,
+                response: structuredClone(response),
+                charset,
+                capturedAt: recorded ? recorded.capturedAt : new Date().toISOString(),
+              }
             }
             return response
           }
@@ -196,7 +213,10 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
           }
         },
       },
-    })
+    }
+    if (replay)
+      services.sessionRequest = async (method, url, _session, opts) => method === 'post' ? services.transport.request(method, url, opts) : null
+    const runtime = createRuntime(source, services)
     result.data = await Promise.race([Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, scenarioInputs(operation, args))), stopped])
     check()
     replay?.finish()
@@ -217,6 +237,7 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
       clearTimeout(timer)
     await dom?.happyDOM.close()
   }
+  result.exchanges = result.exchanges.filter(Boolean)
   return result
 }
 

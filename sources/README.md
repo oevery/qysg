@@ -8,14 +8,14 @@
 
 | 站点 | 实现中的例子 | 单源订阅 |
 | --- | --- | --- |
-| [爱丽丝书屋](https://www.alicesw.com) | [JSON API、会话与发现缓存](src/alicesw.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
+| [爱丽丝书屋](https://www.alicesw.com) | [JSON API、会话、阅读票据与发现缓存](src/alicesw.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
 | [PO18脸红心跳](https://wap.po18x.vip) | [目录分页、去重与循环检查](src/po18x.ts) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
 | [疯情书库](https://aabook.xyz) | [静态正文和两次请求的动态正文](src/fqsk.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |
 
 ### 站点回归约定
 
-- `alicesw` 登录用当前用户接口判断，401 返回 `false`。实例内最多缓存 256 对书号与内部 ID，发现导航按源、语言和种类缓存 30 分钟。失效或缓存不可用时重新请求，取消、预算和超时继续传播。
+- `alicesw` 登录用当前用户接口判断，401 返回 `false`。正文支持短期票据缓存、失效刷新和匿名回退。实例内最多缓存 256 对书号与内部 ID，发现导航按源、语言和种类缓存 30 分钟。失效或缓存不可用时重新请求，取消、预算和超时继续传播。
 - `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。`fqsk` 在动态正文中移除 `aria-hidden="true"` 子树，并检查已知的加载或受限页面，正常叙述中出现提示词仍可阅读。
 - `po18x` 按章节地址去重并保持连续索引，目录翻页循环、超出页数预算或后续页请求失败时报告失败。
 

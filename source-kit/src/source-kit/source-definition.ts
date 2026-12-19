@@ -70,7 +70,7 @@ export function validateSourceOperations(source: SourceDefinition) {
  *   url: 'https://example.invalid',
  *   operations: {
  *     async getContent(ctx, { chapterId }) {
- *       return (await ctx.http.get(chapterId)).text
+ *       return (await ctx.http(chapterId)).text
  *     },
  *   },
  * })

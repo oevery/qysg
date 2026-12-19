@@ -7,6 +7,8 @@ description: 使用 @oevery/qysg-source-kit 编写和修复轻悦时光书源，
 
 找到含 `qysg.config.ts` 的书源项目。以下路径和命令以独立项目为基准。首次配置或生成骨架时，读[作者入门](references/getting-started.md)。需要先跑通完整验证时，在空项目复制[离线示例](references/getting-started.md#跑通离线示例)。
 
+处理 API、登录态、表单或字符编码时，读 [HTTP 与会话](references/http.md)。
+
 在 qysg 仓内，书源项目位于 `sources/`。从仓库根目录运行命令时，源、测试和场景路径加 `sources/` 前缀，`pnpm exec qysg source …` 写作 `pnpm --silent source …`。仓库的 `sources/README.md` 按站点列出了实例，公共运行时与 App 桥接的归属见根 `CONTEXT.md`。
 
 ## 修复已有书源

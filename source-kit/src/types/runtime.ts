@@ -1,5 +1,5 @@
 import type { Q } from './html.ts'
-import type { HttpOptions, HttpReadOptions, HttpResponse, HttpTransport, TransportResponse } from './http.ts'
+import type { HttpOptions, HttpReadOptions, HttpRequestOptions, HttpResponse, HttpTransport, SessionResponse, SourceHttp, TransportOptions, TransportResponse, WebViewSession } from './http.ts'
 import type { PositionalOperation, SourceMethods } from './source.ts'
 
 /** 显式调试页面类别；列表包含搜索和发现，不从操作名自动推断。 */
@@ -17,7 +17,8 @@ export interface ErrorContext {
 
 export interface RuntimeServices {
   transport: HttpTransport
-  sessionGet?: (url: string, session: WebViewSession) => Promise<SessionTransportResponse | null>
+  sessionRequest?: (method: 'get' | 'post', url: string, session: WebViewSession, options: TransportOptions) => Promise<SessionTransportResponse | null>
+  sessionGet?: (url: string, session: WebViewSession, headers?: Record<string, string>) => Promise<SessionTransportResponse | null>
   debug?: (type: DebugType, data: string) => unknown
   document?: Document
   check?: () => void
@@ -33,12 +34,10 @@ export interface RuntimeServices {
   notify?: (message: string) => unknown
 }
 
-/** 在书源站点的页面中使用 localStorage 凭据，请求结果不包含凭据。 */
-export interface WebViewSession { page: string, tokenKey: string, retryUnauthorizedAsGuest?: boolean }
-export type SessionResponse = Pick<HttpResponse, 'statusCode' | 'text'>
 export type SessionTransportResponse = Pick<TransportResponse, 'statusCode' | 'data'>
-/** 页面默认使用 GET。提交表单或原始请求体时须指定 `method: 'post'`。 */
-export type PageOptions = { debugType?: DebugType } & (
+/** 页面复用 HTTP 的 GET 和 POST 选项，默认 GET。兼容旧写法 get、post。 */
+export type PageOptions = { debugType?: DebugType, session?: never } & (
+  | (HttpRequestOptions & { method?: 'GET' | 'POST' })
   | ({ method?: 'get' } & HttpReadOptions)
   | ({ method: 'post' } & HttpOptions)
 )
@@ -82,14 +81,20 @@ export interface CookieService {
   setCookie: (url: string, name: string, value: string) => Promise<unknown>
 }
 
+export interface CacheService {
+  /** 同一运行时实例的临时数据；书源限制自身键的数量。 */
+  memory: Map<string, string>
+  get: (key: string) => Promise<string | null>
+  set: (key: string, value: string) => Promise<unknown>
+  remove: (key: string) => Promise<unknown>
+  /** 读取 App 弹窗登录数据。空值返回 `null`，JSON 由源校验字段，非法 JSON 抛出 `parse`。 */
+  getLoginInfo: () => Promise<unknown>
+}
+
 export interface SourceContext {
-  http: {
-    get: (url: string, opts?: HttpReadOptions) => Promise<HttpResponse>
-    /** 有同源 App 会话时用页面凭据请求。缺少会话时使用普通 GET。 */
-    getWithSession: (url: string, session: WebViewSession) => Promise<SessionResponse>
-    head: (url: string, opts?: HttpReadOptions) => Promise<HttpResponse>
-    post: (url: string, opts?: HttpOptions) => Promise<HttpResponse>
-  }
+  /** 直接请求完整地址，或用 create 绑定 API 前缀与会话。 */
+  http: SourceHttp
+  /** 移除 script 和 style 后解析为当前操作的 DOM。 */
   parsePage: (data: string, debugType?: DebugType) => Q
   /** 请求并解析页面，同时返回响应。默认 GET，非 2xx 默认抛出 `SourceError`。 */
   requestPage: (url: string, options?: PageOptions) => Promise<{ response: HttpResponse, page: Q }>
@@ -97,21 +102,17 @@ export interface SourceContext {
   fetchPage: (url: string, options?: PageOptions) => Promise<Q>
   /** 解析响应文本为未知值。语法错误关联该响应的请求。 */
   parseJson: (response: SessionResponse, field?: string) => unknown
-  require: (condition: unknown, field: string, code?: SourceErrorCode) => void
+  /**
+   * 条件为假时抛出 SourceError，默认类别为 parse。field 使用稳定标识，如 book.name。
+   * 并发校验时传入原响应以关联请求，例如 ctx.require(valid, 'book.id', 'parse', response)。
+   */
+  require: (condition: unknown, field: string, code?: SourceErrorCode, response?: SessionResponse) => void
   maxPages: number
   /** App 浏览器。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */
   browser: BrowserService
   /** App Cookie 存储。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */
   cookie: CookieService
   /** App 源内缓存及运行时内存。Node 仍可使用 `memory`，持久化能力需要注入服务。 */
-  cache: {
-    /** 同一运行时实例的临时数据；书源限制自身键的数量。 */
-    memory: Map<string, string>
-    get: (key: string) => Promise<string | null>
-    set: (key: string, value: string) => Promise<unknown>
-    remove: (key: string) => Promise<unknown>
-    /** 读取 App 弹窗登录数据。空值返回 `null`，JSON 由源校验字段，非法 JSON 抛出 `parse`。 */
-    getLoginInfo: () => Promise<unknown>
-  }
+  cache: CacheService
   notify: (message: string) => void
 }

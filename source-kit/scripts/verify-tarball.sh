@@ -1,5 +1,6 @@
 set -eu
 
+tsc="$PWD/node_modules/.bin/tsc"
 unpacked=$(mktemp -d)
 trap 'rm -rf "$unpacked"' EXIT
 tar -xzf "${TARBALL:?set TARBALL to the packed archive}" -C "$unpacked"
@@ -8,7 +9,7 @@ skill=skills/qysg-source-authoring
 diff -r "../$skill" "$unpacked/package/$skill"
 cd "$unpacked/package"
 test -s MIGRATION.md
-for manual in SKILL.md references/getting-started.md references/offline-verification.md; do
+for manual in SKILL.md references/getting-started.md references/http.md references/offline-verification.md; do
   test -s "$skill/$manual" || { echo "Missing packed skill file: $skill/$manual" >&2; exit 1; }
 done
 node --input-type=module -e "
@@ -17,3 +18,22 @@ node --input-type=module -e "
   if (typeof defineConfig !== 'function' || typeof defineSource !== 'function' || typeof runSource !== 'function') process.exit(1)
 "
 node bin/qysg.mjs source help
+
+# 只通过打包后的公开入口检查外部项目的类型推断。
+mkdir -p "$unpacked/consumer/node_modules/@oevery"
+ln -s "$unpacked/package" "$unpacked/consumer/node_modules/@oevery/qysg-source-kit"
+cd "$unpacked/consumer"
+cat > consumer.mts <<'TS'
+import type { SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
+import { runSource, type RunOptions, type RunResult } from '@oevery/qysg-source-kit/testing'
+
+declare const ctx: SourceContext, source: SourceDefinition, opts: RunOptions
+const baseUrl = 'https://example.org/api'
+const api = ctx.http.create({ baseUrl })
+const reader = ctx.http.create({ baseUrl, session: { page: '/', tokenKey: 'test' } })
+const headers = (await api('/books')).headers
+// @ts-expect-error 会话响应仅提供状态码和文本。
+const unavailable = (await reader('/me')).headers
+const run: Promise<RunResult> = runSource(source, 'content', ['1'], opts)
+TS
+"$tsc" --noEmit --strict --target ES2022 --module NodeNext consumer.mts

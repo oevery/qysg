@@ -1,10 +1,14 @@
-import type { Book, SourceContext, WebViewSession } from '@oevery/qysg-source-kit'
-import { createBook, createBookDetail, createChapter, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
+import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
+import { createBook, createBookDetail, createChapter, decodeBase64, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://www.alicesw.com'
-const api = `${baseUrl}/api/v1`
+const apiDefaults = { baseUrl: `${baseUrl}/api/v1`, query: { zh: 'hans' } }
 const siteSession = { page: '/robots.txt', tokenKey: 'access_token' }
 const readingSession = { ...siteSession, retryUnauthorizedAsGuest: true }
+const readerClient = 'web-reader-1'
+const ticketKey = 'alicesw:v1:reader-ticket'
+const ticketMargin = 90 * 1000
+const defaultTicketTtl = 1200
 const pageSize = 12
 const navigationTtl = 30 * 60 * 1000
 const rankingShortcuts = [
@@ -17,15 +21,133 @@ const rankingShortcuts = [
   ['热度月榜', 'hot', 'month'],
 ] as const
 
-function endpoint(path: string) {
-  return `${api}${path}${path.includes('?') ? '&' : '?'}zh=hans`
+function data<T>(ctx: SourceContext, response: SessionResponse, field = 'api.data'): T {
+  const result = ctx.parseJson(response, field) as { data: T, code?: unknown }
+  ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), field, 'parse', response)
+  return result.data
 }
 
-async function data<T>(ctx: SourceContext, url: string, session?: WebViewSession): Promise<T> {
-  const response = session ? await ctx.http.getWithSession(url, session) : await ctx.http.get(url)
-  const result = ctx.parseJson(response, 'api.data') as { data: T, code?: unknown }
-  ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), 'api.data')
-  return result.data
+function fnv1a(text: string) {
+  let hash = 0x811C9DC5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index) & 0xFF
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash >>> 0
+}
+
+function readerProof(timestamp: number, nonce: string) {
+  const first = fnv1a(`nb-rtk-v1:${readerClient}:${timestamp}:${nonce}`)
+  const second = fnv1a(`nb-rtk-v1#:${nonce}:${timestamp}:${readerClient}:${first.toString(16)}`)
+  return first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0')
+}
+
+function readerNonce() {
+  const bytes = new Uint8Array(8)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  }
+  else {
+    for (let index = 0; index < bytes.length; index += 1)
+      bytes[index] = Math.floor(Math.random() * 256)
+  }
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+interface CachedTicket { token: string, expiresAt: number }
+
+function validTicket(value: unknown): value is CachedTicket {
+  if (!value || typeof value !== 'object')
+    return false
+  const { token, expiresAt } = value as Partial<CachedTicket>
+  return typeof token === 'string' && token.length > 0 && typeof expiresAt === 'number' && Number.isFinite(expiresAt)
+}
+
+async function readerTicket(ctx: SourceContext, refresh = false): Promise<string> {
+  if (!refresh) {
+    const entry = await readCache(ctx, ticketKey)
+    if (validTicket(entry) && entry.expiresAt - ticketMargin > Date.now())
+      return entry.token
+  }
+  const timestamp = Math.floor(Date.now() / 1000)
+  const nonce = readerNonce()
+  const issuedAt = Date.now()
+  const response = await ctx.http(`${apiDefaults.baseUrl}/reader/ticket`, {
+    method: 'POST',
+    headers: { 'X-Reader-Client': readerClient },
+    json: { ts: timestamp, nonce, sig: readerProof(timestamp, nonce) },
+    dynamicBody: true,
+  })
+  const result = ctx.parseJson(response, 'reader.ticket') as { code?: unknown, data?: { token?: unknown, expires_in?: unknown }, token?: unknown, expires_in?: unknown }
+  const rawToken = result?.data?.token ?? result?.token
+  const token = typeof rawToken === 'string' ? rawToken : ''
+  const expires = result?.data?.expires_in ?? result?.expires_in
+  ctx.require(token.length > 0 && (result?.code === undefined || result.code === 0 || result.code === 200), 'reader.ticket')
+  const ttl = typeof expires === 'number' && Number.isFinite(expires) && expires > 0 ? expires : defaultTicketTtl
+  await writeCache(ctx, ticketKey, { token, expiresAt: issuedAt + ttl * 1000 })
+  return token
+}
+
+function rc4(bytes: Uint8Array, secret: string) {
+  const key = new TextEncoder().encode(secret)
+  const box = new Uint8Array(256)
+  for (let index = 0; index < 256; index += 1)
+    box[index] = index
+  let j = 0
+  for (let index = 0; index < 256; index += 1) {
+    j = (j + box[index] + (key.length ? key[index % key.length] : 0)) & 255
+    const swap = box[index]
+    box[index] = box[j]
+    box[j] = swap
+  }
+  let i = 0
+  j = 0
+  for (let drop = 0; drop < 256; drop += 1) {
+    i = (i + 1) & 255
+    j = (j + box[i]) & 255
+    const swap = box[i]
+    box[i] = box[j]
+    box[j] = swap
+  }
+  const out = new Uint8Array(bytes.length)
+  for (let index = 0; index < bytes.length; index += 1) {
+    i = (i + 1) & 255
+    j = (j + box[i]) & 255
+    const swap = box[i]
+    box[i] = box[j]
+    box[j] = swap
+    out[index] = bytes[index] ^ box[(box[i] + box[j]) & 255]
+  }
+  return out
+}
+
+function decodeChapterContent(encoded: string, nonce: string, token: string) {
+  return new TextDecoder('utf-8', { fatal: true }).decode(rc4(decodeBase64(encoded), `nb-rs-v1:${nonce}:${token}`))
+}
+
+interface ChapterReading {
+  can_read: boolean
+  content?: string
+  content_encoded?: string
+  content_nonce?: string
+}
+
+async function readerChapter(ctx: SourceContext, number: string) {
+  const api = ctx.http.create({ ...apiDefaults, session: readingSession })
+  const read = async (token: string) => {
+    const headers = { 'X-Reader-Token': token, 'X-Reader-Shield': '1' }
+    const response = await api(`/chapters/${number}`, { headers })
+    return { result: data<ChapterReading>(ctx, response, 'chapter.read'), token }
+  }
+  const token = await readerTicket(ctx)
+  try {
+    return await read(token)
+  }
+  catch (error) {
+    if (error instanceof SourceError && error.code === 'http' && error.context.statusCode === 403)
+      return read(await readerTicket(ctx, true))
+    throw error
+  }
 }
 
 function validId(value: unknown): value is number {
@@ -80,7 +202,7 @@ function rememberBook(ctx: SourceContext, number: number | string, id: number) {
     memory.delete(memory.keys().next().value!)
 }
 
-function toBook(ctx: SourceContext, row: ApiBook, bookUrl = `${baseUrl}/books/${row.book_no}`): Book {
+function toBook(ctx: SourceContext, api: HttpClient, row: ApiBook, bookUrl = `${baseUrl}/books/${row.book_no}`): Book {
   ctx.require(validId(row.id) && validId(row.book_no) && typeof row.title === 'string' && row.title.trim(), 'book.identity')
   rememberBook(ctx, row.book_no, row.id)
   return createBook({
@@ -91,7 +213,7 @@ function toBook(ctx: SourceContext, row: ApiBook, bookUrl = `${baseUrl}/books/${
     kind: row.category?.name ?? '',
     coverUrl: resolveUrl(baseUrl, row.cover_url ?? ''),
     wordCount: String(row.word_count ?? ''),
-    tocUrl: endpoint(`/books/${row.id}/chapters`),
+    tocUrl: api.url(`/books/${row.id}/chapters`),
   })
 }
 
@@ -108,7 +230,7 @@ async function canonicalPath(ctx: SourceContext, input: string, legacy: RegExp) 
   return url.pathname
 }
 
-async function bookId(ctx: SourceContext, input: string) {
+async function bookId(ctx: SourceContext, api: HttpClient, input: string) {
   const path = await canonicalPath(ctx, input, /^\/(?:novel\/\d+|other\/chapters\/id\/\d+)\.html$/)
   const internal = path.match(/^\/api\/v1\/books\/(\d+)(?:\/chapters)?$/)
   if (internal)
@@ -118,7 +240,7 @@ async function bookId(ctx: SourceContext, input: string) {
   const cached = ctx.cache.memory.get(number)
   if (cached)
     return cached
-  const result = await data<{ id: number, book_no: number }>(ctx, endpoint(`/books/by-no/${number}`))
+  const result = data<{ id: number, book_no: number }>(ctx, await api(`/books/by-no/${number}`))
   ctx.require(validId(result.id) && String(result.book_no) === number, 'book.id')
   rememberBook(ctx, number, result.id)
   return String(result.id)
@@ -128,6 +250,28 @@ function optionalCacheError(error: unknown) {
   return error instanceof SourceError && error.context.field === 'cache' && (error.code === 'unsupported' || error.code === 'transport')
 }
 
+async function readCache(ctx: SourceContext, key: string): Promise<unknown> {
+  try {
+    const stored = await ctx.cache.get(key)
+    return stored ? JSON.parse(stored) : null
+  }
+  catch (error) {
+    if (!(error instanceof SyntaxError) && !optionalCacheError(error))
+      throw error
+    return null
+  }
+}
+
+async function writeCache(ctx: SourceContext, key: string, value: unknown) {
+  try {
+    await ctx.cache.set(key, JSON.stringify(value))
+  }
+  catch (error) {
+    if (!optionalCacheError(error))
+      throw error
+  }
+}
+
 interface NavigationItem { id: number, name?: string, title?: string, slug?: string, source?: string, is_active: boolean, sort_order: number, periods?: string[] }
 type Navigation = 'categories' | 'rankings'
 function isNavigation(items: unknown, kind: Navigation): items is NavigationItem[] {
@@ -135,30 +279,15 @@ function isNavigation(items: unknown, kind: Navigation): items is NavigationItem
     && (kind === 'categories' ? typeof item.name === 'string' : typeof item.title === 'string' && Array.isArray(item.periods) && item.periods.every((period: unknown) => typeof period === 'string')))
 }
 
-async function navigation(ctx: SourceContext, kind: Navigation): Promise<NavigationItem[]> {
+async function navigation(ctx: SourceContext, api: HttpClient, kind: Navigation): Promise<NavigationItem[]> {
   const key = `alicesw:v1:hans:${kind}`
-  try {
-    const stored = await ctx.cache.get(key)
-    if (stored) {
-      const entry = JSON.parse(stored)
-      if (Number.isFinite(entry?.expires) && entry.expires > Date.now() && isNavigation(entry.items, kind))
-        return entry.items
-    }
-  }
-  catch (error) {
-    if (!(error instanceof SyntaxError) && !optionalCacheError(error))
-      throw error
-  }
-  const items = await data<NavigationItem[]>(ctx, endpoint(kind === 'categories' ? '/categories' : '/operations/blocks?placement=ranking'))
+  const entry = await readCache(ctx, key) as { expires?: unknown, items?: unknown } | null
+  if (typeof entry?.expires === 'number' && entry.expires > Date.now() && isNavigation(entry.items, kind))
+    return entry.items
+  const items = data<NavigationItem[]>(ctx, await api(kind === 'categories' ? '/categories' : '/operations/blocks?placement=ranking'))
   ctx.require(isNavigation(items, kind), 'find.navigation')
   const active = items.filter(item => item.is_active).sort((a, b) => a.sort_order - b.sort_order)
-  try {
-    await ctx.cache.set(key, JSON.stringify({ expires: Date.now() + navigationTtl, items: active }))
-  }
-  catch (error) {
-    if (!optionalCacheError(error))
-      throw error
-  }
+  await writeCache(ctx, key, { expires: Date.now() + navigationTtl, items: active })
   return active
 }
 
@@ -169,11 +298,12 @@ function skipUnavailableGroup(error: unknown): NavigationItem[] {
 }
 
 interface ApiChapter { chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
-function listUrl(path: string) {
-  return endpoint(`${path}${path.includes('?') ? '&' : '?'}page={{page}}&page_size=${pageSize}`)
+
+function listUrls(api: HttpClient) {
+  return (path: string) => api.url(path, { page: '{{page}}', page_size: pageSize })
 }
 
-function rankingEntries(ranks: NavigationItem[], categories: NavigationItem[]) {
+function rankingEntries(listUrl: HttpClient['url'], ranks: NavigationItem[], categories: NavigationItem[]) {
   const entries: [string, string][] = []
   for (const [title, source, period] of rankingShortcuts) {
     const rank = ranks.find(item => item.source === source)
@@ -190,7 +320,8 @@ function rankingEntries(ranks: NavigationItem[], categories: NavigationItem[]) {
   return entries
 }
 
-async function findTarget(ctx: SourceContext, url: string, page: number) {
+async function findTarget(ctx: SourceContext, api: HttpClient, url: string, page: number) {
+  const listUrl = listUrls(api)
   let target = new URL(resolvePagination(url, page), baseUrl)
   ctx.require(target.origin === baseUrl, 'find.url')
   const rank = target.pathname.match(/^\/other\/rank_hits\/order\/hits(?:_(day|week|month))?\.html$/)
@@ -198,7 +329,7 @@ async function findTarget(ctx: SourceContext, url: string, page: number) {
   if (rank) {
     const period = rank[1]
     if (period) {
-      const hot = (await navigation(ctx, 'rankings')).find(item => item.source === 'hot' && item.periods?.includes(period))
+      const hot = (await navigation(ctx, api, 'rankings')).find(item => item.source === 'hot' && item.periods?.includes(period))
       if (!hot)
         return null
       target = new URL(listUrl(`/operations/blocks/${hot.id}/books?period=${period}`))
@@ -208,7 +339,7 @@ async function findTarget(ctx: SourceContext, url: string, page: number) {
     }
   }
   else if (category) {
-    const item = (await navigation(ctx, 'categories')).find(item => item.slug === `legacy-${category[1]}`)
+    const item = (await navigation(ctx, api, 'categories')).find(item => item.slug === `legacy-${category[1]}`)
     if (!item)
       return null
     target = new URL(listUrl(`/books?category_id=${item.id}`))
@@ -227,20 +358,23 @@ export default defineSource({
   enabledLogin: true,
   operations: {
     async search(ctx, { keyword: key, page }) {
-      const url = listUrl(`/search/books?q=${encodeURIComponent(key)}&sort=relevance`)
-      const result = await data<{ items: ApiBook[] }>(ctx, resolvePagination(url, page))
+      const api = ctx.http.create(apiDefaults)
+      const query = { q: key, sort: 'relevance', page, page_size: pageSize }
+      const result = data<{ items: ApiBook[] }>(ctx, await api('/search/books', { query }))
       ctx.require(Array.isArray(result.items), 'search.list')
-      return result.items.map(row => toBook(ctx, row))
+      return result.items.map(row => toBook(ctx, api, row))
     },
     async getBook(ctx, { bookUrl: url }) {
-      const id = await bookId(ctx, url)
-      const row = await data<ApiBook>(ctx, endpoint(`/books/${id}`))
+      const api = ctx.http.create(apiDefaults)
+      const id = await bookId(ctx, api, url)
+      const row = data<ApiBook>(ctx, await api(`/books/${id}`))
       ctx.require(String(row.id) === id, 'book.id')
-      return createBookDetail(ctx, { ...toBook(ctx, row, url), intro: detailIntro(row) })
+      return createBookDetail(ctx, { ...toBook(ctx, api, row, url), intro: detailIntro(row) })
     },
     async getChapters(ctx, { tocUrl: url }) {
-      const id = await bookId(ctx, url)
-      const rows = await data<ApiChapter[]>(ctx, endpoint(`/books/${id}/chapters`), readingSession)
+      const api = ctx.http.create(apiDefaults)
+      const id = await bookId(ctx, api, url)
+      const rows = data<ApiChapter[]>(ctx, await api(`/books/${id}/chapters`, { session: readingSession }))
       ctx.require(Array.isArray(rows) && rows.length, 'chapter.list')
       return rows.map((row, index) => {
         const name = row.display_title || row.title
@@ -250,19 +384,30 @@ export default defineSource({
     },
     async getContent(ctx, { chapterId: url }) {
       const path = await canonicalPath(ctx, url, /^\/book\/\d+\/[\w-]+\.html$/)
-      const number = path.match(/^\/read\/(\d+)$/)?.[1]
+      const number = path.match(/^\/read\/(\d+)$/)?.[1] ?? ''
       ctx.require(number, 'chapter.url')
-      const result = await data<{ can_read: boolean, content: string }>(ctx, endpoint(`/chapters/${number}`), readingSession)
+      const { result, token } = await readerChapter(ctx, number)
       ctx.require(result.can_read === true, 'content.access')
-      ctx.require(typeof result.content === 'string' && result.content.trim(), 'content.text')
-      return result.content.replace(/\r\n?|\n/g, '\r\n\r\n')
+      let content = typeof result.content === 'string' ? result.content : ''
+      if (!content && typeof result.content_encoded === 'string' && typeof result.content_nonce === 'string') {
+        try {
+          content = decodeChapterContent(result.content_encoded, result.content_nonce, token)
+        }
+        catch {
+          ctx.require(false, 'content.text')
+        }
+      }
+      ctx.require(content.trim(), 'content.text')
+      return content.replace(/\r\n?|\n/g, '\r\n\r\n')
     },
     async getDiscoveryEntries(ctx) {
+      const api = ctx.http.create(apiDefaults)
       const [ranks, kinds] = await Promise.all([
-        navigation(ctx, 'rankings').catch(skipUnavailableGroup),
-        navigation(ctx, 'categories').catch(skipUnavailableGroup),
+        navigation(ctx, api, 'rankings').catch(skipUnavailableGroup),
+        navigation(ctx, api, 'categories').catch(skipUnavailableGroup),
       ])
-      const rankings = rankingEntries(ranks, kinds)
+      const listUrl = listUrls(api)
+      const rankings = rankingEntries(listUrl, ranks, kinds)
       const latest = '/books?sort_by=last_chapter_at&sort_order=desc'
       return [
         ...(rankings.length ? findGroup('排行榜', rankings) : []),
@@ -273,17 +418,19 @@ export default defineSource({
       ]
     },
     async browse(ctx, { url, page }) {
-      const target = await findTarget(ctx, url, page)
+      const api = ctx.http.create(apiDefaults)
+      const target = await findTarget(ctx, api, url, page)
       if (!target)
         return []
-      const result = await data<{ books: ApiBook[] }>(ctx, target)
+      const result = data<{ books: ApiBook[] }>(ctx, await api(target))
       ctx.require(Array.isArray(result.books), 'find.list')
-      return result.books.map(row => toBook(ctx, row))
+      return result.books.map(row => toBook(ctx, api, row))
     },
     async getLogin() { return { kind: 'webview', url: `${baseUrl}/login?redirect=%2F` } },
     async login(ctx) {
       try {
-        const user = await data<Record<string, unknown>>(ctx, endpoint('/users/me'), siteSession)
+        const api = ctx.http.create({ ...apiDefaults, session: siteSession })
+        const user = data<Record<string, unknown>>(ctx, await api('/users/me'))
         return validId(user.id) || validId(user.user_no)
       }
       catch (error) {

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { HttpTransport, TransportOptions } from '@oevery/qysg-source-kit'
 import { readFileSync } from 'node:fs'
 import { SourceError } from '@oevery/qysg-source-kit'
 import { createRuntime, replayTransport, runSource } from '@oevery/qysg-source-kit/testing'
@@ -28,8 +29,6 @@ describe('alicesw API', () => {
     const result = await runSource(source, scenario.operation, scenario.args, { scenario })
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
-    if (scenario.operation === 'content')
-      expect((result.data as string).split('\r\n\r\n')).toEqual(JSON.parse(scenario.exchanges[0].response.data).data.content.split('\n'))
   })
 
   it('列表书号可直接读取详情和目录，损坏或过期的发现缓存会刷新', async () => {
@@ -190,21 +189,117 @@ describe('alicesw API', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it.each(['chapter', 'content'] as const)('旧书架直接执行 %s 时沿 canonical 找到新版 API', async (op) => {
-    const chapter = op === 'chapter'
-    const legacy = base + (chapter ? '/other/chapters/id/49989.html' : '/book/51226/7c7c49563a3ec.html')
-    const target = base + (chapter ? '/books/766346' : '/read/71323298')
-    const entries = [exchange('get', legacy, `<link rel="canonical" href="${target}">`)]
-    if (chapter)
-      entries.push(exchange('get', `${api}/books/by-no/766346?zh=hans`, fixture('info-live-response-1.json')))
-    entries.push(exchange('get', `${api + (chapter ? '/books/47802/chapters' : '/chapters/71323298')}?zh=hans`, fixture(`${op}-live-response-1.json`)))
-    const result = await runSource(source, op, [legacy], { scenario: { version: 1, sourceId: source.id, operation: op, args: [legacy], provenance: 'synthetic', exchanges: entries } })
+  it('旧书架读取章节时沿 canonical 找到新版 API', async () => {
+    const legacy = `${base}/other/chapters/id/49989.html`
+    const target = `${base}/books/766346`
+    const entries = [
+      exchange('get', legacy, `<link rel="canonical" href="${target}">`),
+      exchange('get', `${api}/books/by-no/766346?zh=hans`, fixture('info-live-response-1.json')),
+      exchange('get', `${api}/books/47802/chapters?zh=hans`, fixture('chapter-live-response-1.json')),
+    ]
+    const result = await runSource(source, 'chapter', [legacy], { scenario: { version: 1, sourceId: source.id, operation: 'chapter', args: [legacy], provenance: 'synthetic', exchanges: entries } })
     expect(result.status).toBe('success')
-    expect(chapter ? result.data : (result.data as string).split('\r\n\r\n')).toHaveLength(chapter ? 99 : 469)
+    expect(result.data).toHaveLength(99)
+  })
+
+  it('旧书架读取正文时沿 canonical 找到新版 API', async () => {
+    const legacy = `${base}/book/51226/7c7c49563a3ec.html`
+    const target = `${base}/read/71323298`
+    const ticket = JSON.stringify({ code: 200, data: { token: 'test-ticket', expires_in: 1200 } })
+    const chapter = JSON.stringify({ code: 200, data: { can_read: true, content: '', content_encoded: 'LvVsD8dZVrpZKPMpnsdZAhI2oQuSPGUbQk3WDmuaHYABOmP9XwRlDlw5OXBnD6qlbK9Q90dhwlvk8n46hRo0LmfyKX8Oc1dOeDE=', content_nonce: '0123456789abcdef0123456789abcdef' } })
+    const entries = [
+      exchange('get', legacy, `<link rel="canonical" href="${target}">`),
+      exchange('post', `${api}/reader/ticket`, ticket, { contentType: 'application/json; charset=utf-8', headers: { 'X-Reader-Client': 'web-reader-1' }, dynamicBody: true }),
+      exchange('get', `${api}/chapters/71323298?zh=hans`, chapter, { headers: { 'X-Reader-Token': 'test-ticket', 'X-Reader-Shield': '1' } }),
+    ]
+    const scenario = { version: 1, sourceId: source.id, operation: 'content', args: [legacy], provenance: 'synthetic', exchanges: entries }
+    const result = await runSource(source, 'content', [legacy], { scenario })
+    expect(result.status).toBe('success')
+    expect(result.data).toBe('第一段：求仙。\r\n\r\n第二段：长生😀\r\n\r\n第三段 <b>不是标签</b>')
+  })
+
+  const ticketKey = 'alicesw:v1:reader-ticket'
+  const chapterId = `${base}/read/71323298`
+  const expectedText = '缓存票据正文。\r\n\r\n第二行。'
+
+  function reader() {
+    const cached = 'K+T0lifrdIb/FAPgg42nqeYyAyEDO64kgME0i4rxUoJiFA=='
+    const fresh = 'a+q+ytQaSuM32VslwKE6Aetzu/7w7M0swdvnTpd9lSEDpA=='
+    const nonce = 'fedcba9876543210fedcba9876543210'
+    const store = new Map<string, string>()
+    const cache = {
+      get: async (key: string) => store.get(key) ?? null,
+      set: async (key: string, value: string) => store.set(key, value),
+    }
+    const requests: (TransportOptions & { method: string })[] = []
+    const denied = new Set<string>()
+    const transport: HttpTransport = {
+      async request(method, url, opts) {
+        requests.push({ method, ...opts })
+        if (url.endsWith('/reader/ticket'))
+          return { ...reply({ token: 'fresh-ticket', expires_in: 1200 }), method }
+        const token = opts?.headers?.['x-reader-token'] ?? ''
+        if (denied.has(token))
+          return { ...reply(null), statusCode: 403 }
+        const encoded = token === 'cached-ticket' ? cached : fresh
+        return reply({ can_read: true, content_encoded: encoded, content_nonce: nonce })
+      },
+    }
+    const read = () => createRuntime(source, { transport, cache }).execute('getContent', { chapterId })
+    const seed = (ttl: number) => store.set(ticketKey, JSON.stringify({ token: 'cached-ticket', expiresAt: Date.now() + ttl }))
+    return { read, requests, seed, denied, store }
+  }
+
+  it('票据在有效期内复用缓存，临近过期时刷新并解码正文', async () => {
+    const { read, requests, seed, store } = reader()
+    seed(600_000)
+    expect(await read()).toBe(expectedText)
+    expect(requests).toHaveLength(1)
+    expect(requests[0].headers).toEqual({ 'x-reader-token': 'cached-ticket', 'x-reader-shield': '1' })
+    seed(30_000)
+    expect(await read()).toBe(expectedText)
+    expect(requests.map(item => item.method)).toEqual(['get', 'post', 'get'])
+    expect(requests[1].contentType).toBe('application/json; charset=utf-8')
+    expect(requests[2].headers?.['x-reader-token']).toBe('fresh-ticket')
+    expect(JSON.parse(store.get(ticketKey)!)).toMatchObject({ token: 'fresh-ticket' })
+  })
+
+  it('票据请求按官网默认算法签名', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+    vi.stubGlobal('crypto', {
+      getRandomValues: (bytes: Uint8Array) => {
+        bytes.set([0, 17, 34, 51, 68, 85, 102, 119])
+        return bytes
+      },
+    })
+    try {
+      const { read, requests } = reader()
+      expect(await read()).toBe(expectedText)
+      expect(JSON.parse(requests[0].body!)).toEqual({ ts: 1700000000, nonce: '0011223344556677', sig: 'd688305f98ae2c5e' })
+    }
+    finally {
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('读者票据失效返回 403 时刷新一次，仍失败则保留 HTTP 诊断', async () => {
+    const { read, requests, seed, denied } = reader()
+    seed(600_000)
+    denied.add('cached-ticket')
+    expect(await read()).toBe(expectedText)
+    denied.add('fresh-ticket')
+    await expect(read()).rejects.toMatchObject({ code: 'http', context: { statusCode: 403 } })
+    expect(requests.map(item => item.method)).toEqual(['get', 'post', 'get', 'get', 'post', 'get'])
   })
 
   it('不可读章节即便含提示也不能当正文返回', async () => {
-    const result = await runSource(source, 'content', [`${base}/read/123`], { transport: { request: async () => reply({ can_read: false, content: '登录后阅读' }) } })
+    const result = await runSource(source, 'content', [`${base}/read/123`], { transport: { request: async (_method, address) => address.endsWith('/reader/ticket') ? reply({ token: 'test-ticket', expires_in: 1200 }) : reply({ can_read: false, content: '登录后阅读' }) } })
     expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'content.access' })
+  })
+
+  it('编码正文损坏时报告正文解析失败', async () => {
+    const result = await runSource(source, 'content', [`${base}/read/123`], { transport: { request: async (_method, address) => address.endsWith('/reader/ticket') ? reply({ token: 'test-ticket', expires_in: 1200 }) : reply({ can_read: true, content: '', content_encoded: '%%%', content_nonce: 'fedcba9876543210fedcba9876543210' }) } })
+    expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'content.text' })
   })
 })

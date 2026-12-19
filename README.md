@@ -2,7 +2,7 @@
 
 `@oevery/qysg-source-kit` 是轻悦时光的 TypeScript 书源开发库。作者用 `defineSource` 实现搜索、详情、目录或正文操作，库提供请求上下文、HTML 解析和 App 桥接。`qysg build` 将书源打包为 App 可加载的 HTML，并生成可导入的 JSON 订阅。
 
-**[用 source-kit 编写第一个书源](source-kit/README.md)** · [跑通离线示例](skills/qysg-source-authoring/references/getting-started.md#跑通离线示例) · [查看四个示例及订阅地址](sources/README.md)
+**[用 source-kit 编写第一个书源](source-kit/README.md)** · [跑通离线示例](skills/qysg-source-authoring/references/getting-started.md#跑通离线示例) · [HTTP 与编码](skills/qysg-source-authoring/references/http.md) · [查看四个示例及订阅地址](sources/README.md)
 
 ## 开发本仓库
 

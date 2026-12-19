@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
+import { SESSION_POST_SCRIPT } from '../app/native.ts'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { SourceError } from '../source-kit/errors.ts'
 import { SourceDefinitionError } from '../source-kit/source-definition.ts'
@@ -60,6 +61,41 @@ export function summarizeSourceTests(ok: boolean, report: { numPassedTests: numb
   return { counts, status }
 }
 
+// 用模拟身份执行生成的 WebView 脚本。GET 沿用普通请求回放，POST 禁止游客回退。
+async function replaySession(page: string, script: string, replay: ReturnType<typeof replayTransport>) {
+  let pending: ReturnType<typeof replay.request> | undefined
+  class OfflineXHR {
+    method = ''
+    url = ''
+    headers: Record<string, string> = {}
+    open(method: string, url: string) {
+      this.method = method
+      this.url = url
+    }
+
+    setRequestHeader(key: string, value: string) {
+      this.headers[key.toLowerCase()] = value
+    }
+
+    send(body: string | null) {
+      if (this.method !== 'POST' || this.headers.authorization !== 'Bearer offline')
+        throw new Error('缺少会话身份')
+      delete this.headers.authorization
+      pending = replay.request('post', this.url, { headers: this.headers, body: body ?? '' })
+    }
+  }
+  runInContext(script, createContext({
+    location: new URL(page),
+    localStorage: { getItem: () => 'offline' },
+    document: { createElement: () => ({}), head: { appendChild() {} } },
+    XMLHttpRequest: OfflineXHR,
+  }))
+  if (!pending)
+    return null
+  const { statusCode, data } = await pending
+  return JSON.stringify({ statusCode, data })
+}
+
 /** 只核对构建出的 App 出口；页面规则仍由源、请求匹配仍由 replayTransport 拥有。 */
 async function checkApp(html: string, source: SourceDefinition, options: RunOptions, scenario?: Scenario, result?: RunResult, expected?: ContentExpectation) {
   const dom = new Window()
@@ -91,6 +127,8 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       }
       if (name === 'log')
         errors.push(args[0])
+      if (name === 'webview' && replay && !finished && args[1]?.startsWith(SESSION_POST_SCRIPT))
+        return replaySession(args[0], args[1], replay)
       if (name === 'http') {
         if (!replay || finished)
           throw new Error('未提供 App 回放场景')
