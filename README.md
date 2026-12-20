@@ -33,14 +33,14 @@ pnpm build
 
 ### 发布与部署
 
-**准备版本。** 首版 `0.1.0` 已有[版本说明](source-kit/CHANGELOG.md)，发布时在包含配置和说明的提交上推送匹配标签 `source-kit@0.1.0`。后续版本在干净且跟踪远端的 `main` 上预览，例如：
+**准备版本。** 在工作区干净且跟踪远端的 `main` 上指定目标版本，预览[变更日志](source-kit/CHANGELOG.md)。以 `0.2.0` 为例：
 
 ```sh
-pnpm --dir source-kit exec release-it 0.1.1 --ci --dry-run
+pnpm --dir source-kit exec release-it 0.2.0 --ci --dry-run
 ```
 
 核对版本与说明后，去掉 `--dry-run` 执行。release-it 更新子包版本和 changelog，提交并推送 `source-kit@<version>` 标签与提交。稳定版使用 `latest`，预发行版使用 `next`。
 
-**npm 初始化。** 在 npm 为 `@oevery/qysg-source-kit` 配置 GitHub Actions Trusted Publisher，仓库填写 `oevery/qysg`，工作流文件名填写 `publish-source-kit.yml`，环境填写 `npm-publish`，允许直接发布。如果包名尚未建立且 npm 无法为其添加 Trusted Publisher，需要由 scope 所有者先完成首次建包。
+**npm 发布授权。** `@oevery/qysg-source-kit` 的 Trusted Publisher 绑定 `oevery/qysg` 仓库的 `publish-source-kit.yml` 工作流和 `npm-publish` 环境，允许直接发布。
 
 **Pages 初始化。** 在 GitHub 的 `cloudflare-pages` 环境中配置 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`，令牌需要目标账户的 Cloudflare Pages 写权限。工作流使用已有的 `qysg` Pages 项目，生产分支应为 `main`。若项目已启用 Cloudflare Git 自动构建，切换到 Actions 时在 Pages 中关闭对应生产分支的自动部署，避免同一提交部署两次。

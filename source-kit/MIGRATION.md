@@ -1,4 +1,4 @@
-# 从 source-kit 0.1 迁移
+# 从 source-kit 0.1 迁移到 0.2
 
 升级作者项目时，改用具名配置和操作输入。App 回调及订阅字段沿用原协议。已有版本 1 场景可以原样回放，仍需使用与录制时一致的站点请求和默认 UA。
 
@@ -49,6 +49,13 @@ export default {
   getContent: { chapterId: 'https://example.invalid/chapter/1' },
 } satisfies TestSeeds
 ```
+
+## 类型与测试替身
+
+- 根入口移除了 `ResolvedMeta`。项目共享配置使用 `SourceDefaults`，需要所有字段的书源元数据使用 `Required<SourceMeta>`。
+- `Book.coverUrl` 和 `Book.intro` 仍可传字符串。读取时先用 `typeof` 判断，遇到对象时分别读取 `coverUrl.url` 和 `intro.html`。
+- 自定义 `HttpTransport.request` 或编写测试替身时，从 `@oevery/qysg-source-kit/testing` 导入 `TransportOptions` 和 `TransportResponse`。传输层仍返回 `data` 和 `body`，运行时将它们转换为书源操作读取的 `text` 和 `bodyBase64`。
+- `createRuntime` 返回的运行时使用新操作名和具名输入，例如 `runtime.execute('getContent', { chapterId })`。回放版本 1 场景时，`runSource(source, 'content', [chapterId], options)` 仍使用原操作名和位置参数数组。
 
 ## 回放和验证
 
