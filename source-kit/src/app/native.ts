@@ -43,7 +43,9 @@ export class AppBrowser {
     if (options.contentType !== undefined)
       headers['content-type'] = options.contentType
     // WebView 的同步脚本可直接返回字符串。凭据仅在实际加载的同源页面中读取。
-    const script = `${method === 'post' ? SESSION_POST_SCRIPT : ''}(() => {
+    const script = `${method === 'post'
+      ? SESSION_POST_SCRIPT
+      : ''}(() => {
       if (location.origin !== ${JSON.stringify(origin)}) return '';
       const token = localStorage.getItem(${JSON.stringify(session.tokenKey)});
       if (!token) return '';
@@ -87,8 +89,12 @@ export class AppBrowser {
       options.html ?? '',
       options.body ?? '',
       JSON.stringify(options.headers ?? {}),
-      options.capture?.kind === 'url' ? options.capture.pattern : '',
-      options.capture?.kind === 'source' ? options.capture.pattern : '',
+      options.capture?.kind === 'url'
+        ? options.capture.pattern
+        : '',
+      options.capture?.kind === 'source'
+        ? options.capture.pattern
+        : '',
     )
   }
 }

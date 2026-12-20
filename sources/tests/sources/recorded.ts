@@ -20,7 +20,13 @@ export function recordedCases(id: string) {
   // 显式清单防止文件缺失后自动减少用例，或把历史适配升级为真实采集。
   const names = id === 'fqsk'
     ? ['content-live', 'content-live-462751']
-    : ['search-live', 'info-live', 'chapter-live', 'content-live', 'find-live']
+    : [
+        'search-live',
+        'info-live',
+        'chapter-live',
+        'content-live',
+        'find-live',
+      ]
   return names.map((name) => {
     const file = join(directory, `${name}.scenario.json`)
     const scenario = loadScenario(file)
@@ -35,7 +41,12 @@ export function recordedCases(id: string) {
       observations = JSON.parse(bytes.toString('utf8'))
       assert.equal(observations!.sourceId, id)
     }
-    return { name, scenario, evidence, observations }
+    return {
+      name,
+      scenario,
+      evidence,
+      observations,
+    }
   })
 }
 

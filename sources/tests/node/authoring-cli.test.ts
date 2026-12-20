@@ -26,8 +26,18 @@ function sandbox() {
 }
 
 function run(project: string, args: string[], command = 'source') {
-  const child = runNode(['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], project, 30000)
-  return { exit: child.status, report: JSON.parse(child.stdout), stderr: child.stderr }
+  const child = runNode([
+    '--import',
+    'tsx',
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    command,
+    ...args,
+  ], project, 30000)
+  return {
+    exit: child.status,
+    report: JSON.parse(child.stdout),
+    stderr: child.stderr,
+  }
 }
 
 function contentSandbox(operations = 'async getContent(ctx, { chapterId: url }) { return (await ctx.fetchPage(url)).text() }') {
@@ -37,7 +47,16 @@ function contentSandbox(operations = 'async getContent(ctx, { chapterId: url }) 
 export default defineSource({ id: 'demo', name: '正文测试源', url: 'https://example.com', enabledFind: false, operations: { ${operations} } })
 `)
   const file = join(project, 'content.scenario.json')
-  writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'demo', operation: 'content', args: ['https://example.com/read'], provenance: 'synthetic', exchanges: [exchange('get', 'https://example.com/read', '<p>独立确认的正文。</p>')] }))
+  writeFileSync(file, JSON.stringify({
+    version: 1,
+    sourceId: 'demo',
+    operation: 'content',
+    args: ['https://example.com/read'],
+    provenance: 'synthetic',
+    exchanges: [
+      exchange('get', 'https://example.com/read', '<p>独立确认的正文。</p>'),
+    ],
+  }))
   const testFile = join(project, 'tests/sources/demo.test.ts')
   mkdirSync(join(project, 'tests/sources'), { recursive: true })
   writeFileSync(testFile, `// @vitest-environment node
@@ -51,13 +70,24 @@ it('正文符合独立预期', async () => {
   expect(result.data).toBe('独立确认的正文。')
 })
 `)
-  return { project, sourceFile, testFile, verify: ['verify', 'demo', '--scenario', file] }
+  return {
+    project,
+    sourceFile,
+    testFile,
+    verify: ['verify', 'demo', '--scenario', file],
+  }
 }
 
 async function loadTemplate(project: string, content: string, name: string) {
   const sourceFile = join(project, 'src/demo.ts')
   writeFileSync(sourceFile, content)
-  const bundled = await build({ entryPoints: [sourceFile], bundle: true, platform: 'node', format: 'esm', write: false })
+  const bundled = await build({
+    entryPoints: [sourceFile],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+  })
   const file = join(project, `${name}.mjs`)
   writeFileSync(file, bundled.outputFiles[0].text)
   return (await import(pathToFileURL(file).href)).default
@@ -67,7 +97,14 @@ const matrix = (['GET', 'POST'] as const).flatMap(method => [false, true].flatMa
 describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
   it('生成示例保留未完成保护，完成后检查详情必填并实际映射发现书单', async () => {
     const project = sandbox()
-    const template = generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: true })
+    const template = generateTemplate({
+      id: 'demo',
+      name: '示例',
+      baseUrl: 'https://example.com',
+      searchMethod: 'GET',
+      hasFind: true,
+      hasLogin: true,
+    })
     const pending = await loadTemplate(project, template, 'pending')
     const completed = await loadTemplate(project, template.replace(/^ +ctx\.require\(false, 'implementation\.todo'\)\n/gm, ''), 'completed')
     const dom = new Window()
@@ -78,32 +115,64 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
       transport: {
         async request(method: string, url: string) {
           requests.push(url)
-          return { data: html, method, statusCode: 200, headers: {}, body: '', statusMessage: '' }
+          return {
+            data: html,
+            method,
+            statusCode: 200,
+            headers: {},
+            body: '',
+            statusMessage: '',
+          }
         },
       },
     }
     try {
       const pendingRuntime = createRuntime(pending, services)
-      await expect(pendingRuntime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
-      await expect(pendingRuntime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'implementation.todo' } })
+      await expect(pendingRuntime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({
+        context: { field: 'implementation.todo' },
+      })
+      await expect(pendingRuntime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({
+        context: { field: 'implementation.todo' },
+      })
       const runtime = createRuntime(completed, services)
       expect(await runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).toMatchObject({ name: '书名', tocUrl: 'https://example.com/toc' })
       html = '<div class="toc"><a href="/toc">目录</a></div>'
-      await expect(runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({ code: 'parse', context: { field: 'book.name' } })
+      await expect(runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).rejects.toMatchObject({
+        code: 'parse',
+        context: { field: 'book.name' },
+      })
       html = '<h1 class="title">书名</h1>'
-      await expect(runtime.execute('getBook', { bookUrl: '' })).rejects.toMatchObject({ code: 'parse', context: { field: 'book.bookUrl' } })
+      await expect(runtime.execute('getBook', { bookUrl: '' })).rejects.toMatchObject({
+        code: 'parse',
+        context: { field: 'book.bookUrl' },
+      })
       expect(await runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).toMatchObject({ tocUrl: 'https://example.com/book' })
       html = '<main class="books"><div class="book"><a href="/book/1">一本书</a></div></main>'
       expect(await runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).toEqual([
-        { bookUrl: 'https://example.com/book/1', name: '一本书', tocUrl: 'https://example.com/book/1', author: '', kind: '', coverUrl: '', intro: '', wordCount: '', type: '0', latestChapterTitle: '' },
+        {
+          bookUrl: 'https://example.com/book/1',
+          name: '一本书',
+          tocUrl: 'https://example.com/book/1',
+          author: '',
+          kind: '',
+          coverUrl: '',
+          intro: '',
+          wordCount: '',
+          type: '0',
+          latestChapterTitle: '',
+        },
       ])
       expect(requests.at(-1)).toBe('https://example.com/list/2')
       html = '<main class="books"></main>'
       expect(await runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).toEqual([])
       html = '<div></div>'
-      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'find.list' } })
+      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({
+        context: { field: 'find.list' },
+      })
       html = '<main class="books"><div class="book"><a>缺地址</a></div></main>'
-      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({ context: { field: 'find.book' } })
+      await expect(runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).rejects.toMatchObject({
+        context: { field: 'find.book' },
+      })
     }
     finally {
       await dom.happyDOM.close()
@@ -112,9 +181,25 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
 
   it('命令行按指定能力预览和写入相同的模板', () => {
     const project = sandbox()
-    const args = ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'POST', '--no-find', '--login']
+    const args = [
+      'new',
+      'demo',
+      '--name',
+      '示例',
+      '--url',
+      'https://example.com',
+      '--method',
+      'POST',
+      '--no-find',
+      '--login',
+    ]
     const output = join(project, 'not-created')
-    const preview = run(project, [...args, '--preview', '--outdir', output])
+    const preview = run(project, [
+      ...args,
+      '--preview',
+      '--outdir',
+      output,
+    ])
     expect(preview.exit).toBe(0)
     expect(existsSync(output)).toBe(false)
     expect(existsSync(join(project, 'src/demo.ts'))).toBe(false)
@@ -127,7 +212,14 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
 
   it.each(matrix)('$method find=$find login=$login：骨架实现对应能力和搜索请求', async ({ method, find, login }) => {
     const name = '示例 "书源" \\ 路径'
-    const template = generateTemplate({ id: 'demo', name, baseUrl: 'https://example.com', searchMethod: method, hasFind: find, hasLogin: login })
+    const template = generateTemplate({
+      id: 'demo',
+      name,
+      baseUrl: 'https://example.com',
+      searchMethod: method,
+      hasFind: find,
+      hasLogin: login,
+    })
     const source = await loadTemplate(sandbox(), template, 'generated')
     expect(source.name).toBe(name)
     expect(source.enabledFind).toBe(find)
@@ -135,19 +227,40 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     expect(typeof source.operations.browse).toBe(find ? 'function' : 'undefined')
     expect(typeof source.operations.login).toBe(login ? 'function' : 'undefined')
     const requests: unknown[][] = []
-    const result = await runSource(source, 'search', ['A&B', 2], { transport: { async request(...args) {
-      requests.push(args)
-      return { data: '<p>已有页面</p>', method: method.toLowerCase(), statusCode: 200, headers: {}, body: '', statusMessage: '' }
-    } } })
+    const result = await runSource(source, 'search', ['A&B', 2], {
+      transport: {
+        async request(...args) {
+          requests.push(args)
+          return {
+            data: '<p>已有页面</p>',
+            method: method.toLowerCase(),
+            statusCode: 200,
+            headers: {},
+            body: '',
+            statusMessage: '',
+          }
+        },
+      },
+    })
     expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'implementation.todo' })
-    expect(requests[0].slice(0, 2)).toEqual([method.toLowerCase(), method === 'GET' ? 'https://example.com/search?q=A%26B&page=2' : 'https://example.com/search'])
+    expect(requests[0].slice(0, 2)).toEqual([
+      method.toLowerCase(),
+      method === 'GET'
+        ? 'https://example.com/search?q=A%26B&page=2'
+        : 'https://example.com/search',
+    ])
     if (method === 'POST')
       expect(requests[0][2]).toMatchObject({ body: 'keyword=A%26B', contentType: 'application/x-www-form-urlencoded' })
   })
 
   it('已有文件和大小写冲突均拒绝覆盖，原文件不变', () => {
     const project = sandbox()
-    const options = ['--name', '示例', '--url', 'https://example.com']
+    const options = [
+      '--name',
+      '示例',
+      '--url',
+      'https://example.com',
+    ]
     const created = run(project, ['new', 'demo', ...options])
     expect(created.exit).toBe(0)
     const before = readFileSync(created.report.path, 'utf8')
@@ -160,25 +273,94 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
   })
 
   it.each([
-    { input: { id: 'all' }, field: 'source.id' },
-    { input: { name: ' ' }, field: 'source.name' },
-    { input: { baseUrl: 'invalid' }, field: 'source.url' },
+    {
+      input: { id: 'all' },
+      field: 'source.id',
+    },
+    {
+      input: { name: ' ' },
+      field: 'source.name',
+    },
+    {
+      input: { baseUrl: 'invalid' },
+      field: 'source.url',
+    },
   ])('生成模板拒绝无效的 $field', ({ input, field }) => {
-    expect(() => generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: false, hasLogin: false, ...input }))
+    expect(() => generateTemplate({
+      id: 'demo',
+      name: '示例',
+      baseUrl: 'https://example.com',
+      searchMethod: 'GET',
+      hasFind: false,
+      hasLogin: false,
+      ...input,
+    }))
       .toThrowError(expect.objectContaining({ field }))
   })
 
   it.each([
-    { reason: '未知请求方法', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--method', 'OTHER'], field: 'source.method' },
-    { reason: '冲突的发现页选项', args: ['new', 'demo', '--name', '示例', '--url', 'https://example.com', '--find', '--no-find'], field: 'cli.input' },
-    { reason: 'verify 不支持的联网选项', args: ['verify', 'demo', '--network'], field: 'cli.input' },
-    { reason: 'replay 不支持的联网选项', args: ['replay', 'case.json', '--network'], field: 'cli.input' },
-    { reason: '旧 replay 位置参数', args: ['replay', 'demo', 'content', '[]'], field: 'cli.input' },
-    { reason: '为零的请求时限', args: ['run', 'demo', 'getBook', '{}', '--request-ms', '0'], field: 'cli.input' },
+    {
+      reason: '未知请求方法',
+      args: [
+        'new',
+        'demo',
+        '--name',
+        '示例',
+        '--url',
+        'https://example.com',
+        '--method',
+        'OTHER',
+      ],
+      field: 'source.method',
+    },
+    {
+      reason: '冲突的发现页选项',
+      args: [
+        'new',
+        'demo',
+        '--name',
+        '示例',
+        '--url',
+        'https://example.com',
+        '--find',
+        '--no-find',
+      ],
+      field: 'cli.input',
+    },
+    {
+      reason: 'verify 不支持的联网选项',
+      args: ['verify', 'demo', '--network'],
+      field: 'cli.input',
+    },
+    {
+      reason: 'replay 不支持的联网选项',
+      args: ['replay', 'case.json', '--network'],
+      field: 'cli.input',
+    },
+    {
+      reason: '旧 replay 位置参数',
+      args: ['replay', 'demo', 'content', '[]'],
+      field: 'cli.input',
+    },
+    {
+      reason: '为零的请求时限',
+      args: [
+        'run',
+        'demo',
+        'getBook',
+        '{}',
+        '--request-ms',
+        '0',
+      ],
+      field: 'cli.input',
+    },
   ])('命令行拒绝$reason', ({ args, field }) => {
     const result = run(sandbox(), args)
     expect(result.exit).toBe(1)
-    expect(result.report).toMatchObject({ status: 'failed', diagnostic: { field } })
+    expect(result.report).toMatchObject({
+      status: 'failed',
+      diagnostic: { field },
+    })
     expect(result.stderr).not.toBe('')
   })
 
@@ -203,15 +385,28 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     const scenario = JSON.parse(readFileSync(file, 'utf8'))
     scenario.args = [url, null, 0]
     scenario.exchanges = [
-      exchange('get', url, '<p>独立确认的正文。</p>', { headers: { 'User-Agent': 'Project UA' } }),
-      exchange('get', `${url}/override`, '<p>显式 UA</p>', { headers: { 'User-Agent': 'Explicit UA' } }),
+      exchange('get', url, '<p>独立确认的正文。</p>', {
+        headers: { 'User-Agent': 'Project UA' },
+      }),
+      exchange('get', `${url}/override`, '<p>显式 UA</p>', {
+        headers: { 'User-Agent': 'Explicit UA' },
+      }),
     ]
     writeFileSync(file, JSON.stringify(scenario))
     writeFileSync(join(project, 'qysg.config.ts'), `import { defineConfig } from '@oevery/qysg-source-kit'
 export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', defaultUserAgent: 'Project UA', sourceDefaults: { author: '项目作者', enabledFind: true } })
 `)
     writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('{ scenario })', '{ scenario, defaultUA: \'Project UA\' })'))
-    const record = run(project, ['record', 'demo', 'getContent', JSON.stringify({ chapterId: url, index: 0 }), '--scenario', file, '--outdir', join(project, 'recorded')])
+    const record = run(project, [
+      'record',
+      'demo',
+      'getContent',
+      JSON.stringify({ chapterId: url, index: 0 }),
+      '--scenario',
+      file,
+      '--outdir',
+      join(project, 'recorded'),
+    ])
     expect(record.exit, record.stderr).toBe(0)
     const fromRecord = join(record.report.path, 'scenario.json')
     expect(JSON.parse(readFileSync(fromRecord, 'utf8')).args).toEqual([url, null, 0])
@@ -243,19 +438,55 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
   })
 
   it('兼容入口 new 可以创建书源', () => {
-    const created = run(sandbox(), ['demo', '--name', '兼容入口', '--url', 'https://example.com', '--find', '--no-login'], 'new')
+    const created = run(sandbox(), [
+      'demo',
+      '--name',
+      '兼容入口',
+      '--url',
+      'https://example.com',
+      '--find',
+      '--no-login',
+    ], 'new')
     expect(created.exit).toBe(0)
     expect(created.report.status).toBe('created')
-    expect(readFileSync(created.report.path, 'utf8')).toBe(generateTemplate({ id: 'demo', name: '兼容入口', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: false }))
+    expect(readFileSync(created.report.path, 'utf8')).toBe(generateTemplate({
+      id: 'demo',
+      name: '兼容入口',
+      baseUrl: 'https://example.com',
+      searchMethod: 'GET',
+      hasFind: true,
+      hasLogin: false,
+    }))
   })
 
   it('source import 将已知采集信息写入样本清单', () => {
     const project = sandbox()
     const page = join(project, 'external.html')
     writeFileSync(page, '<h1>已有页面</h1>')
-    const imported = run(project, ['import', page, '--outdir', join(project, 'imports'), '--source-id', 'unregistered', '--url', 'https://example.com/book/1', '--status', '200', '--charset', 'utf-8', '--captured-at', '2026-01-01T00:00:00Z'])
+    const imported = run(project, [
+      'import',
+      page,
+      '--outdir',
+      join(project, 'imports'),
+      '--source-id',
+      'unregistered',
+      '--url',
+      'https://example.com/book/1',
+      '--status',
+      '200',
+      '--charset',
+      'utf-8',
+      '--captured-at',
+      '2026-01-01T00:00:00Z',
+    ])
     expect(imported.exit).toBe(0)
-    expect(JSON.parse(readFileSync(join(imported.report.path, 'sample.json'), 'utf8'))).toMatchObject({ sourceId: 'unregistered', statusCode: 200, charset: 'utf-8', capturedAt: '2026-01-01T00:00:00Z', request: null })
+    expect(JSON.parse(readFileSync(join(imported.report.path, 'sample.json'), 'utf8'))).toMatchObject({
+      sourceId: 'unregistered',
+      statusCode: 200,
+      charset: 'utf-8',
+      capturedAt: '2026-01-01T00:00:00Z',
+      request: null,
+    })
   })
 
   it('从外部页面导入到新源验证，再以同一冻结场景定位编码和字段缺陷', () => {
@@ -264,25 +495,76 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
     const html = '<h1>独立样本书</h1><p class="author">样本作者</p><a class="chapter" href="/read/1">第一章</a><div class="body">独立确认的第一段。</div>'
     const page = join(project, 'outside.html')
     writeFileSync(page, html)
-    const imported = run(project, ['import', page, '--outdir', join(project, 'imports')])
+    const imported = run(project, [
+      'import',
+      page,
+      '--outdir',
+      join(project, 'imports'),
+    ])
     expect(imported.exit).toBe(0)
     expect(existsSync(join(project, 'src/demo.ts'))).toBe(false)
     expect(JSON.parse(readFileSync(join(imported.report.path, 'sample.json'), 'utf8'))).toMatchObject({ sourceId: null, request: null, capturedAt: null })
-    const created = run(project, ['new', 'demo', '--name', '样本源', '--url', 'https://example.com', '--no-find'])
+    const created = run(project, [
+      'new',
+      'demo',
+      '--name',
+      '样本源',
+      '--url',
+      'https://example.com',
+      '--no-find',
+    ])
     expect(created.exit).toBe(0)
     const cases = [
-      { operation: 'search', args: ['A&B', 1], url: 'https://example.com/search?q=A%26B&page=1' },
-      { operation: 'info', args: ['https://example.com/book/1'], url: 'https://example.com/book/1' },
-      { operation: 'chapter', args: ['https://example.com/toc/1'], url: 'https://example.com/toc/1' },
-      { operation: 'content', args: ['https://example.com/read/1'], url: 'https://example.com/read/1' },
+      {
+        operation: 'search',
+        args: ['A&B', 1],
+        url: 'https://example.com/search?q=A%26B&page=1',
+      },
+      {
+        operation: 'info',
+        args: ['https://example.com/book/1'],
+        url: 'https://example.com/book/1',
+      },
+      {
+        operation: 'chapter',
+        args: ['https://example.com/toc/1'],
+        url: 'https://example.com/toc/1',
+      },
+      {
+        operation: 'content',
+        args: ['https://example.com/read/1'],
+        url: 'https://example.com/read/1',
+      },
     ]
     const files = cases.map(({ operation, args, url }) => {
       const file = join(imported.report.path, `${operation}.scenario.json`)
       const entry = exchange('get', url, html)
-      writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'demo', operation, args, provenance: 'synthetic', exchanges: [{ ...entry, response: { ...entry.response, data: undefined, file: 'response.html' } }] }))
+      writeFileSync(file, JSON.stringify({
+        version: 1,
+        sourceId: 'demo',
+        operation,
+        args,
+        provenance: 'synthetic',
+        exchanges: [
+          {
+            ...entry,
+            response: { ...entry.response, data: undefined, file: 'response.html' },
+          },
+        ],
+      }))
       return file
     })
-    const input = ['run', 'demo', 'search', '{"keyword":"A&B","page":1}', '--scenario', files[0], '--record', '--outdir', join(project, 'candidates')]
+    const input = [
+      'run',
+      'demo',
+      'search',
+      '{"keyword":"A&B","page":1}',
+      '--scenario',
+      files[0],
+      '--record',
+      '--outdir',
+      join(project, 'candidates'),
+    ]
     const todo = run(project, input)
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
@@ -318,17 +600,34 @@ for (const file of files) { it(file.split('/').pop(), async () => {
   else expect(scenario.operation === 'info' ? result.data : result.data[0]).toMatchObject({ name: '独立样本书', author: '样本作者', bookUrl: 'https://example.com/book/1' })
 }) }
 `)
-    const verify = ['verify', 'demo', ...files.flatMap(file => ['--scenario', file])]
+    const verify = [
+      'verify',
+      'demo',
+      ...files.flatMap(file => ['--scenario', file]),
+    ]
     // 字段失配与请求编码错误，预期和场景保持冻结。
     for (const [broken, code, field] of [
-      [implementation.replace('page.find(\'h1\')', 'page.find(\'.missing\')'), 'parse', 'book.name'],
-      [implementation.replace('encodeURIComponent(key)', 'key'), 'mismatch', 'scenario.requests'],
+      [
+        implementation.replace('page.find(\'h1\')', 'page.find(\'.missing\')'),
+        'parse',
+        'book.name',
+      ],
+      [
+        implementation.replace('encodeURIComponent(key)', 'key'),
+        'mismatch',
+        'scenario.requests',
+      ],
     ]) {
       writeFileSync(created.report.path, broken)
       const failed = run(project, [...input, '--details'])
       expect(failed.exit).toBe(1)
       expect(failed.report.diagnostic).toMatchObject({ code, field, requestId: 1 })
-      expect(failed.report.requests[0].match).toMatchObject({ method: 'get', address: code === 'mismatch' ? 'https://example.com/search?q=[redacted]&B=[redacted]&page=[redacted]' : 'https://example.com/search?q=[redacted]&page=[redacted]' })
+      expect(failed.report.requests[0].match).toMatchObject({
+        method: 'get',
+        address: code === 'mismatch'
+          ? 'https://example.com/search?q=[redacted]&B=[redacted]&page=[redacted]'
+          : 'https://example.com/search?q=[redacted]&page=[redacted]',
+      })
     }
     writeFileSync(created.report.path, implementation)
     mkdirSync(join(project, 'dist'))
@@ -361,11 +660,13 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     }`)
     const file = join(project, 'content.scenario.json')
     const scenario = JSON.parse(readFileSync(file, 'utf8'))
-    scenario.exchanges = [exchange('post', 'https://example.com/api/read?raw=%20\'x\'', '独立确认的正文。', {
-      headers: { 'X-Test': 'yes' },
-      body: 'q=%CE%D2%B5%C4',
-      contentType: 'application/x-www-form-urlencoded',
-    })]
+    scenario.exchanges = [
+      exchange('post', 'https://example.com/api/read?raw=%20\'x\'', '独立确认的正文。', {
+        headers: { 'X-Test': 'yes' },
+        body: 'q=%CE%D2%B5%C4',
+        contentType: 'application/x-www-form-urlencoded',
+      }),
+    ]
     writeFileSync(file, JSON.stringify(scenario))
     const { report } = run(project, verify)
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
@@ -384,9 +685,26 @@ ${source}`)
     expect(exit).toBe(1)
     expect(report.status).toBe('failed')
     expect(report.checks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'project-types', status: 'failed', details: { file: 'src/demo.ts', line: 1, column: 7, code: 'TS2322' } }),
-      expect.objectContaining({ name: 'source-tests', status: 'failed', details: { file: 'tests/sources/demo.test.ts', test: '正文符合独立预期' } }),
-      expect.objectContaining({ name: 'build', status: 'failed', details: { file: 'src/other.ts', phase: 'identity' } }),
+      expect.objectContaining({
+        name: 'project-types',
+        status: 'failed',
+        details: {
+          file: 'src/demo.ts',
+          line: 1,
+          column: 7,
+          code: 'TS2322',
+        },
+      }),
+      expect.objectContaining({
+        name: 'source-tests',
+        status: 'failed',
+        details: { file: 'tests/sources/demo.test.ts', test: '正文符合独立预期' },
+      }),
+      expect.objectContaining({
+        name: 'build',
+        status: 'failed',
+        details: { file: 'src/other.ts', phase: 'identity' },
+      }),
       expect.objectContaining({ name: 'app', status: 'skipped' }),
     ]))
     expect(JSON.stringify(report)).not.toContain('type-probe-input')
@@ -401,10 +719,32 @@ ${source}`)
     expect(exit).toBe(1)
     expect(report.status).toBe('failed')
     expect(report.checks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'project-types', status: 'failed', details: { file: 'src/demo.ts', line: 1, column: 23, code: 'TS1109' } }),
-      expect.objectContaining({ name: 'source-load', status: 'failed', diagnostic: { code: 'operation', field: 'source.file' } }),
-      ...['source-tests', 'replay', 'build', 'app'].map(name =>
-        expect.objectContaining({ name, status: 'skipped', diagnostic: { code: 'dependency', field: 'source-load' } }),
+      expect.objectContaining({
+        name: 'project-types',
+        status: 'failed',
+        details: {
+          file: 'src/demo.ts',
+          line: 1,
+          column: 23,
+          code: 'TS1109',
+        },
+      }),
+      expect.objectContaining({
+        name: 'source-load',
+        status: 'failed',
+        diagnostic: { code: 'operation', field: 'source.file' },
+      }),
+      ...[
+        'source-tests',
+        'replay',
+        'build',
+        'app',
+      ].map(name =>
+        expect.objectContaining({
+          name,
+          status: 'skipped',
+          diagnostic: { code: 'dependency', field: 'source-load' },
+        }),
       ),
     ]))
     expect(report.runs).toEqual([])
@@ -417,18 +757,49 @@ ${source}`)
     expect(result.exit).toBe(1)
     expect(result.report.status).toBe('incomplete')
     expect(result.report.checks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'source-tests', status: 'skipped', diagnostic: { code: 'missing', field: 'tests/sources/demo.test.ts' } }),
-      expect.objectContaining({ name: 'replay', status: 'skipped', diagnostic: { code: 'missing', field: 'scenario' } }),
+      expect.objectContaining({
+        name: 'source-tests',
+        status: 'skipped',
+        diagnostic: { code: 'missing', field: 'tests/sources/demo.test.ts' },
+      }),
+      expect.objectContaining({
+        name: 'replay',
+        status: 'skipped',
+        diagnostic: { code: 'missing', field: 'scenario' },
+      }),
     ]))
   })
 
   it.each([
-    { reason: '没有用例', ok: true, pending: 0, status: 'skipped' },
-    { reason: '用例全部跳过', ok: true, pending: 1, status: 'skipped' },
-    { reason: '测试进程失败且没有用例', ok: false, pending: 0, status: 'failed' },
+    {
+      reason: '没有用例',
+      ok: true,
+      pending: 0,
+      status: 'skipped',
+    },
+    {
+      reason: '用例全部跳过',
+      ok: true,
+      pending: 1,
+      status: 'skipped',
+    },
+    {
+      reason: '测试进程失败且没有用例',
+      ok: false,
+      pending: 0,
+      status: 'failed',
+    },
   ])('源测试报告$reason 时不能通过', ({ ok, pending, status }) => {
-    const report = { numPassedTests: 0, numFailedTests: 0, numPendingTests: pending, numTodoTests: 0 }
-    expect(summarizeSourceTests(ok, report)).toEqual({ status, counts: { passed: 0, failed: 0, skipped: pending } })
+    const report = {
+      numPassedTests: 0,
+      numFailedTests: 0,
+      numPendingTests: pending,
+      numTodoTests: 0,
+    }
+    expect(summarizeSourceTests(ok, report)).toEqual({
+      status,
+      counts: { passed: 0, failed: 0, skipped: pending },
+    })
   })
 
   it('verify 将通过测试与 todo 混合的源报告为未完成', () => {
@@ -439,7 +810,10 @@ it.todo('尚未验收的正文分支')
     const checked = run(project, verify)
     expect(checked.exit).toBe(1)
     expect(checked.report.status).toBe('incomplete')
-    expect(checked.report.checks.find(check => check.name === 'source-tests')).toMatchObject({ status: 'skipped', counts: { passed: 1, failed: 0, skipped: 1 } })
+    expect(checked.report.checks.find(check => check.name === 'source-tests')).toMatchObject({
+      status: 'skipped',
+      counts: { passed: 1, failed: 0, skipped: 1 },
+    })
     expect(checked.report.checks.filter(check => check.name !== 'source-tests').every(check => check.status === 'passed')).toBe(true)
   })
 
@@ -468,7 +842,10 @@ it.todo('尚未验收的正文分支')
     writeFileSync(sourceFile, readFileSync(sourceFile, 'utf8').replace('return \'定时帮助\'', 'return new Promise<string>(resolve => setTimeout(() => resolve(\'迟到帮助\'), 60001))'))
     const timedOut = run(project, [...verify, '--operation-ms', '100'])
     expect(timedOut.exit).toBe(1)
-    expect(timedOut.report.checks.find(check => check.name === 'app')).toMatchObject({ status: 'failed', diagnostic: { code: 'timeout' } })
+    expect(timedOut.report.checks.find(check => check.name === 'app')).toMatchObject({
+      status: 'failed',
+      diagnostic: { code: 'timeout' },
+    })
     expect(timedOut.report.runs[0].status).toBe('success')
   }, 30000)
 
@@ -481,8 +858,16 @@ it.todo('尚未验收的正文分支')
         setInterval(() => {}, 60000)
         return new Promise<string>(resolve => setTimeout(() => resolve('迟到帮助'), 60001))
       }`).project
-    if (mode === 'tool')
-      expect(run(project, ['new', 'demo', '--name', '等待验证', '--url', 'https://example.com']).exit).toBe(0)
+    if (mode === 'tool') {
+      expect(run(project, [
+        'new',
+        'demo',
+        '--name',
+        '等待验证',
+        '--url',
+        'https://example.com',
+      ]).exit).toBe(0)
+    }
     const preload = join(project, 'waiting.mjs')
     writeFileSync(preload, mode === 'tool'
       ? `import cp from 'node:child_process'
@@ -503,8 +888,28 @@ BrowserWindow.prototype.setTimeout = function (callback, delay, ...args) {
   return timer
 }
 `)
-    const args = ['verify', 'demo', ...(mode === 'app' ? ['--scenario', join(project, 'content.scenario.json')] : [])]
-    const child = spawn(process.execPath, ['--import', 'tsx', '--import', preload, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'source', ...args], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] })
+    const args = [
+      'verify',
+      'demo',
+      ...(mode === 'app'
+        ? [
+            '--scenario',
+            join(project, 'content.scenario.json'),
+          ]
+        : []),
+    ]
+    const child = spawn(process.execPath, [
+      '--import',
+      'tsx',
+      '--import',
+      preload,
+      'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+      'source',
+      ...args,
+    ], {
+      cwd: project,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
     let stdout = ''
     child.stdout.on('data', chunk => stdout += String(chunk))
     let sent = false
@@ -529,9 +934,15 @@ BrowserWindow.prototype.setTimeout = function (callback, delay, ...args) {
     expect(exit).toBe(130)
     const report = JSON.parse(stdout)
     expect(report.diagnostic.code).toBe('cancelled')
-    expect(report.checks.find(check => check.name === 'build').status).toBe(mode === 'tool' ? 'skipped' : 'passed')
-    if (mode === 'app')
-      expect(report.checks.find(check => check.name === 'app')).toMatchObject({ status: 'failed', diagnostic: { code: 'cancelled' } })
+    expect(report.checks.find(check => check.name === 'build').status).toBe(mode === 'tool'
+      ? 'skipped'
+      : 'passed')
+    if (mode === 'app') {
+      expect(report.checks.find(check => check.name === 'app')).toMatchObject({
+        status: 'failed',
+        diagnostic: { code: 'cancelled' },
+      })
+    }
     expect(existsSync(join(project, 'dist'))).toBe(false)
   })
 })

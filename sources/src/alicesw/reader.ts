@@ -50,6 +50,12 @@ export async function readPage(ctx: SourceContext, url: string, number: string) 
   if (!result.count)
     return content
   const input = JSON.stringify({ number, title: result.title })
-  const button = chapterComments({ count: Number(result.count), action: action('chapter', input), width: await ctx.screenWidth() })
-  return button ? `${content}\r\n${button}` : content
+  const button = chapterComments({
+    count: Number(result.count),
+    action: action('chapter', input),
+    width: await ctx.screenWidth(),
+  })
+  return button
+    ? `${content}\r\n${button}`
+    : content
 }

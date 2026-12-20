@@ -42,7 +42,14 @@ function distFingerprint() {
 beforeAll(() => {
   distBefore = distFingerprint()
   outputDir = mkdtempSync(join(tmpdir(), 'qysg-app-runtime-'))
-  const result = runNode(['--import', 'tsx', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', '--outdir', outputDir], root, 20000)
+  const result = runNode([
+    '--import',
+    'tsx',
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    'build',
+    '--outdir',
+    outputDir,
+  ], root, 20000)
   expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
 }, 25000)
 
@@ -57,7 +64,14 @@ afterAll(() => {
 })
 
 function response(data: string, statusCode = 200) {
-  return { data, statusCode, headers: {}, method: 'get', body: '', statusMessage: '' }
+  return {
+    data,
+    statusCode,
+    headers: {},
+    method: 'get',
+    body: '',
+    statusMessage: '',
+  }
 }
 
 function loadPage(
@@ -81,10 +95,21 @@ function loadPage(
   const availableAtReady: boolean[] = []
   const callHandler = vi.fn(async (name: string, ...args: unknown[]) => {
     if (name === 'CookieJar') {
-      availableAtReady.push(['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp', 'callbackjs']
+      availableAtReady.push([
+        'search',
+        'info',
+        'chapter',
+        'content',
+        'getfinds',
+        'find',
+        'gethelp',
+        'callbackjs',
+      ]
         .every(key => typeof scope[key] === 'function'))
     }
-    return name === 'http' ? request(...args) : null
+    return name === 'http'
+      ? request(...args)
+      : null
   })
   if (!delayed)
     scope.flutter_inappwebview = { callHandler }
@@ -111,7 +136,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(distFingerprint()).toBe(distBefore)
     const ids = ['69xku', 'alicesw', 'fqsk', 'po18x']
     expect(readdirSync(join(outputDir, 'html')).sort()).toEqual(ids.map(id => `${id}.html`))
-    expect(readdirSync(join(outputDir, 'json')).sort()).toEqual(['69xku.json', 'alicesw.json', 'all.json', 'fqsk.json', 'po18x.json'])
+    expect(readdirSync(join(outputDir, 'json')).sort()).toEqual([
+      '69xku.json',
+      'alicesw.json',
+      'all.json',
+      'fqsk.json',
+      'po18x.json',
+    ])
     const all = JSON.parse(readFileSync(join(outputDir, 'json', 'all.json'), 'utf8'))
     expect(all).toHaveLength(4)
     for (const id of ids) {
@@ -125,7 +156,14 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it('定义书源不会在浏览器导入阶段注册函数', () => {
     const target: Record<string, unknown> = {}
     vi.stubGlobal('window', target)
-    const source = { id: 'pure', name: '纯定义', url: 'https://example.com', operations: { search: async () => [] } }
+    const source = {
+      id: 'pure',
+      name: '纯定义',
+      url: 'https://example.com',
+      operations: {
+        search: async () => [],
+      },
+    }
     expect(defineSource(source)).toBe(source)
     expect(target).toEqual({})
   })
@@ -150,15 +188,25 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     ['69xku', 'https://www.69xku.com/book/3571/', '我有墙头千千万'],
     ['po18x', 'https://wap.po18x.vip/book/123027/', '赌 （校园，1V1）'],
   ])('%s 迁移后详情通过实际 HTML，失败保持 App 兜底及诊断', async (id, url, name) => {
-    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw' ? 'info-live-response-2.json' : 'info.html'}`, import.meta.url), 'utf8')
+    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
+      ? 'info-live-response-2.json'
+      : 'info.html'}`, import.meta.url), 'utf8')
     const success = loadPage(id, () => response(fixture))
     expect(JSON.parse(await success.scope.info(url)).name).toBe(name)
     expect(success.scope.http).toBeUndefined()
-    for (const bad of [null, response('unavailable', 503)]) {
+    for (const bad of [
+      null,
+      response('unavailable', 503),
+    ]) {
       const failure = loadPage(id, () => bad)
       expect(await failure.scope.info(url)).toBe('{}')
       const log = failure.callHandler.mock.calls.find(([handler]) => handler === 'log')!
-      expect(JSON.parse(log[1] as string)).toMatchObject({ sourceId: id, code: bad === null ? 'response' : 'http' })
+      expect(JSON.parse(log[1] as string)).toMatchObject({
+        sourceId: id,
+        code: bad === null
+          ? 'response'
+          : 'http',
+      })
     }
   })
 
@@ -167,11 +215,18 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     ['69xku', 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
     ['po18x', 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
   ])('%s 实际 HTML 的特殊关键词请求没有截断', async (id, url, body) => {
-    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw' ? 'search-live-response-1.json' : 'search.html'}`, import.meta.url), 'utf8')
+    const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
+      ? 'search-live-response-1.json'
+      : 'search.html'}`, import.meta.url), 'utf8')
     const page = loadPage(id, () => response(fixture))
     expect(JSON.parse(await page.scope.search('A&B+C#D', 1)).length).toBeGreaterThan(0)
     const call = page.callHandler.mock.calls.find(([name]) => name === 'http')!
-    expect(call.slice(0, 4)).toEqual(['http', body ? 'post' : 'get', url, body])
+    expect(call.slice(0, 4)).toEqual([
+      'http',
+      body ? 'post' : 'get',
+      url,
+      body,
+    ])
   })
 
   it('po18x 实际 HTML 拒绝不可表示字符与循环目录，不返回部分成功', async () => {
@@ -183,7 +238,9 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     let requests = 0
     const cycle = loadPage('po18x', () => {
       requests++
-      return response(`<ul class="chapters"><li><a href="/read/1">第一章</a></li></ul><div class="page"><a href="/catalog/${requests === 1 ? 'b' : 'a'}">下一页</a></div>`)
+      return response(`<ul class="chapters"><li><a href="/read/1">第一章</a></li></ul><div class="page"><a href="/catalog/${requests === 1
+        ? 'b'
+        : 'a'}">下一页</a></div>`)
     })
     expect(await cycle.scope.chapter('https://wap.po18x.vip/catalog/a')).toBe('[]')
     expect(requests).toBe(2)
@@ -201,11 +258,15 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       const urls: unknown[] = []
       const page = loadPage('po18x', (_method, url) => {
         urls.push(url)
-        return response(urls.length === 1 ? chapter + pagination : '<ul class="chapters"><li><a href="/read/2">第二章</a></li></ul>')
+        return response(urls.length === 1
+          ? chapter + pagination
+          : '<ul class="chapters"><li><a href="/read/2">第二章</a></li></ul>')
       })
       runInContext('delete Array.prototype.at', page.context)
       const chapters = JSON.parse(await page.scope.chapter('https://wap.po18x.vip/catalog/a'))
-      expect(chapters.map(item => item.name)).toEqual(pagination.includes('/last') ? ['第一章', '第二章'] : ['第一章'])
+      expect(chapters.map(item => item.name)).toEqual(pagination.includes('/last')
+        ? ['第一章', '第二章']
+        : ['第一章'])
       expect(urls).toEqual(pagination.includes('/last')
         ? ['https://wap.po18x.vip/catalog/a', 'https://wap.po18x.vip/last']
         : ['https://wap.po18x.vip/catalog/a'])
@@ -220,8 +281,12 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     page.callHandler.mockImplementation(async (handler, url, script) => {
       if (handler === 'getWidth')
         return 820
-      if (handler === 'webview')
-        return runInNewContext(String(script), { location: new URL(String(url)), document })
+      if (handler === 'webview') {
+        return runInNewContext(String(script), {
+          location: new URL(String(url)),
+          document,
+        })
+      }
       return null
     })
     document.body.innerHTML = `<section data-chapter-id="1"><article data-reader-part="text">上一章</article></section>
@@ -233,23 +298,48 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(atob(svg)).toContain('viewBox="0 0 820 46"')
     expect(atob(svg)).toContain(' 2</text>')
     expect(content).not.toContain('private')
-    const detail = loadPage('alicesw', () => response(JSON.stringify({ data: { id: 47802, book_no: 766346, title: '书名' } })))
+    const detail = loadPage('alicesw', () => response(JSON.stringify({
+      data: { id: 47802, book_no: 766346, title: '书名' },
+    })))
     const { intro } = JSON.parse(await detail.scope.info(`${site}/api/v1/books/47802`))
     const bookAction = intro.match(/@onclick:([^<]+)<\/button>/)[1]
     for (const [script, label, name, kind, id] of [
-      [JSON.parse(options).js, '章评', '第二章', 'chapter', '52384192'],
-      [bookAction, '书评', '书名', 'book', '47802'],
+      [
+        JSON.parse(options).js,
+        '章评',
+        '第二章',
+        'chapter',
+        '52384192',
+      ],
+      [
+        bookAction,
+        '书评',
+        '书名',
+        'book',
+        '47802',
+      ],
     ]) {
       const fresh = loadPage('alicesw')
       await runInContext(script, fresh.context)
       expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
       const sheet = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
-      expect(sheet).toEqual(['startBrowserDpwithHtml', site, expect.stringContaining(name), label])
+      expect(sheet).toEqual([
+        'startBrowserDpwithHtml',
+        site,
+        expect.stringContaining(name),
+        label,
+      ])
       const panel = new Window({ url: site })
       pages.push(panel)
       const html = String(sheet[2])
       panel.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
-      const fetch = vi.fn(async (_url: URL) => Response.json({ data: { comments: [{ comment_no: 1, content: '评论正文' }] } }))
+      const fetch = vi.fn(async (_url: URL) => Response.json({
+        data: {
+          comments: [
+            { comment_no: 1, content: '评论正文' },
+          ],
+        },
+      }))
       runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], {
         document: panel.document,
         window: panel,
@@ -281,19 +371,34 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         const method = String(args[0])
         const path = new URL(String(args[1])).pathname
         const headers = JSON.parse(String(args[3])) as Record<string, string>
-        events.push({ channel: 'http', method, path, headers })
+        events.push({
+          channel: 'http',
+          method,
+          path,
+          headers,
+        })
         if (path === '/api/v1/reader/ticket') {
           expect(method).toBe('post')
           expect(headers['x-reader-client']).toBe('web-reader-1')
-          return response(JSON.stringify({ code: 200, data: { token: 'test-ticket', expires_in: 1200 }, token: 'test-ticket', expires_in: 1200 }))
+          return response(JSON.stringify({
+            code: 200,
+            data: { token: 'test-ticket', expires_in: 1200 },
+            token: 'test-ticket',
+            expires_in: 1200,
+          }))
         }
-        if (path === '/api/v1/search/books')
-          return response(JSON.stringify({ data: { items: [] } }))
+        if (path === '/api/v1/search/books') {
+          return response(JSON.stringify({
+            data: { items: [] },
+          }))
+        }
         if (path === '/api/v1/chapters/23') {
           expect(headers.authorization).toBeUndefined()
           expect(headers['x-reader-token']).toBe('test-ticket')
           expect(headers['x-reader-shield']).toBe('1')
-          return response(JSON.stringify({ data: { can_read: true, content: '免费正文' } }))
+          return response(JSON.stringify({
+            data: { can_read: true, content: '免费正文' },
+          }))
         }
         return response('{}', 404)
       }
@@ -305,7 +410,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       return runInNewContext(String(args[1]), {
         document: page.scope.document,
         location: { origin },
-        localStorage: { getItem: (key: string) => key === 'access_token' ? token : null },
+        localStorage: {
+          getItem: (key: string) => key === 'access_token'
+            ? token
+            : null,
+        },
         XMLHttpRequest: class {
           path = ''
           status = 200
@@ -321,23 +430,44 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
           }
 
           send() {
-            events.push({ channel: 'webview', method: 'GET', path: this.path, headers: this.headers })
+            events.push({
+              channel: 'webview',
+              method: 'GET',
+              path: this.path,
+              headers: this.headers,
+            })
             if (token === 'expired') {
               this.status = 401
               return
             }
             switch (this.path) {
               case '/api/v1/users/me':
-                this.responseText = JSON.stringify({ data: { id: 7 } })
+                this.responseText = JSON.stringify({
+                  data: { id: 7 },
+                })
                 break
               case '/api/v1/books/17/chapters':
-                this.responseText = JSON.stringify({ data: [
-                  { chapter_no: 22, title: '已解锁', is_free: false, is_unlocked: true },
-                  { chapter_no: 23, title: '免费章', is_free: true, is_unlocked: false },
-                ] })
+                this.responseText = JSON.stringify({
+                  data: [
+                    {
+                      chapter_no: 22,
+                      title: '已解锁',
+                      is_free: false,
+                      is_unlocked: true,
+                    },
+                    {
+                      chapter_no: 23,
+                      title: '免费章',
+                      is_free: true,
+                      is_unlocked: false,
+                    },
+                  ],
+                })
                 break
               case '/api/v1/chapters/22':
-                this.responseText = JSON.stringify({ data: { can_read: true, content: '已解锁正文' } })
+                this.responseText = JSON.stringify({
+                  data: { can_read: true, content: '已解锁正文' },
+                })
                 break
               default:
                 this.status = 404
@@ -383,7 +513,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(await invalid.scope.find(url, 1)).toBe('[]')
     const log = invalid.callHandler.mock.calls.find(([name]) => name === 'log')
     expect(log).toBeDefined()
-    expect(JSON.parse(log![1] as string)).toMatchObject({ code: 'parse', sourceId: 'po18x', operation: 'find', requestId: 1, field: 'find.list' })
+    expect(JSON.parse(log![1] as string)).toMatchObject({
+      code: 'parse',
+      sourceId: 'po18x',
+      operation: 'find',
+      requestId: 1,
+      field: 'find.list',
+    })
     const empty = loadPage('po18x', () => response('<div class="branch_menu"><h3>小说列表</h3><p>没有相关书籍</p></div>'))
     expect(await empty.scope.find(url, 1)).toBe('[]')
     expect(empty.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
@@ -424,7 +560,12 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       followRedirects: false,
     })
     const call = page.callHandler.mock.calls.find(([name]) => name === 'http')!
-    expect(call.slice(0, 4)).toEqual(['http', 'post', 'https://example.com/path', '{}'])
+    expect(call.slice(0, 4)).toEqual([
+      'http',
+      'post',
+      'https://example.com/path',
+      '{}',
+    ])
     expect(JSON.parse(call[4] as string)['content-type']).toBe(contentType)
     expect(call[5]).toBe(false)
     expect(call[6]).toBe(contentType)
@@ -452,22 +593,46 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(await page.scope.info('https://aabook.xyz/book-6580.html')).toBe('{}')
     const log = page.callHandler.mock.calls.find(([name]) => name === 'log')!
     expect(log).toBeDefined()
-    expect(JSON.parse(log[1] as string)).toMatchObject({ code: kind === 'null' ? 'response' : 'transport', sourceId: 'fqsk', operation: 'info' })
+    expect(JSON.parse(log[1] as string)).toMatchObject({
+      code: kind === 'null'
+        ? 'response'
+        : 'transport',
+      sourceId: 'fqsk',
+      operation: 'info',
+    })
     expect(log[1]).not.toContain('private native message')
   })
 
   it.each([
-    ['search', ['我的', 1], { name: '我的支书生涯', author: 'ageliu', bookUrl: 'https://aabook.xyz/book-15.html' }],
-    ['info', ['https://aabook.xyz/book-6580.html'], { name: '时间可以停止', author: '兰陵小生', tocUrl: 'https://aabook.xyz/chapterList-6580.html' }],
-    ['chapter', ['https://aabook.xyz/chapterList-6580.html'], { name: '第1章 得到时空锁', chapterId: 'https://aabook.xyz/read-462749.html', index: 0 }],
-    ['find', ['https://aabook.xyz/category.html?pageNum={{page}}', 1], { bookUrl: 'https://aabook.xyz/book-1.html' }],
+    [
+      'search',
+      ['我的', 1],
+      { name: '我的支书生涯', author: 'ageliu', bookUrl: 'https://aabook.xyz/book-15.html' },
+    ],
+    [
+      'info',
+      ['https://aabook.xyz/book-6580.html'],
+      { name: '时间可以停止', author: '兰陵小生', tocUrl: 'https://aabook.xyz/chapterList-6580.html' },
+    ],
+    [
+      'chapter',
+      ['https://aabook.xyz/chapterList-6580.html'],
+      { name: '第1章 得到时空锁', chapterId: 'https://aabook.xyz/read-462749.html', index: 0 },
+    ],
+    [
+      'find',
+      ['https://aabook.xyz/category.html?pageNum={{page}}', 1],
+      { bookUrl: 'https://aabook.xyz/book-1.html' },
+    ],
   ] as const)('fqsk %s 已有样本经正式 HTML 返回字符串及关键字段', async (operation, args, expected) => {
     const fixture = readFileSync(new URL(`../fixtures/fqsk/${operation}.html`, import.meta.url), 'utf8')
     const page = loadPage('fqsk', () => response(fixture))
     const result = await page.scope[operation](...args)
     expect(typeof result).toBe('string')
     const parsed = JSON.parse(result)
-    expect(operation === 'info' ? parsed : parsed[0]).toMatchObject(expected)
+    expect(operation === 'info'
+      ? parsed
+      : parsed[0]).toMatchObject(expected)
     expect(page.scope.createRuntime).toBeUndefined()
     expect(page.scope.http).toBeUndefined()
   })
@@ -475,11 +640,17 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it.each(['fqsk', '69xku', 'po18x', 'alicesw'].flatMap(id => recordedCases(id)))('$scenario.sourceId/$name：真实场景经正式 HTML 核对独立事实', async (input) => {
     const { scenario } = input
     const replay = replayTransport(scenario)
-    const page = loadPage(scenario.sourceId, (...args: any[]) => replay.request(args[0], args[1], { body: args[2], headers: JSON.parse(args[3]), followRedirects: args[4] }))
+    const page = loadPage(scenario.sourceId, (...args: any[]) => replay.request(args[0], args[1], {
+      body: args[2],
+      headers: JSON.parse(args[3]),
+      followRedirects: args[4],
+    }))
     const text = await page.scope[scenario.operation](...scenario.args)
     replay.finish()
     expect(typeof text).toBe('string')
-    assertRecordedResult(input, scenario.operation === 'content' ? text : JSON.parse(text))
+    assertRecordedResult(input, scenario.operation === 'content'
+      ? text
+      : JSON.parse(text))
     expect(page.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
   })
 
@@ -502,7 +673,9 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   ] as const)('合成%s经正式 HTML 返回空正文并报告解析失败', async (_, dynamic, body) => {
     const entry = readFileSync(new URL('../fixtures/fqsk/content.html', import.meta.url), 'utf8')
     let requests = 0
-    const page = loadPage('fqsk', () => response(++requests === 1 && dynamic ? entry : body))
+    const page = loadPage('fqsk', () => response(++requests === 1 && dynamic
+      ? entry
+      : body))
     expect(await page.scope.content('https://aabook.xyz/read-462749.html')).toBe('')
     expect(requests).toBe(dynamic ? 2 : 1)
     const log = page.callHandler.mock.calls.find(([name]) => name === 'log')!

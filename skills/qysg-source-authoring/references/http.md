@@ -3,7 +3,11 @@
 在书源操作中用 `ctx.http(url)` 请求完整地址，返回 `text`、`statusCode`、`headers` 和 `bodyBase64` 等字段。默认 GET，可指定 `method: 'HEAD'` 或 `'POST'`。已有 `get/head/post/getWithSession` 方法继续可用。HTML 用 `ctx.fetchPage` 获取 DOM，`ctx.requestPage` 同时返回响应，原文见 `response.text`。页面共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。
 
 ```ts
-const page = await ctx.fetchPage(url, { method: 'POST', form: { keyword }, debugType: 'list' })
+const page = await ctx.fetchPage(url, {
+  method: 'POST',
+  form: { keyword },
+  debugType: 'list'
+})
 ```
 
 ## 复用 API 配置
@@ -14,7 +18,10 @@ const api = ctx.http.create({
   query: { lang: 'zh' },
   headers: { Accept: 'application/json' },
 })
-const response = await api('/search', { method: 'POST', json: { keyword, page } })
+const response = await api('/search', {
+  method: 'POST',
+  json: { keyword, page }
+})
 const items = ctx.parseJson(response, 'search.list')
 ctx.require(Array.isArray(items), 'search.list', 'parse', response)
 
@@ -35,7 +42,10 @@ Cookie 站点用普通 HTTP，App 的 `cookieJar` 默认开启。登录 WebView 
 const session = { page: '/', tokenKey: 'access_token' }
 const profile = await api('/me', { session })
 const user = ctx.http.create({ baseUrl: 'https://example.org/api', session })
-const shelf = await user('/shelf', { method: 'POST', json: { page: 1 } })
+const shelf = await user('/shelf', {
+  method: 'POST',
+  json: { page: 1 }
+})
 ```
 
 普通客户端和 `ctx.http(url, { session })` 都可按次传入会话。创建时绑定会话后仅支持 GET 和 POST，禁止覆盖身份。WebView 在书源 HTTPS 同源页面内读取 localStorage，使用 Bearer 身份，过滤调用方 Authorization，仅返回状态码与文本。GET 缺少身份时使用普通 HTTP，启用 `retryUnauthorizedAsGuest` 后收到 401 也回退一次。普通请求仍遵循 CookieJar。POST 缺少身份时报 `session.required`，收到 401 不重发。

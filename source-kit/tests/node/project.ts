@@ -31,7 +31,12 @@ export function copyTestProject(directory: string, paths: readonly string[], cop
   }
   // Fault-injection tests edit package templates and symlink package inputs.
   const localKit = join(directory, 'kit')
-  for (const path of ['src', 'bin', 'templates', 'package.json'])
+  for (const path of [
+    'src',
+    'bin',
+    'templates',
+    'package.json',
+  ])
     cpSync(join(repo, 'source-kit', path), join(localKit, path), { recursive: true })
   const localModules = join(directory, 'node_modules')
   mkdirSync(join(localModules, '@oevery'), { recursive: true })

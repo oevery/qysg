@@ -12,7 +12,9 @@ function parseUrl(value: string, base?: URL) {
 
 function absoluteUrl(path: string, query?: HttpParameters) {
   parseUrl(path)
-  return query ? withQuery(path, query) : path
+  return query
+    ? withQuery(path, query)
+    : path
 }
 
 function clientUrl({ baseUrl, query = {} }: HttpClientDefaults) {
@@ -24,16 +26,23 @@ function clientUrl({ baseUrl, query = {} }: HttpClientDefaults) {
 
   return (path: string, params: HttpParameters = {}) => {
     const absolute = /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path)
-    const target = parseUrl(absolute ? path : `${prefix}/${path.replace(/^\//, '')}`, base)
+    const target = parseUrl(absolute
+      ? path
+      : `${prefix}/${path.replace(/^\//, '')}`, base)
     if (target.protocol !== base.protocol || target.origin !== base.origin || target.username || target.password)
       throw new RequestOptionsError('request.origin')
     // URL 会重编码查询中的单引号等字符，保留站点传入的原查询串。
     const suffix = path.search(/[?#]/)
-    const address = suffix < 0 ? target.href : target.href.split(/[?#]/, 1)[0] + path.slice(suffix)
+    const address = suffix < 0
+      ? target.href
+      : target.href.split(/[?#]/, 1)[0] + path.slice(suffix)
     const pairs = parameterPairs(params)
     const supplied = new Set(pairs.map(([key]) => key))
     const missing = defaults.filter(([key]) => !supplied.has(key) && !target.searchParams.has(key))
-    return withQuery(address, [...pairs, ...missing])
+    return withQuery(address, [
+      ...pairs,
+      ...missing,
+    ])
   }
 }
 
@@ -57,9 +66,15 @@ export function createHttp(
       if (session) {
         if (method === 'HEAD')
           throw new RequestOptionsError('request.method')
-        return sessionRequest(method === 'POST' ? 'post' : 'get', target, session, opts)
+        return sessionRequest(method === 'POST'
+          ? 'post'
+          : 'get', target, session, opts)
       }
-      return request(method === 'POST' ? 'post' : method === 'HEAD' ? 'head' : 'get', target, opts)
+      return request(method === 'POST'
+        ? 'post'
+        : method === 'HEAD'
+          ? 'head'
+          : 'get', target, opts)
     }
     return send
   }

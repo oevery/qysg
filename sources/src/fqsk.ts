@@ -17,7 +17,9 @@ function parseSearchBooks(document: Q, ctx: SourceContext): Book[] {
 
     const text = item.text()
     const kindMatch = text.match(/\[([^\]]+)\]/)
-    const kind = kindMatch ? kindMatch[1].trim() : ''
+    const kind = kindMatch
+      ? kindMatch[1].trim()
+      : ''
 
     return {
       bookUrl,
@@ -26,7 +28,13 @@ function parseSearchBooks(document: Q, ctx: SourceContext): Book[] {
       kind,
       tocUrl: resolveTocUrl(bookUrl),
     }
-  }, { container: '.sousuojieguo ul', items: '.sousuojieguo ul li', containerField: 'search.list', invalid: 'error', itemField: 'search.book' })
+  }, {
+    container: '.sousuojieguo ul',
+    items: '.sousuojieguo ul li',
+    containerField: 'search.list',
+    invalid: 'error',
+    itemField: 'search.book',
+  })
 }
 
 function parseFindBooks(document: Q, ctx: SourceContext): Book[] {
@@ -41,7 +49,13 @@ function parseFindBooks(document: Q, ctx: SourceContext): Book[] {
       kind: row.find('td.fenlei').text().replaceAll('[', '').replaceAll(']', '').trim(),
       tocUrl: resolveTocUrl(bookUrl),
     }
-  }, { container: '.yuepiaobang tbody', items: '.yuepiaobang tbody tr', containerField: 'find.list', invalid: 'error', itemField: 'find.book' })
+  }, {
+    container: '.yuepiaobang tbody',
+    items: '.yuepiaobang tbody tr',
+    containerField: 'find.list',
+    invalid: 'error',
+    itemField: 'find.book',
+  })
 }
 
 function validateContent(ctx: SourceContext, document: Q, text: string): string {
@@ -96,7 +110,12 @@ export default defineSource({
 
     async getChapters(ctx, { tocUrl }) {
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
-      return extractChapters(ctx, document, { baseUrl, container: '.section_list', items: '.section_list a[href^="read-"]', validation: 'named-items' })
+      return extractChapters(ctx, document, {
+        baseUrl,
+        container: '.section_list',
+        items: '.section_list a[href^="read-"]',
+        validation: 'named-items',
+      })
     },
 
     async getContent(ctx, { chapterId: url }) {

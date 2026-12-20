@@ -62,19 +62,25 @@ export class FlutterJSBridge {
       await callNative('CookieJar', this.cookieJar)
     }
     catch (error) {
-      console.error('汇报完成准备失败:', error instanceof BridgeError ? error.diagnostic() : { code: 'unknown' })
+      console.error('汇报完成准备失败:', error instanceof BridgeError
+        ? error.diagnostic()
+        : { code: 'unknown' })
     }
   }
 
   async screenWidth() {
     const width = Number(await callNative('getWidth').catch(() => undefined))
-    return Number.isFinite(width) && width > 0 ? width : undefined
+    return Number.isFinite(width) && width > 0
+      ? width
+      : undefined
   }
 
   /** 输出日志到 App（前台 webview 请勿使用） */
   async log(str: unknown): Promise<boolean> {
     try {
-      const logStr = typeof str === 'string' ? str : JSON.stringify(str)
+      const logStr = typeof str === 'string'
+        ? str
+        : JSON.stringify(str)
       return await callNative('log', logStr)
     }
     catch {
@@ -117,7 +123,9 @@ export class Http {
       'http',
       method,
       url,
-      method === 'post' ? opts.body ?? '' : '',
+      method === 'post'
+        ? opts.body ?? ''
+        : '',
       JSON.stringify(headers),
       opts.followRedirects ?? true,
       contentType,

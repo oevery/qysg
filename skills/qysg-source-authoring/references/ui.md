@@ -18,7 +18,9 @@ const intro = bookIntro({
     { label: '作者', value: '青山', url: 'https://example.org/authors/7' },
     { label: '分类', value: '都市' },
   ],
-  tags: [{ label: '成长', url: 'https://example.org/tags/1' }],
+  tags: [
+    { label: '成长', url: 'https://example.org/tags/1' }
+  ],
 })
 
 const tag = chapterTag({ wordCount: 4546, publishedAt: '2026-12-08 15:21' })
@@ -46,8 +48,15 @@ export default defineSource({
     async comments(ctx, chapterId) {
       if (chapterId !== '42')
         throw new Error('无效章节')
-      const comments = [{ id: '1', author: '读者', content: '期待下一章' }]
-      const html = communityPage({ title: '章评', tabs: [{ id: 'chapter', comments }] })
+      const comments = [
+        { id: '1', author: '读者', content: '期待下一章' }
+      ]
+      const html = communityPage({
+        title: '章评',
+        tabs: [
+          { id: 'chapter', comments }
+        ]
+      })
       await ctx.browser.sheet({ url, title: '章评', html })
     },
   },
@@ -81,8 +90,15 @@ import { card, communityPage, text } from '@oevery/qysg-source-kit/ui'
 const html = communityPage({
   title: '书评',
   tabs: [
-    { id: 'book', sorts: { latest: '最新', hot: '最热' } },
-    { id: 'about', label: '说明', content: card(text('仅展示公开书评。')) },
+    {
+      id: 'book',
+      sorts: { latest: '最新', hot: '最热' }
+    },
+    {
+      id: 'about',
+      label: '说明',
+      content: card(text('仅展示公开书评。'))
+    },
   ],
   script: `
     window.loadComments = async ({ id, sort, page, parent }) => {

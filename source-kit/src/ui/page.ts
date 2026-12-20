@@ -5,7 +5,9 @@ export function escape(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 export function render(slot?: Slot | null) {
-  return Array.isArray(slot) ? slot.join('') : slot || ''
+  return Array.isArray(slot)
+    ? slot.join('')
+    : slot || ''
 }
 
 /** 原样插入可信 HTML。站点文本请用 text()。 */
@@ -20,13 +22,30 @@ export const section = (label: string, items: Slot) => html(`<section>${title(la
 
 /** 半屏按钮由页面 script 根据 data-action 绑定。 */
 export const button = (label: string, id: string) => html(`<button data-action="${escape(id)}">${escape(label)}</button>`)
-export const link = (label: string, url: string) => /^https?:\/\//i.test(url) ? html(`<a href="${escape(url)}" style="text-decoration:none">${escape(label)}</a>`) : text(label)
-export const image = (url: string, alt = '') => /^https?:\/\//i.test(url) ? html(`<img src="${escape(url)}" alt="${escape(alt)}">`) : text(alt)
-export const user = (name: string, avatar?: string) => row([avatar ? image(avatar, name) : text(''), text(name)])
+export function link(label: string, url: string) {
+  return /^https?:\/\//i.test(url)
+    ? html(`<a href="${escape(url)}" style="text-decoration:none">${escape(label)}</a>`)
+    : text(label)
+}
+export function image(url: string, alt = '') {
+  return /^https?:\/\//i.test(url)
+    ? html(`<img src="${escape(url)}" alt="${escape(alt)}">`)
+    : text(alt)
+}
+export function user(name: string, avatar?: string) {
+  return row([
+    avatar
+      ? image(avatar, name)
+      : text(''),
+    text(name),
+  ])
+}
 
 /** 短字段整体换行，超长内容允许在容器内折行。 */
 export function inlineItem(value: string, url?: string, label?: string) {
-  const prefix = label ? `<b>${escape(label)}</b>&ensp;` : ''
+  const prefix = label
+    ? `<b>${escape(label)}</b>&ensp;`
+    : ''
   return html(`<span style="display:inline-block;vertical-align:middle;max-width:100%;overflow-wrap:anywhere">${prefix}${link(value, url ?? '')}</span>`)
 }
 
@@ -40,14 +59,20 @@ export function select(input: { name: string, label: string, options: Record<str
     return html('')
   const name = escape(input.name)
   const label = escape(input.label)
-  const value = entries.some(([key]) => key === input.value) ? input.value : entries[0][0]
+  const value = entries.some(([key]) => key === input.value)
+    ? input.value
+    : entries[0][0]
   if (entries.length <= 3) {
     const buttons = entries.map(([key, title]) =>
-      `<label><input type="radio" name="${name}" value="${escape(key)}"${key === value ? ' checked' : ''}><span>${escape(title)}</span></label>`)
+      `<label><input type="radio" name="${name}" value="${escape(key)}"${key === value
+        ? ' checked'
+        : ''}><span>${escape(title)}</span></label>`)
     return html(`<div class="segments" role="radiogroup" aria-label="${label}">${buttons.join('')}</div>`)
   }
   const options = entries.map(([key, title]) =>
-    `<option value="${escape(key)}"${key === value ? ' selected' : ''}>${escape(title)}</option>`)
+    `<option value="${escape(key)}"${key === value
+      ? ' selected'
+      : ''}>${escape(title)}</option>`)
   return html(`<label class="picker"><select name="${name}" aria-label="${label}">${options.join('')}</select></label>`)
 }
 

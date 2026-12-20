@@ -15,7 +15,14 @@ interface ChapterOptions {
 
 /** 统一 HTML 与 JSON 目录项的缺省字段。索引由当前目录顺序决定。 */
 export function createChapter(fields: Pick<Chapter, 'name' | 'chapterId'> & Partial<Omit<Chapter, 'index'>>, index: number): Chapter {
-  return { isPay: false, isVip: false, isVolume: false, tag: '', ...fields, index }
+  return {
+    isPay: false,
+    isVip: false,
+    isVolume: false,
+    tag: '',
+    ...fields,
+    index,
+  }
 }
 
 /** 单页与分页共享选取、站点既有检查策略和有效链接提取。 */
@@ -50,7 +57,11 @@ export async function chapterPages(
   while (current) {
     ctx.require(!visited.has(current), 'chapter.cycle', 'pagination')
     ctx.require(visited.size < ctx.maxPages, 'chapter.pages', 'budget')
-    const document = await ctx.fetchPage(current, { debugType: visited.size === 0 ? 'chapter' : undefined })
+    const document = await ctx.fetchPage(current, {
+      debugType: visited.size === 0
+        ? 'chapter'
+        : undefined,
+    })
     visited.add(current)
     for (const chapter of extractChapters(ctx, document, { ...options, baseUrl: options.baseUrl ?? current, validation: 'container' })) {
       if (!ids.has(chapter.chapterId)) {
@@ -59,7 +70,9 @@ export async function chapterPages(
       }
     }
     const next = options.next(document)
-    current = next ? resolveUrl(current, next) : ''
+    current = next
+      ? resolveUrl(current, next)
+      : ''
   }
   ctx.require(chapters.length, 'chapter.items')
   return chapters

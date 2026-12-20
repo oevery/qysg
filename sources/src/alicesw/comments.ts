@@ -40,9 +40,28 @@ window.loadComments = async ({ id, sort, page, parent }) => {
 `
 
 export function openComments(ctx: SourceContext, site: string, kind: 'chapter' | 'book', id: string, name?: string) {
-  const label = kind === 'chapter' ? '章评' : '书评'
-  const sorts = { latest: '最新', hot: '最热', likes: '点赞最多', replies: '回复最多' }
-  const tabs = [{ id: kind, sorts, header: name ? title(name) : undefined }]
+  const label = kind === 'chapter'
+    ? '章评'
+    : '书评'
+  const sorts = {
+    latest: '最新',
+    hot: '最热',
+    likes: '点赞最多',
+    replies: '回复最多',
+  }
+  const tabs = [
+    {
+      id: kind,
+      sorts,
+      header: name
+        ? title(name)
+        : undefined,
+    },
+  ]
   const script = `const targetId = ${JSON.stringify(id)}\n${loader}`
-  return ctx.browser.sheet({ url: site, title: label, html: communityPage({ title: label, tabs, script }) })
+  return ctx.browser.sheet({
+    url: site,
+    title: label,
+    html: communityPage({ title: label, tabs, script }),
+  })
 }

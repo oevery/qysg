@@ -25,7 +25,16 @@ describe('69xku 真实操作的请求感知回放', () => {
   it('正文解码已确认的 Base64 UTF-8 数据，不执行站点脚本', async () => {
     const url = 'https://www.69xku.com/book/3571/599078.html'
     const html = '<div id="rtext"></div><script>var encoded = "PHA+5Lit5paHPC9wPjxwPkhlbGxvIHdvcmxkPC9wPg=="; document.getElementById("rtext").innerHTML = decodeBase64Utf8(encoded); throw new Error("must not execute");</script>'
-    const scenario = { version: 1 as const, sourceId: source.id, operation: 'content' as const, args: [url], provenance: 'synthetic' as const, exchanges: [exchange('get', url, html)] }
+    const scenario = {
+      version: 1 as const,
+      sourceId: source.id,
+      operation: 'content' as const,
+      args: [url],
+      provenance: 'synthetic' as const,
+      exchanges: [
+        exchange('get', url, html),
+      ],
+    }
     const result = await runSource(source, 'content', scenario.args, { scenario })
     expect(result.status).toBe('success')
     expect(result.data).toBe('中文\r\n\r\nHello world')
@@ -34,13 +43,28 @@ describe('69xku 真实操作的请求感知回放', () => {
   it.each(['', '%%%', '/w=='])('空值或无效正文编码不能变成成功内容：%s', async (encoded) => {
     const url = 'https://www.69xku.com/book/3571/599078.html'
     const html = `<div id="rtext"></div><script>var encoded = "${encoded}"; document.getElementById("rtext").innerHTML = decodeBase64Utf8(encoded);</script>`
-    const scenario = { version: 1 as const, sourceId: source.id, operation: 'content' as const, args: [url], provenance: 'synthetic' as const, exchanges: [exchange('get', url, html)] }
+    const scenario = {
+      version: 1 as const,
+      sourceId: source.id,
+      operation: 'content' as const,
+      args: [url],
+      provenance: 'synthetic' as const,
+      exchanges: [
+        exchange('get', url, html),
+      ],
+    }
     const result = await runSource(source, 'content', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.data).toBeUndefined()
   })
 
-  for (const operation of ['search', 'info', 'chapter', 'content', 'find'] as const) {
+  for (const operation of [
+    'search',
+    'info',
+    'chapter',
+    'content',
+    'find',
+  ] as const) {
     it(`${operation}：历史页面与独立请求预期`, async () => {
       const scenario = legacyScenario(source.id, operation)
       const result = await runSource(source, operation, scenario.args, { scenario })

@@ -70,12 +70,20 @@ export interface EvidenceReport {
 
 function expectation(file: string | undefined, scenario: ScenarioFile, responseDirectory = dirname(file ?? '.'), responses?: Map<string, Buffer>) {
   const missing: string[] = []
-  if (!file || !existsSync(file))
-    return { missing: ['expected'], status: 'missing' as const }
+  if (!file || !existsSync(file)) {
+    return {
+      missing: ['expected'],
+      status: 'missing' as const,
+    }
+  }
   const data = json(file)
   requireEvidence(data?.version === 1 && data.sourceId === scenario.sourceId && data.operation === scenario.operation, 'evidence.identity')
-  if (data.operation !== 'content')
-    return { missing: ['expected.operation'], status: 'unsupported' as const }
+  if (data.operation !== 'content') {
+    return {
+      missing: ['expected.operation'],
+      status: 'unsupported' as const,
+    }
+  }
   requireEvidence(sha(data.semanticSha256) && Number.isInteger(data.semanticLength) && data.semanticLength >= 0 && Number.isInteger(data.paragraphCount) && data.paragraphCount > 0, 'evidence.expected')
   const files = scenario.exchanges.map(exchange => (exchange.response as typeof exchange.response & { file?: string }).file)
   if (!data.responseSha256 || typeof data.responseSha256 !== 'object' || Array.isArray(data.responseSha256)) {
@@ -88,7 +96,9 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
         missing.push('expected.responses')
       }
       else {
-        const bytes = responses ? responses.get(name) : readFileSync(join(responseDirectory, name))
+        const bytes = responses
+          ? responses.get(name)
+          : readFileSync(join(responseDirectory, name))
         if (!bytes)
           missing.push('expected.responses')
         else requireEvidence(digest(bytes) === data.responseSha256[name], 'evidence.responses')
@@ -100,9 +110,24 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
     missing.push('expected.oracle')
   if (!readerLines && !contentNormalizations.includes(data.oracle?.normalization))
     missing.push('expected.normalization')
-  if (missing.length)
-    return { missing: [...new Set(missing)], status: 'unsupported' as const }
-  const value: ContentExpectation = { version: 1, sourceId: data.sourceId, operation: 'content', semanticLength: data.semanticLength, semanticSha256: data.semanticSha256, paragraphCount: data.paragraphCount, oracle: { method: data.oracle.method, observedAt: data.oracle.observedAt, normalization: data.oracle.normalization }, responseSha256: data.responseSha256 }
+  if (missing.length) {
+    return {
+      missing: [
+        ...new Set(missing),
+      ],
+      status: 'unsupported' as const,
+    }
+  }
+  const value: ContentExpectation = {
+    version: 1,
+    sourceId: data.sourceId,
+    operation: 'content',
+    semanticLength: data.semanticLength,
+    semanticSha256: data.semanticSha256,
+    paragraphCount: data.paragraphCount,
+    oracle: { method: data.oracle.method, observedAt: data.oracle.observedAt, normalization: data.oracle.normalization },
+    responseSha256: data.responseSha256,
+  }
   return { missing, status: 'ready' as const, value }
 }
 
@@ -111,7 +136,9 @@ export function checkContentExpectation(value: unknown, expected: ContentExpecta
   requireEvidence(typeof value === 'string', 'evidence.content')
   const readerLines = expected.oracle.method === 'reader-dom-lines' && expected.oracle.normalization === 'visible-reader-lines'
   requireEvidence(readerLines || contentNormalizations.includes(expected.oracle.normalization), 'evidence.normalization')
-  const visible = readerLines ? value.replace(/[\u200B\u200C\u2063]/g, '') : value
+  const visible = readerLines
+    ? value.replace(/[\u200B\u200C\u2063]/g, '')
+    : value
   const semantic = readerLines || expected.oracle.normalization === 'trim-lines-preserve-whitespace'
     ? visible.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim()).join('\n').trim()
     : value.replace(/^aabook_readfile\s*/i, '').replace(/\s+/g, '')
@@ -119,19 +146,44 @@ export function checkContentExpectation(value: unknown, expected: ContentExpecta
 }
 
 export function scenarioEvidence(file: string, scenario: Scenario, expectedFile = file.replace(/\.scenario\.json$/, '.expected.json')): EvidenceReport & { expectation?: ContentExpectation } {
-  const checked = expectation(expectedFile === file ? undefined : expectedFile, scenario)
+  const checked = expectation(expectedFile === file
+    ? undefined
+    : expectedFile, scenario)
   const metadata = (scenario as Scenario & { evidence?: { version: number, materials: Material[] } }).evidence
   if (metadata) {
     requireEvidence(metadata.version === 1 && Array.isArray(metadata.materials) && metadata.materials.length === scenario.exchanges.length, 'evidence.material')
     for (let index = 0; index < scenario.exchanges.length; index++) {
       const name = (scenario.exchanges[index].response as typeof scenario.exchanges[number]['response'] & { file?: string }).file
       const material = metadata.materials[index]
-      requireEvidence(name && material?.file === name && material.kind === 'response' && ['recorded', 'historical', 'synthetic', 'unknown'].includes(material.provenance) && sha(material.sha256), 'evidence.material')
+      requireEvidence(name && material?.file === name && material.kind === 'response' && [
+        'recorded',
+        'historical',
+        'synthetic',
+        'unknown',
+      ].includes(material.provenance) && sha(material.sha256), 'evidence.material')
       requireEvidence(digest(readFileSync(join(dirname(file), name))) === material.sha256, 'evidence.hash')
     }
   }
   const complete = scenario.provenance === 'recorded' && (!metadata || metadata.materials.every(item => item.provenance === 'recorded')) && scenario.exchanges.length > 0 && scenario.exchanges.every(exchange => knownTime(exchange.capturedAt) && typeof exchange.charset === 'string' && !!exchange.charset)
-  return { requests: complete ? 'complete' as const : 'partial' as const, provenance: scenario.provenance, expected: checked.status === 'ready' ? 'not-run' as const : checked.status, appExpected: checked.status === 'ready' ? 'not-run' as const : checked.status, missing: [...(complete ? [] : ['requests.recorded']), ...checked.missing], live: 'not-run' as const, device: 'not-run' as const, expectation: checked.value }
+  return {
+    requests: complete ? 'complete' as const : 'partial' as const,
+    provenance: scenario.provenance,
+    expected: checked.status === 'ready'
+      ? 'not-run' as const
+      : checked.status,
+    appExpected: checked.status === 'ready'
+      ? 'not-run' as const
+      : checked.status,
+    missing: [
+      ...(complete
+        ? []
+        : ['requests.recorded']),
+      ...checked.missing,
+    ],
+    live: 'not-run' as const,
+    device: 'not-run' as const,
+    expectation: checked.value,
+  }
 }
 
 function candidate(file: string) {
@@ -144,7 +196,20 @@ function candidate(file: string) {
   const bytes = new Map<string, Buffer>()
   const names = new Set<string>()
   const materials: Material[] = data.evidence.materials.map((item: Material) => {
-    requireEvidence(item && ['response', 'dom', 'derived', 'observation', 'scenario', 'expected', 'unknown'].includes(item.kind) && ['recorded', 'historical', 'synthetic', 'unknown'].includes(item.provenance) && sha(item.sha256), 'evidence.material')
+    requireEvidence(item && [
+      'response',
+      'dom',
+      'derived',
+      'observation',
+      'scenario',
+      'expected',
+      'unknown',
+    ].includes(item.kind) && [
+      'recorded',
+      'historical',
+      'synthetic',
+      'unknown',
+    ].includes(item.provenance) && sha(item.sha256), 'evidence.material')
     const path = materialPath(root, item.file)
     requireEvidence(item.file.toLowerCase() !== 'sample.json' && !names.has(item.file.toLowerCase()), 'evidence.path')
     const content = readFileSync(path)
@@ -155,9 +220,22 @@ function candidate(file: string) {
     if (item.metadata != null) {
       const value = item.metadata
       requireEvidence(typeof value === 'object' && !Array.isArray(value) && (value.url == null || typeof value.url === 'string') && (value.statusCode == null || (Number.isInteger(value.statusCode) && value.statusCode >= 100 && value.statusCode <= 599)) && (value.charset == null || typeof value.charset === 'string') && (value.capturedAt == null || knownTime(value.capturedAt)), 'evidence.metadata')
-      metadata = { url: value.url ?? null, statusCode: value.statusCode ?? null, charset: value.charset ?? null, capturedAt: value.capturedAt ?? null }
+      metadata = {
+        url: value.url ?? null,
+        statusCode: value.statusCode ?? null,
+        charset: value.charset ?? null,
+        capturedAt: value.capturedAt ?? null,
+      }
     }
-    return { file: item.file, kind: item.kind, provenance: item.provenance, sha256: item.sha256, ...(metadata ? { metadata } : {}) }
+    return {
+      file: item.file,
+      kind: item.kind,
+      provenance: item.provenance,
+      sha256: item.sha256,
+      ...(metadata
+        ? { metadata }
+        : {}),
+    }
   })
   const reference = (name: unknown) => {
     if (name == null)
@@ -167,7 +245,20 @@ function candidate(file: string) {
   }
   const scenarioFile = reference(data.evidence.scenarioFile)
   const expectedFile = reference(data.evidence.expectedFile)
-  const manifest: Manifest = { version: 1, kind: 'import', status: 'candidate', sourceId: data.sourceId ?? null, evidence: { version: 1, materials, scenarioFile, expectedFile, handoff: data.evidence.handoff ?? null, transformations: data.evidence.transformations ?? [] } }
+  const manifest: Manifest = {
+    version: 1,
+    kind: 'import',
+    status: 'candidate',
+    sourceId: data.sourceId ?? null,
+    evidence: {
+      version: 1,
+      materials,
+      scenarioFile,
+      expectedFile,
+      handoff: data.evidence.handoff ?? null,
+      transformations: data.evidence.transformations ?? [],
+    },
+  }
   const missing: string[] = []
   let scenario: ScenarioFile | undefined
   let expected: ContentExpectation | undefined
@@ -191,7 +282,12 @@ function candidate(file: string) {
       else responses.set(name!, bytes.get(input.file)!)
       if (prior) {
         const previous = prior.materials[index]
-        requireEvidence(previous?.file === name && previous.kind === 'response' && sha(previous.sha256) && ['recorded', 'historical', 'synthetic', 'unknown'].includes(previous.provenance), 'evidence.material')
+        requireEvidence(previous?.file === name && previous.kind === 'response' && sha(previous.sha256) && [
+          'recorded',
+          'historical',
+          'synthetic',
+          'unknown',
+        ].includes(previous.provenance), 'evidence.material')
         if (input) {
           requireEvidence(previous.sha256 === input.sha256, 'evidence.hash')
           requireEvidence(previous.provenance === input.provenance, 'evidence.provenance')
@@ -204,13 +300,24 @@ function candidate(file: string) {
     }
     if (!scenario.exchanges.length)
       missing.push('scenario.responses')
-    const checked = expectation(expectedFile ? join(root, expectedFile) : undefined, scenario, dirname(join(root, scenarioFile)), responses)
+    const checked = expectation(expectedFile
+      ? join(root, expectedFile)
+      : undefined, scenario, dirname(join(root, scenarioFile)), responses)
     missing.push(...checked.missing)
     expected = checked.value
   }
   if (!expectedFile && !missing.includes('expected'))
     missing.push('expected')
-  return { root, manifest, bytes, scenario, expected, missing: [...new Set(missing)] }
+  return {
+    root,
+    manifest,
+    bytes,
+    scenario,
+    expected,
+    missing: [
+      ...new Set(missing),
+    ],
+  }
 }
 
 /** 入口只接收 Agent 已整理的文件，不连接浏览器、读取会话或联网补数据。 */
@@ -223,7 +330,14 @@ export function importEvidence(file: string, outdir = join(FIXTURES_DIR, 'import
     }
     writeFileSync(join(dir, 'sample.json'), JSON.stringify(input.manifest, null, 2))
   })
-  return { version: 1, status: 'candidate', path, sourceId: input.manifest.sourceId, missing: input.missing, handoff: input.manifest.evidence.handoff }
+  return {
+    version: 1,
+    status: 'candidate',
+    path,
+    sourceId: input.manifest.sourceId,
+    missing: input.missing,
+    handoff: input.manifest.evidence.handoff,
+  }
 }
 
 export function freezeFixture(file: string, name: string, options: { preview?: boolean, outdir?: string } = {}) {
@@ -234,31 +348,61 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
   loadScenario(join(input.root, input.manifest.evidence.scenarioFile!))
   const scenario = input.scenario
   const outdir = resolve(options.outdir ?? join(FIXTURES_DIR, scenario.sourceId))
-  const responses = scenario.exchanges.map((exchange, index) => `${name}-response-${index + 1}.${exchange.response.file?.toLowerCase().endsWith('.json') ? 'json' : 'html'}`)
+  const responses = scenario.exchanges.map((exchange, index) => `${name}-response-${index + 1}.${exchange.response.file?.toLowerCase().endsWith('.json')
+    ? 'json'
+    : 'html'}`)
   const files = [...responses, `${name}.expected.json`, `${name}.scenario.json`]
   if (existsSync(outdir)) {
     const existing = readdirSync(outdir).map(file => file.toLowerCase())
     requireEvidence(files.every(file => !existing.includes(file.toLowerCase())), 'evidence.exists')
   }
-  if (options.preview)
-    return { version: 1, status: 'preview', outdir, files }
+  if (options.preview) {
+    return {
+      version: 1,
+      status: 'preview',
+      outdir,
+      files,
+    }
+  }
   const origins = scenario.exchanges.map((exchange) => {
     const original = (exchange.response as typeof exchange.response & { file: string }).file
     const path = relative(input.root, join(input.root, dirname(input.manifest.evidence.scenarioFile!), original)).split(sep).join('/')
     return input.manifest.evidence.materials.find(item => item.file === path)!
   })
   const responseBytes = origins.map(origin => input.bytes.get(origin.file)!)
-  const expected: ContentExpectation = { ...input.expected, responseSha256: Object.fromEntries(responseBytes.map((bytes, index) => [responses[index], digest(bytes)])) }
-  const materials = origins.map((origin, index) => ({ file: responses[index], kind: 'response', provenance: origin.provenance, sha256: expected.responseSha256[responses[index]], origin: { file: origin.file, sha256: origin.sha256, metadata: origin.metadata } }))
+  const expected: ContentExpectation = {
+    ...input.expected,
+    responseSha256: Object.fromEntries(responseBytes.map((bytes, index) => [
+      responses[index],
+      digest(bytes),
+    ])),
+  }
+  const materials = origins.map((origin, index) => ({
+    file: responses[index],
+    kind: 'response',
+    provenance: origin.provenance,
+    sha256: expected.responseSha256[responses[index]],
+    origin: { file: origin.file, sha256: origin.sha256, metadata: origin.metadata },
+  }))
   const stored = {
     version: 1,
     sourceId: scenario.sourceId,
     operation: scenario.operation,
     args: scenario.args,
     provenance: scenario.provenance,
-    evidence: { version: 1, materials, handoff: input.manifest.evidence.handoff, transformations: input.manifest.evidence.transformations },
+    evidence: {
+      version: 1,
+      materials,
+      handoff: input.manifest.evidence.handoff,
+      transformations: input.manifest.evidence.transformations,
+    },
     exchanges: scenario.exchanges.map(({ request, response, charset, capturedAt }, index) => ({
-      request: { method: request.method, address: request.address, fingerprint: request.fingerprint, dynamicBody: request.dynamicBody },
+      request: {
+        method: request.method,
+        address: request.address,
+        fingerprint: request.fingerprint,
+        dynamicBody: request.dynamicBody,
+      },
       charset,
       capturedAt,
       response: {
@@ -272,7 +416,11 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
       },
     })),
   }
-  const output: (string | Buffer)[] = [...responseBytes, JSON.stringify(expected, null, 2), JSON.stringify(stored, null, 2)]
+  const output: (string | Buffer)[] = [
+    ...responseBytes,
+    JSON.stringify(expected, null, 2),
+    JSON.stringify(stored, null, 2),
+  ]
   const created: string[] = []
   mkdirSync(outdir, { recursive: true })
   const staging = mkdtempSync(join(outdir, '.fixture-'))
@@ -291,5 +439,10 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
     throw error
   }
   finally { rmSync(staging, { recursive: true, force: true }) }
-  return { version: 1, status: 'created', path: join(outdir, `${name}.scenario.json`), files }
+  return {
+    version: 1,
+    status: 'created',
+    path: join(outdir, `${name}.scenario.json`),
+    files,
+  }
 }

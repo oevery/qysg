@@ -64,7 +64,13 @@ function normalizeConfig(config: unknown): ResolvedConfig {
     throw new ProjectConfigError(`config.${path?.join('.') || 'default'}`)
   }
   const { baseUrl, homepage = '', defaultUserAgent = DEFAULT_UA, timezone = 'Asia/Shanghai', sourceDefaults } = result.output
-  return { baseUrl, homepage, defaultUserAgent, timezone, sourceDefaults: defu(sourceDefaults, defaults) }
+  return {
+    baseUrl,
+    homepage,
+    defaultUserAgent,
+    timezone,
+    sourceDefaults: defu(sourceDefaults, defaults),
+  }
 }
 
 export async function loadProjectConfig(load: ScopedImport = tsImport): Promise<ResolvedConfig> {

@@ -30,7 +30,9 @@ async function importMeta(sourceFile: string, load: ScopedImport, defaults: Reso
   if (!result.success) {
     const issue = result.issues[0]
     const key = issue.path?.[0]?.key
-    throw new Error(typeof key === 'string' ? `元数据 ${key} ${issue.message}` : '缺少书源默认导出')
+    throw new Error(typeof key === 'string'
+      ? `元数据 ${key} ${issue.message}`
+      : '缺少书源默认导出')
   }
   const meta = result.output
   if (!ID_PATTERN.test(meta.id) || meta.id.toLowerCase() === 'all')
@@ -54,7 +56,9 @@ function indexEntry(meta: ResolvedMeta, baseUrl: string) {
 }
 
 async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string }, seedFiles: ReadonlySet<string>) {
-  const installer = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../app/install.ts' : '../app/install.js', import.meta.url))
+  const installer = fileURLToPath(new URL(import.meta.url.endsWith('.ts')
+    ? '../app/install.ts'
+    : '../app/install.js', import.meta.url))
   const defaults = { author: meta.author, homepage: config.homepage, userAgent: config.defaultUserAgent }
   const result = await esbuild.build({
     stdin: {
@@ -83,9 +87,18 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     throw new Error('App 书源不能导入 tests/seeds 中的录制种子')
   }
   const sourceCode = result.outputFiles[0].text
-  const html = ejs.render(htmlTemplate, { ...page, meta, sourceCode, baseUrl: config.baseUrl }, { filename: join(TEMPLATES_DIR, 'html.ejs') })
+  const html = ejs.render(htmlTemplate, {
+    ...page,
+    meta,
+    sourceCode,
+    baseUrl: config.baseUrl,
+  }, {
+    filename: join(TEMPLATES_DIR, 'html.ejs'),
+  })
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
-  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([indexEntry(meta, config.baseUrl)], null, 2)}\n`)
+  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([
+    indexEntry(meta, config.baseUrl),
+  ], null, 2)}\n`)
   return { code: sourceCode, inputs }
 }
 
@@ -95,14 +108,21 @@ function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: st
   if (!homepage.includes('</html>') || metas.some(meta => !homepage.includes(`html/${meta.id}.html`)))
     throw new Error('首页未包含完整书源列表')
   deepStrictEqual(readdirSync(join(candidate, 'html')).sort(), metas.map(meta => `${meta.id}.html`).sort())
-  deepStrictEqual(readdirSync(join(candidate, 'json')).sort(), [...metas.map(meta => `${meta.id}.json`), 'all.json'].sort())
+  deepStrictEqual(readdirSync(join(candidate, 'json')).sort(), [
+    ...metas.map(meta => `${meta.id}.json`),
+    'all.json',
+  ].sort())
   const all = JSON.parse(readFileSync(join(candidate, 'json', 'all.json'), 'utf8'))
   deepStrictEqual(all, metas.map(meta => indexEntry(meta, baseUrl)))
   for (const [i, meta] of metas.entries()) {
-    deepStrictEqual(JSON.parse(readFileSync(join(candidate, 'json', `${meta.id}.json`), 'utf8')), [indexEntry(meta, baseUrl)])
+    deepStrictEqual(JSON.parse(readFileSync(join(candidate, 'json', `${meta.id}.json`), 'utf8')), [
+      indexEntry(meta, baseUrl),
+    ])
     const html = readFileSync(join(candidate, 'html', `${meta.id}.html`), 'utf8')
     // 按当前 HTML 模板的无属性内联入口核对；注释中的标签不能充当入口。
-    const scripts = [...html.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    const scripts = [
+      ...html.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi),
+    ]
       .filter(match => match[1]?.trim() === '')
       .map(match => match[2].trim())
     if (!html.includes('</html>') || scripts.filter(script => script === bundles[i].trim()).length !== 1)
@@ -142,12 +162,43 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const outdir = resolveOutput(options.outdir ?? join(ROOT, 'dist'))
   const entries = readdirSync(SOURCES_DIR).filter(file => file.endsWith('.ts')).sort()
   const parent = dirname(ROOT)
-  const workspaceRoot = existsSync(join(parent, 'pnpm-workspace.yaml')) ? parent : ROOT
+  const workspaceRoot = existsSync(join(parent, 'pnpm-workspace.yaml'))
+    ? parent
+    : ROOT
   const inputs = [
-    ...['src', 'scripts', 'tests', 'docs', 'node_modules', '.agents', '.codex', '.rsp', '.git', 'qysg.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'].map(path => join(ROOT, path)),
-    ...['src/source-kit', 'src/app', 'src/types', 'src/node'].map(path => join(KIT_ROOT, path)),
+    ...[
+      'src',
+      'scripts',
+      'tests',
+      'docs',
+      'node_modules',
+      '.agents',
+      '.codex',
+      '.rsp',
+      '.git',
+      'qysg.config.ts',
+      'package.json',
+      'pnpm-lock.yaml',
+      'tsconfig.json',
+    ].map(path => join(ROOT, path)),
+    ...[
+      'src/source-kit',
+      'src/app',
+      'src/types',
+      'src/node',
+    ].map(path => join(KIT_ROOT, path)),
     KIT_ROOT,
-    ...['.git', '.rsp', '.agents', '.codex', 'docs', 'node_modules', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'].map(path => join(workspaceRoot, path)),
+    ...[
+      '.git',
+      '.rsp',
+      '.agents',
+      '.codex',
+      'docs',
+      'node_modules',
+      'package.json',
+      'pnpm-workspace.yaml',
+      'pnpm-lock.yaml',
+    ].map(path => join(workspaceRoot, path)),
     SOURCES_DIR,
     TEMPLATES_DIR,
     ...entries.map(file => join(SOURCES_DIR, file)),
@@ -160,7 +211,9 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const metas: ResolvedMeta[] = []
   const identities = new Set<string>()
   // 每次调用独立装载配置、源及其依赖，不能复用 Node 的旧模块图。
-  const scope = register({ namespace: randomUUID() })
+  const scope = register({
+    namespace: randomUUID(),
+  })
   let config: ResolvedConfig
   try {
     config = await loadProjectConfig(scope.import)
@@ -223,7 +276,10 @@ export async function buildSources(options: { outdir?: string } = {}) {
       throw new AggregateError(errors, '构建失败，不替换旧产物')
     const compiled = results.filter(result => result.status === 'fulfilled').map(result => result.value)
     // 切换前保护编译输入和录制种子的真实路径。
-    protectInputs(outdir, [...seedFiles, ...compiled.flatMap(result => result.inputs)])
+    protectInputs(outdir, [
+      ...seedFiles,
+      ...compiled.flatMap(result => result.inputs),
+    ])
     const bundles = compiled.map(result => result.code)
     writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.baseUrl)), null, 2)}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
@@ -231,7 +287,9 @@ export async function buildSources(options: { outdir?: string } = {}) {
       metas,
       homepage: config.homepage,
       baseUrl: config.baseUrl,
-    }, { filename: join(TEMPLATES_DIR, 'index.ejs') }))
+    }, {
+      filename: join(TEMPLATES_DIR, 'index.ejs'),
+    }))
     try {
       validateArtifacts(candidate, metas, bundles, config.baseUrl)
     }

@@ -53,7 +53,10 @@ async function seedInputs(id: string, required: boolean): Promise<[Operation, un
     throw new SourceDefinitionError(id, `testSeeds.${name}`, replacement && `testSeeds.${replacement}`)
   }
   return entries.filter(([name]) => seeds[name] !== undefined)
-    .map(([name, operation]) => [operation, commandArgs(operation, seeds[name], `testSeeds.${name}`)])
+    .map(([name, operation]) => [
+      operation,
+      commandArgs(operation, seeds[name], `testSeeds.${name}`),
+    ])
 }
 
 /** 默认不授权网络；命令入口显式传 network:true。失败返回非成功报告。 */
@@ -73,7 +76,10 @@ export async function recordSources(targetId?: string, options: RunOptions & { o
       if (options.signal?.aborted)
         break
       const { result, path } = await recordOperation(source, operation, args, join(options.outputDir ?? FIXTURES_DIR, id, 'recordings'), options)
-      records.push({ ...summarizeRun(result), path })
+      records.push({
+        ...summarizeRun(result),
+        path,
+      })
     }
   }
   return records

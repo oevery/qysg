@@ -12,8 +12,15 @@ it('清理空行并保留组合表情，简介按数据展示元信息、正文�
   const { html } = bookIntro({
     summary,
     meta: ['<评分>', null, 0],
-    tags: [{ label: ' ' }, { label: '都市' }, { label: '成长' }],
-    fields: [{ label: '<作者>', value: 'A&B', url: 'javascript:bad' }, { label: '分类', value: ' ' }],
+    tags: [
+      { label: ' ' },
+      { label: '都市' },
+      { label: '成长' },
+    ],
+    fields: [
+      { label: '<作者>', value: 'A&B', url: 'javascript:bad' },
+      { label: '分类', value: ' ' },
+    ],
   })
   expect(html.match(/border-left/g)).toHaveLength(3)
   expect(html).toContain('&lt;评分&gt; · 0')
@@ -22,7 +29,12 @@ it('清理空行并保留组合表情，简介按数据展示元信息、正文�
   expect(html).toContain('<b>标签</b>&ensp;都市</span> ')
   expect(html).toContain('>成长</span>')
   expect(html).not.toMatch(/text-indent|<small>|分类|javascript:/)
-  expect(bookIntro({ summary: '\n ', tags: [{ label: ' ' }] })).toEqual({ html: '' })
+  expect(bookIntro({
+    summary: '\n ',
+    tags: [
+      { label: ' ' },
+    ],
+  })).toEqual({ html: '' })
 })
 
 it('无屏宽时章末按钮使用默认画布，未知评论数时省略', () => {
@@ -39,10 +51,15 @@ it('目录保留站点时间和零字数，省略无效日期', () => {
 
 it('安装即能执行缓存气泡脚本，参数只解码一次，拒绝原型方法', async () => {
   const input = '中文,\'\n%22</script>'
-  const bubble = commentBubble({ count: 2, action: action('read', input) })
+  const bubble = commentBubble({
+    count: 2,
+    action: action('read', input),
+  })
   const { js: script } = JSON.parse(bubble.match(/,(\{.*\})" \/>$/)![1])
   const callHandler = vi.fn()
-  const scope = { flutter_inappwebview: { callHandler } }
+  const scope = {
+    flutter_inappwebview: { callHandler },
+  }
   vi.stubGlobal('window', scope)
   try {
     installApp({
@@ -50,7 +67,9 @@ it('安装即能执行缓存气泡脚本，参数只解码一次，拒绝原型�
       name: 'ui',
       url: 'https://example.org',
       operations: {},
-      actions: { read: (ctx, title) => ctx.browser.sheet({ title, url: 'https://example.org' }) },
+      actions: {
+        read: (ctx, title) => ctx.browser.sheet({ title, url: 'https://example.org' }),
+      },
     })
     await runInNewContext(script, scope)
     expect(callHandler).toHaveBeenCalledWith('startBrowserDp', 'https://example.org', input)
@@ -67,17 +86,55 @@ it('独立页面按需切换 Tab，静态回复只展示内嵌内容，动态回
   const content = '</script><img src=x>'
   try {
     const loadComments = vi.fn()
-      .mockResolvedValueOnce({ items: [{ id: '4', author: '读者', content: '动态评论', replyCount: 2, replies: [{ id: '5', author: '作者', content: '预览' }] }] })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: '4',
+            author: '读者',
+            content: '动态评论',
+            replyCount: 2,
+            replies: [
+              { id: '5', author: '作者', content: '预览' },
+            ],
+          },
+        ],
+      })
       .mockResolvedValue({ items: [] })
     Object.assign(dom, { loadComments })
-    const html = communityPage({ title: '社区', tabs: [
-      { id: 'paragraph', comments: [
-        { id: '1', author: '读者', content, replyCount: 2 },
-        { id: '2', author: '读者', content: '另一条', replyCount: 3, replies: [{ id: '3', author: '作者', content: '回复正文' }] },
-      ] },
-      { id: 'extra', label: '扩展', content: text('人物志') },
-      { id: 'chapter', sorts: { latest: '最新', hot: '最热' } },
-    ] })
+    const html = communityPage({
+      title: '社区',
+      tabs: [
+        {
+          id: 'paragraph',
+          comments: [
+            {
+              id: '1',
+              author: '读者',
+              content,
+              replyCount: 2,
+            },
+            {
+              id: '2',
+              author: '读者',
+              content: '另一条',
+              replyCount: 3,
+              replies: [
+                { id: '3', author: '作者', content: '回复正文' },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'extra',
+          label: '扩展',
+          content: text('人物志'),
+        },
+        {
+          id: 'chapter',
+          sorts: { latest: '最新', hot: '最热' },
+        },
+      ],
+    })
     dom.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
     runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], { document: dom.document, window: dom, URL })
     expect(dom.document.querySelector('article p')?.textContent).toBe(content)

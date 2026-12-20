@@ -40,8 +40,12 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
         return await mapping.invoke(runtime, args, source)
       }
       catch (error) {
-        if (error instanceof SourceError)
-          void bridge.log(JSON.stringify({ ...error.diagnostic(), operation: name }))
+        if (error instanceof SourceError) {
+          void bridge.log(JSON.stringify({
+            ...error.diagnostic(),
+            operation: name,
+          }))
+        }
         return mapping.fallback
       }
     }
@@ -55,7 +59,9 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
         await runtime.action(args[0], args[1])
       }
       catch (error) {
-        void bridge.log(error instanceof SourceError ? error.diagnostic() : { operation: 'action', code: 'input' })
+        void bridge.log(error instanceof SourceError
+          ? error.diagnostic()
+          : { operation: 'action', code: 'input' })
         await bridge.showToast('打开失败，请重试')
       }
     }

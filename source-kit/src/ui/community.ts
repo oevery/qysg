@@ -247,10 +247,14 @@ export function communityPage(options: CommunityOptions) {
   const tabs = options.tabs.map(({ sorts, ...tab }) => ({
     ...tab,
     defaultSort: sorts && Object.keys(sorts)[0],
-    picker: sorts && !tab.comments && tab.content == null ? select({ name: `sort-${tab.id}`, label: '排序', options: sorts }) : undefined,
+    picker: sorts && !tab.comments && tab.content == null
+      ? select({ name: `sort-${tab.id}`, label: '排序', options: sorts })
+      : undefined,
     header: render(tab.header),
     footer: render(tab.footer),
-    content: tab.content == null ? undefined : render(tab.content),
+    content: tab.content == null
+      ? undefined
+      : render(tab.content),
   }))
   const input = JSON.stringify([tabs, options.defaultTab]).replace(/</g, '\\u003c')
   return page({

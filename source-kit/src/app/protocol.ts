@@ -65,7 +65,12 @@ function encodeFinds(entries: Find[], source: SourceDefinition) {
       case 'group':
         return { title, url: '' }
       case 'list':
-        return { title, url: entry.url, type: 0, width }
+        return {
+          title,
+          url: entry.url,
+          type: 0,
+          width,
+        }
       case 'script':
         return { title, js: entry.js, type: 0, width }
       case 'webview':
@@ -76,7 +81,13 @@ function encodeFinds(entries: Find[], source: SourceDefinition) {
             field: 'operations.shouldAllowNavigation',
           })
         }
-        return { title, url: entry.url, type: 1, width, useShouldOverrideUrlLoading: entry.intercept }
+        return {
+          title,
+          url: entry.url,
+          type: 1,
+          width,
+          useShouldOverrideUrlLoading: entry.intercept,
+        }
     }
     throw new TypeError('find.kind')
   }))
@@ -84,19 +95,35 @@ function encodeFinds(entries: Find[], source: SourceDefinition) {
 
 /** App 回调与版本 1 场景共用的位置参数映射。只有此处声明的 App 回调可安装。 */
 export const APP_OPERATIONS = {
-  search: positionalOperation('search', (keyword: string, page: number, env?: string) => [{ keyword, page, env }], books => json(books.map(serializeBook)), '[]'),
-  info: positionalOperation('getBook', (bookUrl: string) => [{ bookUrl }], book => json(serializeBook(book)), '{}'),
-  chapter: positionalOperation('getChapters', (tocUrl: string, bookUrl?: string) => [{ tocUrl, bookUrl }], json, '[]'),
-  content: positionalOperation('getContent', (chapterId: string, bookUrl?: string, index?: number) => [{ chapterId, bookUrl, index }], value => value, ''),
+  search: positionalOperation('search', (keyword: string, page: number, env?: string) => [
+    { keyword, page, env },
+  ], books => json(books.map(serializeBook)), '[]'),
+  info: positionalOperation('getBook', (bookUrl: string) => [
+    { bookUrl },
+  ], book => json(serializeBook(book)), '{}'),
+  chapter: positionalOperation('getChapters', (tocUrl: string, bookUrl?: string) => [
+    { tocUrl, bookUrl },
+  ], json, '[]'),
+  content: positionalOperation('getContent', (chapterId: string, bookUrl?: string, index?: number) => [
+    { chapterId, bookUrl, index },
+  ], value => value, ''),
   getfinds: positionalOperation('getDiscoveryEntries', () => [], encodeFinds, '[]'),
-  find: positionalOperation('browse', (url: string, page: number) => [{ url, page }], books => json(books.map(serializeBook)), '[]'),
+  find: positionalOperation('browse', (url: string, page: number) => [
+    { url, page },
+  ], books => json(books.map(serializeBook)), '[]'),
   gethelp: positionalOperation('getHelp', () => [], value => value, ''),
   getloginurl: positionalOperation('getLogin', () => [], encodeLogin, ''),
   login: positionalOperation('login', () => [], value => value, false),
   filter: positionalOperation('getSearchFilter', () => [], value => value, ''),
-  findfilter: positionalOperation('getDiscoveryFilter', (url: string) => [{ url }], value => value, ''),
-  shouldOverrideUrlLoading: positionalOperation('shouldAllowNavigation', (url: string) => [{ url }], value => value === true, false),
-  imagedecrypt: positionalOperation('decryptImage', (url: string, imageBase64: string) => [{ url, imageBase64 }], (bytes) => {
+  findfilter: positionalOperation('getDiscoveryFilter', (url: string) => [
+    { url },
+  ], value => value, ''),
+  shouldOverrideUrlLoading: positionalOperation('shouldAllowNavigation', (url: string) => [
+    { url },
+  ], value => value === true, false),
+  imagedecrypt: positionalOperation('decryptImage', (url: string, imageBase64: string) => [
+    { url, imageBase64 },
+  ], (bytes) => {
     if (!(bytes instanceof Uint8Array))
       throw new TypeError('image.bytes')
     return Array.from(bytes)

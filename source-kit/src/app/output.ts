@@ -18,7 +18,9 @@ function formatImageSource({ url, headers, js, imageDecode }: ImageReference): s
  * 支持 Base64 图片携带选项。普通 URL 携带选项时请将逗号编码为 %2C。
  */
 export function contentImage(image: string | ImageReference): string {
-  const src = formatImageSource(typeof image === 'string' ? { url: image } : image)
+  const src = formatImageSource(typeof image === 'string'
+    ? { url: image }
+    : image)
   return `<img src="${src}" />`
 }
 
@@ -26,7 +28,11 @@ export function serializeBook(book: Book) {
   const { coverUrl, intro } = book
   return {
     ...book,
-    coverUrl: coverUrl && typeof coverUrl === 'object' ? formatImageSource(coverUrl) : coverUrl,
-    intro: intro && typeof intro === 'object' ? `@html: ${intro.html}` : intro,
+    coverUrl: coverUrl && typeof coverUrl === 'object'
+      ? formatImageSource(coverUrl)
+      : coverUrl,
+    intro: intro && typeof intro === 'object'
+      ? `@html: ${intro.html}`
+      : intro,
   }
 }

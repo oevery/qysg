@@ -62,19 +62,43 @@ export interface RunResult {
 export function identifyRequest(method: string, url: string, opts: TransportOptions = {}, defaultUA = DEFAULT_UA): RequestIdentity {
   const { headers } = requestHeaders(url, opts, method === 'post', defaultUA)
   const parsed = new URL(url)
-  const query = [...parsed.searchParams.keys()].map(key => `${encodeURIComponent(key)}=[redacted]`).join('&')
-  const address = `${parsed.protocol}//${parsed.host}${parsed.pathname}${query ? `?${query}` : ''}`
+  const query = [
+    ...parsed.searchParams.keys(),
+  ].map(key => `${encodeURIComponent(key)}=[redacted]`).join('&')
+  const address = `${parsed.protocol}//${parsed.host}${parsed.pathname}${query
+    ? `?${query}`
+    : ''}`
   const dynamic = method === 'post' && opts.dynamicBody === true
-  const body = method === 'post' && !dynamic ? opts.body ?? '' : ''
-  const canonical = JSON.stringify([method, url, body, Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)), opts.followRedirects ?? true])
-  return { method, address, fingerprint: createHash('sha256').update(canonical).digest('hex'), ...(dynamic ? { dynamicBody: true } : {}) }
+  const body = method === 'post' && !dynamic
+    ? opts.body ?? ''
+    : ''
+  const canonical = JSON.stringify([
+    method,
+    url,
+    body,
+    Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)),
+    opts.followRedirects ?? true,
+  ])
+  return {
+    method,
+    address,
+    fingerprint: createHash('sha256').update(canonical).digest('hex'),
+    ...(dynamic
+      ? { dynamicBody: true }
+      : {}),
+  }
 }
 
 export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
   let index = 0
   let failure: SourceError | undefined
   function mismatch() {
-    failure ??= new SourceError('mismatch', { sourceId: scenario.sourceId, operation: scenario.operation, requestId: index + 1, field: 'scenario.requests' })
+    failure ??= new SourceError('mismatch', {
+      sourceId: scenario.sourceId,
+      operation: scenario.operation,
+      requestId: index + 1,
+      field: 'scenario.requests',
+    })
     return failure
   }
   return {
@@ -98,7 +122,17 @@ export function networkTransport(defaultUA = DEFAULT_UA): HttpTransport {
   return {
     async request(method, url, opts = {}) {
       const { headers } = requestHeaders(url, opts, method === 'post', defaultUA)
-      const res = await fetch(url, { method: method.toUpperCase(), body: method === 'post' ? opts.body : undefined, headers, redirect: opts.followRedirects === false ? 'manual' : 'follow', signal: opts.signal })
+      const res = await fetch(url, {
+        method: method.toUpperCase(),
+        body: method === 'post'
+          ? opts.body
+          : undefined,
+        headers,
+        redirect: opts.followRedirects === false
+          ? 'manual'
+          : 'follow',
+        signal: opts.signal,
+      })
       const bytes = new Uint8Array(await res.arrayBuffer())
       const head = new TextDecoder('ascii').decode(bytes.subarray(0, 4096))
       const charset = res.headers.get('content-type')?.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8'
@@ -107,16 +141,41 @@ export function networkTransport(defaultUA = DEFAULT_UA): HttpTransport {
         data = new TextDecoder(charset, { fatal: true }).decode(bytes)
       }
       catch { throw new EncodingError() }
-      return { method, data, charset, body: Buffer.from(bytes).toString('base64'), statusCode: res.status, statusMessage: res.statusText, headers: Object.fromEntries([...res.headers].map(([key, value]) => [key, [value]])) }
+      return {
+        method,
+        data,
+        charset,
+        body: Buffer.from(bytes).toString('base64'),
+        statusCode: res.status,
+        statusMessage: res.statusText,
+        headers: Object.fromEntries([...res.headers].map(([key, value]) => [
+          key,
+          [value],
+        ])),
+      }
     },
   }
 }
 
-export const READ_OPERATIONS = ['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp'] as const
+export const READ_OPERATIONS = [
+  'search',
+  'info',
+  'chapter',
+  'content',
+  'getfinds',
+  'find',
+  'gethelp',
+] as const
 
 /** 版本 1 的 JSON 数组用 null 占位，允许只指定正文 index 而省略 bookUrl。 */
 export function scenarioInputs(operation: Operation, args: unknown[]) {
-  return operation === 'content' && args[1] === null ? [args[0], undefined, ...args.slice(2)] : args
+  return operation === 'content' && args[1] === null
+    ? [
+        args[0],
+        undefined,
+        ...args.slice(2),
+      ]
+    : args
 }
 
 /** 默认离线；每次调用独立 DOM，核心不安装 Node 全局对象。 */
@@ -124,7 +183,14 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
   const budget = { requestMs: options.requestMs ?? 10000, operationMs: options.operationMs ?? 30000, maxPages: options.maxPages ?? 100 }
   const started = performance.now()
   const context = { sourceId: source.id, operation }
-  const result: RunResult = { version: 1, ...context, status: 'failed', budget, requests: [], exchanges: [] }
+  const result: RunResult = {
+    version: 1,
+    ...context,
+    status: 'failed',
+    budget,
+    requests: [],
+    exchanges: [],
+  }
   let dom: Window | undefined
   let ended = false
   let terminal: SourceError | undefined
@@ -159,12 +225,19 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
       throw new SourceError('unsupported', { ...context, field: 'operation' })
     const pageInput = operation === 'search' || operation === 'find'
     const noInput = operation === 'getfinds' || operation === 'gethelp'
-    if (!Array.isArray(args) || (noInput ? args.length !== 0 : typeof args[0] !== 'string') || (pageInput && (!Number.isInteger(args[1]) || Number(args[1]) < 1)))
+    if (!Array.isArray(args) || (noInput
+      ? args.length !== 0
+      : typeof args[0] !== 'string') || (pageInput && (!Number.isInteger(args[1]) || Number(args[1]) < 1))) {
       throw new SourceError('operation', { ...context, field: 'operation.input' })
+    }
     if (options.scenario && (options.scenario.sourceId !== source.id || options.scenario.operation !== operation || JSON.stringify(options.scenario.args) !== JSON.stringify(args)))
       throw new SourceError('mismatch', { ...context, field: 'scenario.input' })
-    const replay = options.scenario ? replayTransport(options.scenario, options.defaultUA) : undefined
-    const transport = replay ?? options.transport ?? (options.network ? networkTransport(options.defaultUA) : undefined)
+    const replay = options.scenario
+      ? replayTransport(options.scenario, options.defaultUA)
+      : undefined
+    const transport = replay ?? options.transport ?? (options.network
+      ? networkTransport(options.defaultUA)
+      : undefined)
     dom = new Window()
     timers.add(setTimeout(stop, budget.operationMs, 'timeout', 'operation.deadline'))
     options.signal?.addEventListener('abort', cancel, { once: true })
@@ -179,8 +252,16 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
           check()
           const requestId = result.requests.length + 1
           const recorded = options.scenario?.exchanges[requestId - 1]
-          const match = identifyRequest(method, url, recorded ? { ...opts, dynamicBody: recorded.request.dynamicBody } : opts, options.defaultUA)
-          const summary: RunResult['requests'][number] = { requestId, method, ...(options.details ? { match } : {}) }
+          const match = identifyRequest(method, url, recorded
+            ? { ...opts, dynamicBody: recorded.request.dynamicBody }
+            : opts, options.defaultUA)
+          const summary: RunResult['requests'][number] = {
+            requestId,
+            method,
+            ...(options.details
+              ? { match }
+              : {}),
+          }
           result.requests.push(summary)
           if (!/^https?:$/.test(new URL(url).protocol) && !replay)
             throw new SourceError('unsupported', { ...context, requestId, field: 'request.protocol' })
@@ -190,7 +271,10 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
           const requestStarted = performance.now()
           timers.add(requestTimer)
           try {
-            const response = await Promise.race([transport.request(method, url, { ...opts, signal: controller.signal }), stopped])
+            const response = await Promise.race([
+              transport.request(method, url, { ...opts, signal: controller.signal }),
+              stopped,
+            ])
             if (performance.now() - requestStarted >= budget.requestMs)
               stop('timeout', 'request.deadline', requestId)
             check()
@@ -202,7 +286,9 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
                 request: match,
                 response: structuredClone(response),
                 charset,
-                capturedAt: recorded ? recorded.capturedAt : new Date().toISOString(),
+                capturedAt: recorded
+                  ? recorded.capturedAt
+                  : new Date().toISOString(),
               }
             }
             return response
@@ -214,20 +300,36 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
         },
       },
     }
-    if (replay)
-      services.sessionRequest = async (method, url, _session, opts) => method === 'post' ? services.transport.request(method, url, opts) : null
+    if (replay) {
+      services.sessionRequest = async (method, url, _session, opts) => method === 'post'
+        ? services.transport.request(method, url, opts)
+        : null
+    }
     const runtime = createRuntime(source, services)
-    result.data = await Promise.race([Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, scenarioInputs(operation, args))), stopped])
+    result.data = await Promise.race([
+      Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, scenarioInputs(operation, args))),
+      stopped,
+    ])
     check()
     replay?.finish()
-    result.status = (Array.isArray(result.data) && !result.data.length) || result.data === '' ? 'empty' : 'success'
+    result.status = (Array.isArray(result.data) && !result.data.length) || result.data === ''
+      ? 'empty'
+      : 'success'
   }
   catch (error) {
     delete result.data
     const failure = error instanceof SourceError
       ? error
-      : new SourceError('operation', { ...context, field: error instanceof SourceDefinitionError ? error.field : undefined })
-    result.diagnostic = { ...(terminal ?? failure).diagnostic(), operation }
+      : new SourceError('operation', {
+          ...context,
+          field: error instanceof SourceDefinitionError
+            ? error.field
+            : undefined,
+        })
+    result.diagnostic = {
+      ...(terminal ?? failure).diagnostic(),
+      operation,
+    }
   }
   finally {
     ended = true

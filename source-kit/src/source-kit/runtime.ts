@@ -121,7 +121,9 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             if (method === 'post')
               throw new SourceError('unsupported', { ...context, field: 'session.required' })
             services.check?.()
-            return services.transport.request('get', target, transport.headers ? { headers: transport.headers } : undefined)
+            return services.transport.request('get', target, transport.headers
+              ? { headers: transport.headers }
+              : undefined)
           }, toSessionResponse, prepared.throwOnHttpError)
         }),
         parsePage(data, debugType) {
@@ -134,11 +136,18 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           const { method = 'GET', debugType, session, ...opts } = options
           if (session !== undefined)
             throw new SourceError('operation', { ...context, field: 'request.session' })
-          const verb = method === 'GET' ? 'get' : method === 'POST' ? 'post' : method
+          const verb = method === 'GET'
+            ? 'get'
+            : method === 'POST'
+              ? 'post'
+              : method
           if (verb !== 'get' && verb !== 'post')
             throw new SourceError('operation', { ...context, field: 'request.method' })
           const response = await request(verb, url, opts)
-          return { response, page: ctx.parsePage(response.text, debugType) }
+          return {
+            response,
+            page: ctx.parsePage(response.text, debugType),
+          }
         },
         async fetchPage(url, options) {
           return (await ctx.requestPage(url, options)).page
@@ -149,18 +158,28 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             return JSON.parse(response.text)
           }
           catch (cause) {
-            throw new SourceError('parse', { ...(responseContexts.get(response) ?? { sourceId: source.id, operation }), field }, cause)
+            throw new SourceError('parse', {
+              ...(responseContexts.get(response) ?? { sourceId: source.id, operation }),
+              field,
+            }, cause)
           }
         },
         require(condition, field, code = 'parse', response) {
           services.check?.()
           if (!condition) {
-            const origin = response ? responseContexts.get(response) : context
-            throw new SourceError(code, { ...(origin ?? { sourceId: source.id, operation }), field })
+            const origin = response
+              ? responseContexts.get(response)
+              : context
+            throw new SourceError(code, {
+              ...(origin ?? { sourceId: source.id, operation }),
+              field,
+            })
           }
         },
         maxPages: services.maxPages ?? 100,
-        screenWidth: () => services.screenWidth ? service('screenWidth', services.screenWidth) : Promise.resolve(undefined),
+        screenWidth: () => services.screenWidth
+          ? service('screenWidth', services.screenWidth)
+          : Promise.resolve(undefined),
         browser: {
           sheet: options => service('browser.sheet', browser?.sheet?.bind(browser, options)),
           open: options => service('browser.open', browser?.open?.bind(browser, options)),

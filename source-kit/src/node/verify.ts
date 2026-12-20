@@ -40,7 +40,12 @@ interface Check {
 
 function tool(file: string, args: string[], signal?: AbortSignal): Promise<{ ok: boolean, stdout: string }> {
   return new Promise((resolve) => {
-    const child = execFile(process.execPath, [file, ...args], { cwd: ROOT, signal, timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => resolve({ ok: !error, stdout }))
+    const child = execFile(process.execPath, [file, ...args], {
+      cwd: ROOT,
+      signal,
+      timeout: 30000,
+      maxBuffer: 8 * 1024 * 1024,
+    }, (error, stdout) => resolve({ ok: !error, stdout }))
     child.stdin?.end()
   })
 }
@@ -51,13 +56,22 @@ function typeFailure(stdout: string, configFile: string): Check['details'] {
     return { file: configFile }
   const [, file, line, column, code] = match
   return file
-    ? { file: relative(ROOT, resolve(ROOT, file)), line: Number(line), column: Number(column), code }
+    ? {
+        file: relative(ROOT, resolve(ROOT, file)),
+        line: Number(line),
+        column: Number(column),
+        code,
+      }
     : { file: configFile, code }
 }
 
 export function summarizeSourceTests(ok: boolean, report: { numPassedTests: number, numFailedTests: number, numPendingTests: number, numTodoTests: number }): Pick<Check, 'counts' | 'status'> {
   const counts = { passed: report.numPassedTests, failed: report.numFailedTests, skipped: report.numPendingTests + report.numTodoTests }
-  const status = !ok || counts.failed ? 'failed' : counts.skipped || !counts.passed ? 'skipped' : 'passed'
+  const status = !ok || counts.failed
+    ? 'failed'
+    : counts.skipped || !counts.passed
+      ? 'skipped'
+      : 'passed'
   return { counts, status }
 }
 
@@ -86,8 +100,15 @@ async function replaySession(page: string, script: string, replay: ReturnType<ty
   }
   runInContext(script, createContext({
     location: new URL(page),
-    localStorage: { getItem: () => 'offline' },
-    document: { createElement: () => ({}), head: { appendChild() {} } },
+    localStorage: {
+      getItem: () => 'offline',
+    },
+    document: {
+      createElement: () => ({}),
+      head: {
+        appendChild() {},
+      },
+    },
     XMLHttpRequest: OfflineXHR,
   }))
   if (!pending)
@@ -101,7 +122,9 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
   const dom = new Window()
   let finished = false
   try {
-    const replay = scenario ? replayTransport(scenario, options.defaultUA) : undefined
+    const replay = scenario
+      ? replayTransport(scenario, options.defaultUA)
+      : undefined
     let ready = false
     const errors: unknown[] = []
     // 计时器归本次 DOM 管理，关闭时一并清理后台回调。
@@ -112,7 +135,11 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       btoa,
       TextDecoder,
       TextEncoder,
-      console: { log() {}, warn() {}, error() {} },
+      console: {
+        log() {},
+        warn() {},
+        error() {},
+      },
       addEventListener: dom.addEventListener.bind(dom),
       setTimeout: dom.setTimeout.bind(dom),
       clearTimeout: dom.clearTimeout.bind(dom),
@@ -120,48 +147,70 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       clearInterval: dom.clearInterval.bind(dom),
     }
     scope.window = scope
-    scope.flutter_inappwebview = { async callHandler(name: string, ...args: any[]) {
-      if (name === 'CookieJar') {
-        ready = typeof scope.gethelp === 'function' && Object.entries(APP_OPERATIONS)
-          .filter(([, mapping]) => typeof source.operations[mapping.operation] === 'function')
-          .every(([key]) => typeof scope[key] === 'function')
-      }
-      if (name === 'log')
-        errors.push(args[0])
-      if (name === 'webview' && replay && !finished && args[1]?.startsWith(SESSION_POST_SCRIPT))
-        return replaySession(args[0], args[1], replay)
-      if (name === 'http') {
-        if (!replay || finished)
-          throw new Error('未提供 App 回放场景')
-        return replay.request(args[0], args[1], { body: args[2], headers: JSON.parse(args[3]), followRedirects: args[4] })
-      }
-      return null
-    } }
+    scope.flutter_inappwebview = {
+      async callHandler(name: string, ...args: any[]) {
+        if (name === 'CookieJar') {
+          ready = typeof scope.gethelp === 'function' && Object.entries(APP_OPERATIONS)
+            .filter(([, mapping]) => typeof source.operations[mapping.operation] === 'function')
+            .every(([key]) => typeof scope[key] === 'function')
+        }
+        if (name === 'log')
+          errors.push(args[0])
+        if (name === 'webview' && replay && !finished && args[1]?.startsWith(SESSION_POST_SCRIPT))
+          return replaySession(args[0], args[1], replay)
+        if (name === 'http') {
+          if (!replay || finished)
+            throw new Error('未提供 App 回放场景')
+          return replay.request(args[0], args[1], {
+            body: args[2],
+            headers: JSON.parse(args[3]),
+            followRedirects: args[4],
+          })
+        }
+        return null
+      },
+    }
     const scripts = html.split('<script>')
     if (scripts.length !== 2 || scripts[1].split('</script>').length !== 2)
       throw new Error('App 入口不唯一')
     runInContext(scripts[1].split('</script>')[0], createContext(scope))
     // App 检查也消费已有执行器的截止/取消，不再维护一套等待器。
-    const observed = await runSource({ id: source.id, name: source.name, url: source.url, operations: { async getContent() {
-      if (!ready || typeof await scope.gethelp() !== 'string')
-        throw new Error('App 未正确就绪')
-      if (scenario && result) {
-        if (result.status === 'failed')
-          throw new Error('源回放失败，不作为 App 兼容通过')
-        const value = await scope[scenario.operation](...scenarioInputs(scenario.operation, scenario.args))
-        if (typeof value !== 'string' || errors.length)
-          throw new Error('App 返回或诊断异常')
-        if (expected)
-          checkContentExpectation(value, expected)
-        const expectedApp = APP_OPERATIONS[scenario.operation].encodeResult(result.data, source)
-        if (typeof expectedApp !== 'string')
-          throw new TypeError('场景的 App 返回应为字符串')
-        const plainText = scenario.operation === 'content' || scenario.operation === 'gethelp'
-        deepStrictEqual(plainText ? value : JSON.parse(value), plainText ? expectedApp : JSON.parse(expectedApp))
-        replay!.finish()
-      }
-      return ''
-    } } }, 'content', ['app'], { ...options, scenario: undefined, network: false, transport: undefined })
+    const observed = await runSource({
+      id: source.id,
+      name: source.name,
+      url: source.url,
+      operations: {
+        async getContent() {
+          if (!ready || typeof await scope.gethelp() !== 'string')
+            throw new Error('App 未正确就绪')
+          if (scenario && result) {
+            if (result.status === 'failed')
+              throw new Error('源回放失败，不作为 App 兼容通过')
+            const value = await scope[scenario.operation](...scenarioInputs(scenario.operation, scenario.args))
+            if (typeof value !== 'string' || errors.length)
+              throw new Error('App 返回或诊断异常')
+            if (expected)
+              checkContentExpectation(value, expected)
+            const expectedApp = APP_OPERATIONS[scenario.operation].encodeResult(result.data, source)
+            if (typeof expectedApp !== 'string')
+              throw new TypeError('场景的 App 返回应为字符串')
+            const plainText = scenario.operation === 'content' || scenario.operation === 'gethelp'
+            deepStrictEqual(plainText
+              ? value
+              : JSON.parse(value), plainText
+              ? expectedApp
+              : JSON.parse(expectedApp))
+            replay!.finish()
+          }
+          return ''
+        },
+      },
+    }, 'content', ['app'], {
+      ...options,
+      scenario: undefined,
+      network: false,
+      transport: undefined,
+    })
     if (observed.status === 'failed')
       throw new SourceError(observed.diagnostic!.code, { sourceId: source.id, operation: scenario?.operation ?? 'gethelp', field: 'app.output' })
   }
@@ -177,14 +226,29 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
   const runs: { file: string, result: RunResult, scenario: Scenario, evidence?: EvidenceReport, expectation?: ContentExpectation }[] = []
   const cancelled = () => options.signal?.aborted === true
   function report() {
-    const status = cancelled() || checks.some(check => check.status === 'failed') ? 'failed' : checks.some(check => check.status === 'skipped') ? 'incomplete' : 'passed'
+    const status = cancelled() || checks.some(check => check.status === 'failed')
+      ? 'failed'
+      : checks.some(check => check.status === 'skipped')
+        ? 'incomplete'
+        : 'passed'
     return {
       version: 1,
       sourceId: id,
       status,
-      ...(cancelled() ? { diagnostic: { code: 'cancelled', field: 'verify.signal' } } : {}),
+      ...(cancelled()
+        ? {
+            diagnostic: { code: 'cancelled', field: 'verify.signal' },
+          }
+        : {}),
       checks,
-      runs: runs.map(({ file, result, evidence }) => ({ file, ...summarizeRun(result), evidence, ...(options.details ? { data: result.data } : {}) })),
+      runs: runs.map(({ file, result, evidence }) => ({
+        file,
+        ...summarizeRun(result),
+        evidence,
+        ...(options.details
+          ? { data: result.data }
+          : {}),
+      })),
       limits: ['仅回放列出的场景；解析语义由源测试及已关联的独立预期保障。', 'App 为本地桥接契约检查，不代表真实站点、原生登录或设备验收。'],
     }
   }
@@ -193,16 +257,37 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     ? ['runtime', 'node']
     : ['project']
   for (const config of configs) {
-    const name = config === 'node' ? 'tools-types' : `${config}-types`
+    const name = config === 'node'
+      ? 'tools-types'
+      : `${config}-types`
     if (cancelled()) {
-      checks.push({ name, status: 'skipped', diagnostic: { code: 'cancelled', field: name } })
+      checks.push({
+        name,
+        status: 'skipped',
+        diagnostic: { code: 'cancelled', field: name },
+      })
       continue
     }
-    const configFile = config === 'project' ? 'tsconfig.json' : `tsconfig.${config}.json`
+    const configFile = config === 'project'
+      ? 'tsconfig.json'
+      : `tsconfig.${config}.json`
     const result = await tool(resolveTool('typescript/bin/tsc'), ['-p', configFile, '--pretty', 'false'], options.signal)
-    const check: Check = { name, status: result.ok ? 'passed' : 'failed', command: config === 'project' ? 'pnpm exec tsc -p tsconfig.json' : `pnpm typecheck:${config === 'runtime' ? 'runtime' : 'tools'}` }
+    const check: Check = {
+      name,
+      status: result.ok ? 'passed' : 'failed',
+      command: config === 'project'
+        ? 'pnpm exec tsc -p tsconfig.json'
+        : `pnpm typecheck:${config === 'runtime'
+          ? 'runtime'
+          : 'tools'}`,
+    }
     if (!result.ok) {
-      check.diagnostic = { code: cancelled() ? 'cancelled' : 'tool', field: name }
+      check.diagnostic = {
+        code: cancelled()
+          ? 'cancelled'
+          : 'tool',
+        field: name,
+      }
       if (options.details && !cancelled())
         check.details = typeFailure(result.stdout, configFile)
     }
@@ -221,8 +306,15 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     }
   }
   if (!source) {
-    for (const name of ['source-tests', 'replay', 'build', 'app']) {
-      const diagnostic = cancelled() ? { code: 'cancelled', field: name } : { code: 'dependency', field: 'source-load' }
+    for (const name of [
+      'source-tests',
+      'replay',
+      'build',
+      'app',
+    ]) {
+      const diagnostic = cancelled()
+        ? { code: 'cancelled', field: name }
+        : { code: 'dependency', field: 'source-load' }
       checks.push({ name, status: 'skipped', diagnostic })
     }
     return report()
@@ -230,7 +322,17 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
   const test = `tests/sources/${id}.test.ts`
   const testCommand = `pnpm exec vitest run ${test}`
   if (!existsSync(join(ROOT, test)) || cancelled()) {
-    checks.push({ name: 'source-tests', status: 'skipped', command: testCommand, diagnostic: { code: cancelled() ? 'cancelled' : 'missing', field: test } })
+    checks.push({
+      name: 'source-tests',
+      status: 'skipped',
+      command: testCommand,
+      diagnostic: {
+        code: cancelled()
+          ? 'cancelled'
+          : 'missing',
+        field: test,
+      },
+    })
   }
   else {
     // Vitest 4 和 5 的默认报告位置不同，显式指定独立文件以隔离并发验证。
@@ -239,7 +341,12 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     const check: Check = { name: 'source-tests', status: 'failed', command: testCommand }
     try {
       const vitest = join(dirname(resolveTool('vitest/package.json')), 'vitest.mjs')
-      const result = await tool(vitest, ['run', test, '--reporter=json', `--outputFile=${output}`], options.signal)
+      const result = await tool(vitest, [
+        'run',
+        test,
+        '--reporter=json',
+        `--outputFile=${output}`,
+      ], options.signal)
       const report: Parameters<typeof summarizeSourceTests>[1] & {
         testResults?: { name: string, status: string, assertionResults: { status: string, fullName: string }[] }[]
       } = JSON.parse(readFileSync(output, 'utf8'))
@@ -247,12 +354,22 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
       if (options.details && check.status === 'failed' && !cancelled()) {
         const suite = report.testResults?.find(suite => suite.status === 'failed')
         const failed = suite?.assertionResults.find(assertion => assertion.status === 'failed')
-        check.details = { file: suite ? relative(ROOT, resolve(ROOT, suite.name)) : test, test: failed?.fullName.trim() }
+        check.details = {
+          file: suite
+            ? relative(ROOT, resolve(ROOT, suite.name))
+            : test,
+          test: failed?.fullName.trim(),
+        }
       }
     }
     catch {
       check.status = 'failed'
-      check.diagnostic = { code: cancelled() ? 'cancelled' : 'tool', field: test }
+      check.diagnostic = {
+        code: cancelled()
+          ? 'cancelled'
+          : 'tool',
+        field: test,
+      }
       if (options.details && !cancelled())
         check.details = { file: test }
     }
@@ -260,20 +377,42 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     checks.push(check)
   }
   const directory = join(FIXTURES_DIR, id)
-  const files = options.scenarioFiles ?? (existsSync(directory) ? readdirSync(directory).filter(file => file.endsWith('.scenario.json')).sort().map(file => join(directory, file)) : [])
-  if (!files.length)
-    checks.push({ name: 'replay', status: 'skipped', diagnostic: { code: 'missing', field: 'scenario' } })
+  const files = options.scenarioFiles ?? (existsSync(directory)
+    ? readdirSync(directory).filter(file => file.endsWith('.scenario.json')).sort().map(file => join(directory, file))
+    : [])
+  if (!files.length) {
+    checks.push({
+      name: 'replay',
+      status: 'skipped',
+      diagnostic: { code: 'missing', field: 'scenario' },
+    })
+  }
   for (const file of files) {
     if (cancelled()) {
-      checks.push({ name: 'replay', status: 'skipped', diagnostic: { code: 'cancelled', field: 'scenario' } })
+      checks.push({
+        name: 'replay',
+        status: 'skipped',
+        diagnostic: { code: 'cancelled', field: 'scenario' },
+      })
       break
     }
     try {
       const scenario = loadScenario(file)
-      const result = await runSource(source, scenario.operation, scenario.args, { ...options, network: false, transport: undefined, scenario })
+      const result = await runSource(source, scenario.operation, scenario.args, {
+        ...options,
+        network: false,
+        transport: undefined,
+        scenario,
+      })
       const entry: typeof runs[number] = { file, result, scenario }
       runs.push(entry)
-      checks.push({ name: `replay:${scenario.operation}`, status: result.status === 'failed' ? 'failed' : 'passed', diagnostic: result.diagnostic })
+      checks.push({
+        name: `replay:${scenario.operation}`,
+        status: result.status === 'failed'
+          ? 'failed'
+          : 'passed',
+        diagnostic: result.diagnostic,
+      })
       try {
         const { expectation, ...evidence } = scenarioEvidence(file, scenario)
         entry.evidence = evidence
@@ -284,26 +423,70 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         }
         if (options.requireEvidence || expectation) {
           const complete = evidence.expected === 'passed' && (!options.requireEvidence || evidence.requests === 'complete')
-          checks.push({ name: `evidence:${scenario.operation}`, status: complete ? 'passed' : 'skipped', ...(!complete ? { diagnostic: { code: 'missing', field: 'evidence.required' } } : {}) })
+          checks.push({
+            name: `evidence:${scenario.operation}`,
+            status: complete ? 'passed' : 'skipped',
+            ...(!complete
+              ? {
+                  diagnostic: { code: 'missing', field: 'evidence.required' },
+                }
+              : {}),
+          })
         }
       }
       catch (error) {
-        entry.evidence ??= { provenance: scenario.provenance, requests: 'partial', expected: 'failed', appExpected: 'not-run', missing: [], live: 'not-run', device: 'not-run' }
+        entry.evidence ??= {
+          provenance: scenario.provenance,
+          requests: 'partial',
+          expected: 'failed',
+          appExpected: 'not-run',
+          missing: [],
+          live: 'not-run',
+          device: 'not-run',
+        }
         entry.evidence.expected = 'failed'
-        checks.push({ name: `evidence:${scenario.operation}`, status: 'failed', diagnostic: { code: 'evidence', field: error instanceof EvidenceError ? error.field : 'evidence.input' } })
+        checks.push({
+          name: `evidence:${scenario.operation}`,
+          status: 'failed',
+          diagnostic: {
+            code: 'evidence',
+            field: error instanceof EvidenceError
+              ? error.field
+              : 'evidence.input',
+          },
+        })
       }
     }
-    catch { checks.push({ name: 'replay', status: 'failed', diagnostic: { code: 'operation', field: 'scenario.file' } }) }
+    catch {
+      checks.push({
+        name: 'replay',
+        status: 'failed',
+        diagnostic: { code: 'operation', field: 'scenario.file' },
+      })
+    }
   }
   if (cancelled()) {
-    checks.push({ name: 'build', status: 'skipped', diagnostic: { code: 'cancelled', field: 'build' } })
-    checks.push({ name: 'app', status: 'skipped', diagnostic: { code: 'cancelled', field: 'app' } })
+    checks.push({
+      name: 'build',
+      status: 'skipped',
+      diagnostic: { code: 'cancelled', field: 'build' },
+    })
+    checks.push({
+      name: 'app',
+      status: 'skipped',
+      diagnostic: { code: 'cancelled', field: 'app' },
+    })
   }
   else {
     const temp = mkdtempSync(join(tmpdir(), 'qysg-verify-'))
     try {
-      const output = await buildSources({ outdir: join(temp, 'dist') })
-      checks.push({ name: 'build', status: output.warnings.length ? 'failed' : 'passed' })
+      const output = await buildSources({
+        outdir: join(temp, 'dist'),
+      })
+      checks.push({
+        name: 'build',
+        status: output.warnings.length ? 'failed' : 'passed',
+      })
       try {
         if (cancelled())
           throw new Error('cancelled')
@@ -326,19 +509,42 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         }
         checks.push({ name: 'app', status: 'passed' })
       }
-      catch (error) { checks.push({ name: 'app', status: 'failed', diagnostic: { code: cancelled() ? 'cancelled' : error instanceof SourceError ? error.code : 'contract', field: 'app.output' } }) }
+      catch (error) {
+        checks.push({
+          name: 'app',
+          status: 'failed',
+          diagnostic: {
+            code: cancelled()
+              ? 'cancelled'
+              : error instanceof SourceError
+                ? error.code
+                : 'contract',
+            field: 'app.output',
+          },
+        })
+      }
     }
     catch (error) {
-      const check: Check = { name: 'build', status: 'failed', diagnostic: { code: 'build', field: 'artifacts' } }
+      const check: Check = {
+        name: 'build',
+        status: 'failed',
+        diagnostic: { code: 'build', field: 'artifacts' },
+      }
       if (options.details) {
-        const failure = error instanceof AggregateError ? error.errors[0] : error
+        const failure = error instanceof AggregateError
+          ? error.errors[0]
+          : error
         if (failure instanceof SourceBuildError)
           check.details = { file: failure.file, phase: failure.phase }
         else if (failure instanceof ProjectConfigError)
           check.details = { file: 'qysg.config.ts', phase: 'config', code: failure.field }
       }
       checks.push(check)
-      checks.push({ name: 'app', status: 'skipped', diagnostic: { code: 'dependency', field: 'build' } })
+      checks.push({
+        name: 'app',
+        status: 'skipped',
+        diagnostic: { code: 'dependency', field: 'build' },
+      })
     }
     finally { rmSync(temp, { recursive: true, force: true }) }
   }

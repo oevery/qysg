@@ -19,14 +19,27 @@ afterEach(async () => {
 
 function sandbox() {
   const project = projects.create()
-  copyTestProject(project, ['src', 'package.json', 'tsconfig.json', 'qysg.config.ts'])
+  copyTestProject(project, [
+    'src',
+    'package.json',
+    'tsconfig.json',
+    'qysg.config.ts',
+  ])
   rmSync(join(project, 'src'), { recursive: true })
   mkdirSync(join(project, 'src'))
   return project
 }
 
 function run(project: string, command: string, args: string[] = []) {
-  const result = runNode(['--import', 'tsx', '--import', './boundary.mjs', 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', command, ...args], project, cliTimeout)
+  const result = runNode([
+    '--import',
+    'tsx',
+    '--import',
+    './boundary.mjs',
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    command,
+    ...args,
+  ], project, cliTimeout)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
@@ -39,7 +52,13 @@ describe('迁移后的薄命令入口', { timeout: cliTimeout + 5000 }, () => {
     writeFileSync(join(project, 'boundary.mjs'), `
 import readline from 'node:readline/promises'
 import { syncBuiltinESMExports } from 'node:module'
-const answers = ${JSON.stringify(['示例书源', 'https://example.com/', login ? 'y' : 'n', find ? 'y' : 'n', method])}
+const answers = ${JSON.stringify([
+  '示例书源',
+  'https://example.com/',
+  login ? 'y' : 'n',
+  find ? 'y' : 'n',
+  method,
+])}
 readline.createInterface = () => ({ question: async () => {
   if (!answers.length) throw new Error('意外的交互')
   return answers.shift()
@@ -57,9 +76,22 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
     const dom = new Window()
     pages.push(dom)
     const calls = vi.fn(async (handler: string, ..._args: unknown[]) => handler === 'http'
-      ? { data: '<p>退出登录</p>', statusCode: 200, headers: {}, body: '', method: method.toLowerCase(), statusMessage: '' }
+      ? {
+          data: '<p>退出登录</p>',
+          statusCode: 200,
+          headers: {},
+          body: '',
+          method: method.toLowerCase(),
+          statusMessage: '',
+        }
       : null)
-    const scope: Record<string, any> = { document: dom.document, Node: dom.Node, URL, console, flutter_inappwebview: { callHandler: calls } }
+    const scope: Record<string, any> = {
+      document: dom.document,
+      Node: dom.Node,
+      URL,
+      console,
+      flutter_inappwebview: { callHandler: calls },
+    }
     scope.window = scope
     const html = readFileSync(join(project, 'dist/html/demo.html'), 'utf8')
     runInContext(html.split('<script>')[1].split('</script>')[0], createContext(scope))
@@ -70,8 +102,12 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
     expect(calls.mock.calls.find(([name]) => name === 'http')?.slice(0, 4)).toEqual([
       'http',
       method.toLowerCase(),
-      method === 'POST' ? 'https://example.com/search' : 'https://example.com/search?q=sample&page=1',
-      method === 'POST' ? 'keyword=sample' : '',
+      method === 'POST'
+        ? 'https://example.com/search'
+        : 'https://example.com/search?q=sample&page=1',
+      method === 'POST'
+        ? 'keyword=sample'
+        : '',
     ])
     if (find) {
       expect(JSON.parse(await scope.getfinds())).toHaveLength(3)
@@ -159,16 +195,34 @@ process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
   })
 
   it.each([
-    ['旧操作名', validSeeds.replace('getBook:', 'info:'), { field: 'testSeeds.info', replacement: 'testSeeds.getBook' }],
-    ['旧参数名', validSeeds.replace('getBook: { bookUrl:', 'getBook: { url:'), { field: 'testSeeds.getBook.bookUrl' }],
-    ['语法错误', 'export default {', { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
-    ['文件缺失', undefined, { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' }],
+    [
+      '旧操作名',
+      validSeeds.replace('getBook:', 'info:'),
+      { field: 'testSeeds.info', replacement: 'testSeeds.getBook' },
+    ],
+    [
+      '旧参数名',
+      validSeeds.replace('getBook: { bookUrl:', 'getBook: { url:'),
+      { field: 'testSeeds.getBook.bookUrl' },
+    ],
+    [
+      '语法错误',
+      'export default {',
+      { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' },
+    ],
+    [
+      '文件缺失',
+      undefined,
+      { field: 'testSeeds.file', sourceId: 'demo', replacement: 'tests/seeds/demo.ts' },
+    ],
   ] as const)('明确指定源时，种子%s报告诊断且无请求或产物', (_, seeds, diagnostic) => {
     const project = recordingProject(seeds)
     const invalidOutput = join(project, 'invalid-recordings')
     const invalid = run(project, 'record', ['demo', '--outdir', invalidOutput])
     expect(invalid.status, invalid.log).toBe(1)
-    expect(JSON.parse(invalid.log.split('\n')[0])).toMatchObject({ diagnostic: { code: 'operation', ...diagnostic } })
+    expect(JSON.parse(invalid.log.split('\n')[0])).toMatchObject({
+      diagnostic: { code: 'operation', ...diagnostic },
+    })
     expect(JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8'))).toEqual([])
     expect(existsSync(invalidOutput)).toBe(false)
   })
@@ -182,9 +236,20 @@ readline.createInterface = () => { throw new Error('不应创建交互') }
 syncBuiltinESMExports()
 globalThis.fetch = async () => { throw new Error('不应联网') }
 `)
-    const imported = runNode(['--import', 'tsx', '--import', './boundary.mjs', '--input-type=module', '-e', 'await import(\'@oevery/qysg-source-kit/cli\')'], project, cliTimeout)
+    const imported = runNode([
+      '--import',
+      'tsx',
+      '--import',
+      './boundary.mjs',
+      '--input-type=module',
+      '-e',
+      'await import(\'@oevery/qysg-source-kit/cli\')',
+    ], project, cliTimeout)
     expect(imported.status, imported.stderr).toBe(0)
-    for (const args of [[], ['../escape']]) {
+    for (const args of [
+      [],
+      ['../escape'],
+    ]) {
       const invalid = run(project, 'new', args)
       expect(invalid.status).not.toBe(0)
       expect(invalid.log).toMatch(/用法|只能包含/)

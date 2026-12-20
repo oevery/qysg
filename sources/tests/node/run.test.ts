@@ -23,7 +23,14 @@ afterEach(() => {
 })
 
 function response(data: string, statusCode = 200): TransportResponse {
-  return { data, statusCode, headers: {}, body: '', method: 'get', statusMessage: '' }
+  return {
+    data,
+    statusCode,
+    headers: {},
+    body: '',
+    method: 'get',
+    statusMessage: '',
+  }
 }
 
 describe('操作执行、匹配和诊断', () => {
@@ -33,9 +40,13 @@ describe('操作执行、匹配和诊断', () => {
     expect(scenario.provenance).toBe('synthetic')
     expect(scenario.exchanges[0].capturedAt).toBeNull()
     let index = 0
-    const recorded = await runSource(source, 'info', scenario.args, { transport: { async request() {
-      return scenario.exchanges[index++].response
-    } } })
+    const recorded = await runSource(source, 'info', scenario.args, {
+      transport: {
+        async request() {
+          return scenario.exchanges[index++].response
+        },
+      },
+    })
     const replayed = await runSource(source, 'info', scenario.args, { scenario })
     expect(recorded.status).toBe('success')
     expect(replayed.status).toBe('success')
@@ -49,8 +60,12 @@ describe('操作执行、匹配和诊断', () => {
     [po, 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
     [fqsk, 'https://aabook.xyz/search.html?searchword=A%26B%2BC%23D&page=1', undefined],
   ] as const)('$id 搜索保留特殊关键词的实际 URL/body', async (source, expectedUrl, expectedBody) => {
-    const request = vi.fn(async () => response(source.id === 'alicesw' ? readFileSync(new URL('../fixtures/alicesw/search-live-response-1.json', import.meta.url), 'utf8') : fixture(source.id, 'search')))
-    const result = await runSource(source, 'search', ['A&B+C#D', 1], { transport: { request } })
+    const request = vi.fn(async () => response(source.id === 'alicesw'
+      ? readFileSync(new URL('../fixtures/alicesw/search-live-response-1.json', import.meta.url), 'utf8')
+      : fixture(source.id, 'search')))
+    const result = await runSource(source, 'search', ['A&B+C#D', 1], {
+      transport: { request },
+    })
     expect(result.status).toBe('success')
     const [method, url, opts] = request.mock.calls[0] as unknown as [string, string, { body?: string }]
     expect(url).toBe(expectedUrl)
@@ -58,7 +73,13 @@ describe('操作执行、匹配和诊断', () => {
     expect(opts.body).toBe(expectedBody)
   })
 
-  it.each(['method', 'url', 'body', 'missing', 'extra'] as const)('%s 不匹配必须失败且无网络回退', async (kind) => {
+  it.each([
+    'method',
+    'url',
+    'body',
+    'missing',
+    'extra',
+  ] as const)('%s 不匹配必须失败且无网络回退', async (kind) => {
     const scenario = legacyScenario('69xku', 'search')
     if (kind === 'missing') {
       scenario.exchanges = []
@@ -67,40 +88,77 @@ describe('操作执行、匹配和诊断', () => {
       scenario.exchanges.push(structuredClone(scenario.exchanges[0]))
     }
     else {
-      scenario.exchanges[0].request = identifyRequest(kind === 'method' ? 'get' : 'post', kind === 'url' ? 'https://www.69xku.com/wrong/' : 'https://www.69xku.com/search/', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: kind === 'body' ? 'wrong' : 'searchkey=%E6%88%91%E7%9A%84&action=login&submit=' })
+      scenario.exchanges[0].request = identifyRequest(kind === 'method'
+        ? 'get'
+        : 'post', kind === 'url'
+        ? 'https://www.69xku.com/wrong/'
+        : 'https://www.69xku.com/search/', {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: kind === 'body'
+          ? 'wrong'
+          : 'searchkey=%E6%88%91%E7%9A%84&action=login&submit=',
+      })
     }
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     const result = await runSource(xku, 'search', scenario.args, { scenario })
     expect(result.status).toBe('failed')
-    expect(result.diagnostic).toMatchObject({ code: 'mismatch', sourceId: '69xku', operation: 'search', requestId: expect.any(Number) })
+    expect(result.diagnostic).toMatchObject({
+      code: 'mismatch',
+      sourceId: '69xku',
+      operation: 'search',
+      requestId: expect.any(Number),
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 
   it('书源捕获额外请求的异常后，回放仍报告首次不匹配', async () => {
     const url = 'https://example.com/read'
-    const source = defineSource({ id: 'optional', name: '可选请求', url, operations: {
-      async getContent(ctx) {
-        const { text } = await ctx.http(url)
-        await ctx.http(`${url}/optional`).catch(() => null)
-        return text
+    const source = defineSource({
+      id: 'optional',
+      name: '可选请求',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const { text } = await ctx.http(url)
+          await ctx.http(`${url}/optional`).catch(() => null)
+          return text
+        },
       },
-    } })
-    const scenario: Scenario = { version: 1, sourceId: source.id, operation: 'content', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, '正文')] }
+    })
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('get', url, '正文'),
+      ],
+    }
     const result = await runSource(source, 'content', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 2 })
   })
 
   it('发现页并发请求逆序完成后可按发起顺序回放', async () => {
-    const transport = { async request(_method: string, url: string) {
-      if (url.includes('/operations/blocks'))
-        await new Promise(resolve => setImmediate(resolve))
-      return response('{"data":[]}')
-    } }
+    const transport = {
+      async request(_method: string, url: string) {
+        if (url.includes('/operations/blocks'))
+          await new Promise(resolve => setImmediate(resolve))
+        return response('{"data":[]}')
+      },
+    }
     const recorded = await runSource(alice, 'getfinds', [], { transport })
     expect(recorded.status).toBe('success')
-    const scenario: Scenario = { version: 1, sourceId: alice.id, operation: 'getfinds', args: [], provenance: 'synthetic', exchanges: recorded.exchanges }
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: alice.id,
+      operation: 'getfinds',
+      args: [],
+      provenance: 'synthetic',
+      exchanges: recorded.exchanges,
+    }
     const replay = await runSource(alice, 'getfinds', [], { scenario })
     expect(replay.status).toBe('success')
     expect(replay.data).toEqual(recorded.data)
@@ -108,28 +166,78 @@ describe('操作执行、匹配和诊断', () => {
 
   it('dynamicBody 请求按忽略 body 的指纹回放，地址和请求头仍参与匹配', async () => {
     const url = 'https://example.com/api/ticket'
-    const source = defineSource({ id: 'volatile', name: '易变请求', url: 'https://example.com', operations: {
-      async getContent(ctx) {
-        const response = await ctx.http.post(url, { headers: { 'X-Client': 'web' }, body: 'changed', dynamicBody: true })
-        return response.text
+    const source = defineSource({
+      id: 'volatile',
+      name: '易变请求',
+      url: 'https://example.com',
+      operations: {
+        async getContent(ctx) {
+          const response = await ctx.http.post(url, {
+            headers: { 'X-Client': 'web' },
+            body: 'changed',
+            dynamicBody: true,
+          })
+          return response.text
+        },
       },
-    } })
-    const expected = identifyRequest('post', url, { headers: { 'X-Client': 'web' }, dynamicBody: true })
+    })
+    const expected = identifyRequest('post', url, {
+      headers: { 'X-Client': 'web' },
+      dynamicBody: true,
+    })
     expect(expected.dynamicBody).toBe(true)
-    const scenario: Scenario = { version: 1, sourceId: 'volatile', operation: 'content', args: [url], provenance: 'synthetic', exchanges: [{ request: expected, response: { ...response('ok'), method: 'post' }, charset: null, capturedAt: null }] }
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: 'volatile',
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        {
+          request: expected,
+          response: {
+            ...response('ok'),
+            method: 'post',
+          },
+          charset: null,
+          capturedAt: null,
+        },
+      ],
+    }
     expect((await runSource(source, 'content', [url], { scenario })).data).toBe('ok')
-    scenario.exchanges[0].request = identifyRequest('post', url, { headers: { 'X-Client': 'web' }, body: '' })
+    scenario.exchanges[0].request = identifyRequest('post', url, {
+      headers: { 'X-Client': 'web' },
+      body: '',
+    })
     expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
-    scenario.exchanges[0].request = identifyRequest('post', url, { headers: { 'X-Client': 'other' }, dynamicBody: true })
+    scenario.exchanges[0].request = identifyRequest('post', url, {
+      headers: { 'X-Client': 'other' },
+      dynamicBody: true,
+    })
     expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
-    scenario.exchanges[0].request = identifyRequest('post', 'https://example.com/api/other', { headers: { 'X-Client': 'web' }, dynamicBody: true })
+    scenario.exchanges[0].request = identifyRequest('post', 'https://example.com/api/other', {
+      headers: { 'X-Client': 'web' },
+      dynamicBody: true,
+    })
     expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
   })
 
   it('明确合成的 fqsk 两请求正文，匹配后续 URL 和 Referer', async () => {
     const url = 'https://aabook.xyz/read-1.html'
     const entry = '<script>ajaxGetContent("1"); var api="_getcontent.php?id="+chapid+"&v=sampleToken";</script><div id="chapter_content">内容读取中</div>'
-    const scenario: Scenario = { version: 1, sourceId: 'fqsk', operation: 'content', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, entry), exchange('get', 'https://aabook.xyz/_getcontent.php?id=1&v=sampleToken', '<p>合成正文第一段</p>', { headers: { Referer: url } })] }
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: 'fqsk',
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('get', url, entry),
+        exchange('get', 'https://aabook.xyz/_getcontent.php?id=1&v=sampleToken', '<p>合成正文第一段</p>', {
+          headers: { Referer: url },
+        }),
+      ],
+    }
     const result = await runSource(fqsk, 'content', [url], { scenario })
     expect(result.data).toBe('合成正文第一段')
     expect(result.requests).toHaveLength(2)
@@ -141,83 +249,170 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it('同 URL 重复响应按实际请求次序消费', async () => {
-    const source = defineSource({ id: 'sequence', name: '顺序', url: 'https://example.com', operations: { async getContent(ctx, { chapterId: url }) {
-      const a = await ctx.http.get(url)
-      const b = await ctx.http.get(url)
-      return a.text + b.text
-    } } })
+    const source = defineSource({
+      id: 'sequence',
+      name: '顺序',
+      url: 'https://example.com',
+      operations: {
+        async getContent(ctx, { chapterId: url }) {
+          const a = await ctx.http.get(url)
+          const b = await ctx.http.get(url)
+          return a.text + b.text
+        },
+      },
+    })
     const url = 'https://example.com/read'
-    const scenario: Scenario = { version: 1, sourceId: source.id, operation: 'content', args: [url], provenance: 'synthetic', exchanges: [exchange('get', url, '第一'), exchange('get', url, '第二')] }
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('get', url, '第一'),
+        exchange('get', url, '第二'),
+      ],
+    }
     expect((await runSource(source, 'content', [url], { scenario })).data).toBe('第一第二')
   })
 
   it('已有查询编码与重复字段保持，3xx 仅在显式选择时返回给书源', async () => {
     const url = 'https://example.com/read?existing=%20#part'
-    const request = vi.fn(async () => ({ ...response('', 302), body: 'AA==', headers: { location: ['/next'] } }))
-    const source = defineSource({ id: 'redirect', name: '跳转', url, operations: {
-      async getContent(ctx, { chapterId, index }) {
-        const result = await ctx.http.get(chapterId, {
-          query: [['q', 'A B'], ['q', ''], ['unused', undefined]],
-          followRedirects: false,
-          throwOnHttpError: index !== 1,
-        })
-        return `${result.headers.location[0]}|${result.bodyBase64}|${result.text}`
+    const request = vi.fn(async () => ({
+      ...response('', 302),
+      body: 'AA==',
+      headers: {
+        location: ['/next'],
       },
-    } })
-    const denied = await runSource(source, 'content', [url], { transport: { request } })
-    const allowed = await runSource(source, 'content', [url, undefined, 1], { transport: { request } })
+    }))
+    const source = defineSource({
+      id: 'redirect',
+      name: '跳转',
+      url,
+      operations: {
+        async getContent(ctx, { chapterId, index }) {
+          const result = await ctx.http.get(chapterId, {
+            query: [
+              ['q', 'A B'],
+              ['q', ''],
+              ['unused', undefined],
+            ],
+            followRedirects: false,
+            throwOnHttpError: index !== 1,
+          })
+          return `${result.headers.location[0]}|${result.bodyBase64}|${result.text}`
+        },
+      },
+    })
+    const denied = await runSource(source, 'content', [url], {
+      transport: { request },
+    })
+    const allowed = await runSource(source, 'content', [url, undefined, 1], {
+      transport: { request },
+    })
     expect(denied.diagnostic).toMatchObject({ code: 'http', statusCode: 302 })
     expect(allowed.data).toBe('/next|AA==|')
     expect(request).toHaveBeenLastCalledWith('get', 'https://example.com/read?existing=%20&q=A%20B&q=#part', expect.objectContaining({ followRedirects: false }))
-    const invalid = await runSource(source, 'content', [url, undefined, 1], { transport: {
-      async request() { return response('', 0) },
-    } })
+    const invalid = await runSource(source, 'content', [url, undefined, 1], {
+      transport: {
+        async request() { return response('', 0) },
+      },
+    })
     expect(invalid.diagnostic).toMatchObject({ code: 'response', requestId: 1 })
   })
 
   it('客户端地址和实际请求一致，配置隔离并拒绝跨源请求', async () => {
     const url = 'https://example.com'
     const request = vi.fn(async () => response('ok'))
-    const source = defineSource({ id: 'client', name: '客户端', url, operations: {
-      async getContent(ctx) {
-        const defaults = { baseUrl: `${url}/api/`, query: { lang: 'zh', drop: 1 }, headers: { 'Accept': 'json', 'X-Test': 'a' } }
-        const api = ctx.http.create(defaults)
-        defaults.headers.Accept = 'changed'
-        defaults.query.lang = 'changed'
-        const path = '/books?raw=%20\'x\'#list'
-        const query = [['q', 'a b'], ['q', ''], ['drop', undefined]] as const
-        const address = api.url(path, query)
-        expect(address).toBe(`${url}/api/books?raw=%20'x'&q=a%20b&q=&lang=zh#list`)
-        await api(path, { query, headers: { 'accept': 'text', 'x-test': undefined } })
-        expect(request).toHaveBeenLastCalledWith('get', address, { headers: { accept: 'text' } })
-        await api('books', { method: 'HEAD', query: { lang: 'en' } })
-        expect(request).toHaveBeenLastCalledWith('head', `${url}/api/books?lang=en&drop=1`, { headers: { 'accept': 'json', 'x-test': 'a' } })
-        await api('https://elsewhere.invalid/books')
-        return ''
+    const source = defineSource({
+      id: 'client',
+      name: '客户端',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const defaults = {
+            baseUrl: `${url}/api/`,
+            query: { lang: 'zh', drop: 1 },
+            headers: { 'Accept': 'json', 'X-Test': 'a' },
+          }
+          const api = ctx.http.create(defaults)
+          defaults.headers.Accept = 'changed'
+          defaults.query.lang = 'changed'
+          const path = '/books?raw=%20\'x\'#list'
+          const query = [
+            ['q', 'a b'],
+            ['q', ''],
+            ['drop', undefined],
+          ] as const
+          const address = api.url(path, query)
+          expect(address).toBe(`${url}/api/books?raw=%20'x'&q=a%20b&q=&lang=zh#list`)
+          await api(path, {
+            query,
+            headers: { 'accept': 'text', 'x-test': undefined },
+          })
+          expect(request).toHaveBeenLastCalledWith('get', address, {
+            headers: { accept: 'text' },
+          })
+          await api('books', {
+            method: 'HEAD',
+            query: { lang: 'en' },
+          })
+          expect(request).toHaveBeenLastCalledWith('head', `${url}/api/books?lang=en&drop=1`, {
+            headers: { 'accept': 'json', 'x-test': 'a' },
+          })
+          await api('https://elsewhere.invalid/books')
+          return ''
+        },
       },
-    } })
-    await expect(createRuntime(source, { transport: { request } }).execute('getContent', { chapterId: url }))
+    })
+    await expect(createRuntime(source, {
+      transport: { request },
+    }).execute('getContent', { chapterId: url }))
       .rejects
-      .toMatchObject({ code: 'operation', context: { field: 'request.origin' } })
+      .toMatchObject({
+        code: 'operation',
+        context: { field: 'request.origin' },
+      })
     expect(request).toHaveBeenCalledTimes(2)
   })
 
   it.each([null, 401])('会话 POST 缺少身份或收到 %s 时禁止重发', async (status) => {
     const url = 'https://example.com/read'
     const session = { page: '/', tokenKey: 'test', retryUnauthorizedAsGuest: true }
-    const source = defineSource({ id: 'sessionpost', name: '会话', url, operations: {
-      async getContent(ctx) {
-        const api = ctx.http.create({ baseUrl: 'https://example.com' })
-        const options = { method: 'POST' as const, session, headers: { Authorization: 'ignored' }, json: { page: 1 } }
-        return (await api('/read', options)).text
+    const source = defineSource({
+      id: 'sessionpost',
+      name: '会话',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const api = ctx.http.create({ baseUrl: 'https://example.com' })
+          const options = {
+            method: 'POST' as const,
+            session,
+            headers: { Authorization: 'ignored' },
+            json: { page: 1 },
+          }
+          return (await api('/read', options)).text
+        },
       },
-    } })
-    const sessionRequest = vi.fn(async () => status ? response('', status) : null)
+    })
+    const sessionRequest = vi.fn(async () => status
+      ? response('', status)
+      : null)
     const request = vi.fn()
-    const runtime = createRuntime(source, { sessionRequest, transport: { request } })
+    const runtime = createRuntime(source, {
+      sessionRequest,
+      transport: { request },
+    })
     await expect(runtime.execute('getContent', { chapterId: url })).rejects.toMatchObject(status
-      ? { code: 'http', context: { statusCode: status } }
-      : { code: 'unsupported', context: { field: 'session.required' } })
+      ? {
+          code: 'http',
+          context: { statusCode: status },
+        }
+      : {
+          code: 'unsupported',
+          context: { field: 'session.required' },
+        })
     expect(sessionRequest).toHaveBeenCalledExactlyOnceWith('post', url, session, {
       headers: {},
       body: '{"page":1}',
@@ -229,19 +424,27 @@ describe('操作执行、匹配和诊断', () => {
   it('会话和 401 回退共享查询与业务头，认证信息由会话提供', async () => {
     const url = 'https://example.com/read?raw=%20'
     const session = { page: '/', tokenKey: 'test', retryUnauthorizedAsGuest: true }
-    const source = defineSource({ id: 'session', name: '会话', url, operations: {
-      async getContent(ctx) {
-        const response = await ctx.http.getWithSession(url, session, {
-          query: { page: 1 },
-          headers: { 'AUTHORIZATION': 'ignored', 'X-Test': 'first', 'x-test': 'last' },
-          throwOnHttpError: false,
-        })
-        return response.text
+    const source = defineSource({
+      id: 'session',
+      name: '会话',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const response = await ctx.http.getWithSession(url, session, {
+            query: { page: 1 },
+            headers: { 'AUTHORIZATION': 'ignored', 'X-Test': 'first', 'x-test': 'last' },
+            throwOnHttpError: false,
+          })
+          return response.text
+        },
       },
-    } })
+    })
     const sessionGet = vi.fn(async () => response('', 401))
     const request = vi.fn(async () => response('guest', 404))
-    const runtime = createRuntime(source, { sessionGet, transport: { request } })
+    const runtime = createRuntime(source, {
+      sessionGet,
+      transport: { request },
+    })
     expect(await runtime.execute('getContent', { chapterId: url })).toBe('guest')
     const headers = { 'x-test': 'last' }
     expect(sessionGet).toHaveBeenCalledWith(`${url}&page=1`, session, headers)
@@ -250,72 +453,141 @@ describe('操作执行、匹配和诊断', () => {
 
   it.each(['response.json', 'book.id'])('并行响应的 %s 错误关联被校验的请求', async (field) => {
     const url = 'https://example.com/read'
-    const source = defineSource({ id: 'responsejson', name: '响应解析', url, operations: {
-      async getContent(ctx) {
-        const [first] = await Promise.all([ctx.http.get(`${url}/first`), ctx.http.get(`${url}/second`)])
-        const parsed = ctx.parseJson(first)
-        ctx.require(parsed, 'book.id', 'parse', first)
-        return JSON.stringify(parsed)
+    const source = defineSource({
+      id: 'responsejson',
+      name: '响应解析',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const [first] = await Promise.all([
+            ctx.http.get(`${url}/first`),
+            ctx.http.get(`${url}/second`),
+          ])
+          const parsed = ctx.parseJson(first)
+          ctx.require(parsed, 'book.id', 'parse', first)
+          return JSON.stringify(parsed)
+        },
       },
-    } })
-    const request = vi.fn(async (_method, target: string) => response(target.endsWith('/first') ? (field === 'book.id' ? 'null' : '{ incomplete') : '{"ok":true}'))
-    const result = await runSource(source, 'content', [url], { transport: { request } })
+    })
+    const request = vi.fn(async (_method, target: string) => response(target.endsWith('/first')
+      ? (field === 'book.id'
+          ? 'null'
+          : '{ incomplete')
+      : '{"ok":true}'))
+    const result = await runSource(source, 'content', [url], {
+      transport: { request },
+    })
     expect(result.requests).toHaveLength(2)
     expect(result.diagnostic).toMatchObject({ code: 'parse', field, requestId: 1 })
     expect(JSON.stringify(result.diagnostic)).not.toContain('incomplete')
   })
 
-  it.each([{ method: 'POST' }, { method: 'post' }] as const)('页面 $method 使用 JSON，混用原始请求体在发送前失败', async (options) => {
+  it.each([
+    { method: 'POST' },
+    { method: 'post' },
+  ] as const)('页面 $method 使用 JSON，混用原始请求体在发送前失败', async (options) => {
     const url = 'https://example.com/'
-    const source = defineSource({ id: 'json', name: 'JSON', url, operations: {
-      async getContent(ctx) {
-        await ctx.fetchPage(url, { ...options, json: { page: 1 } })
-        // @ts-expect-error JS 调用方也必须遵守互斥规则。
-        await ctx.http.post(url, { json: null, body: 'raw' })
-        return ''
+    const source = defineSource({
+      id: 'json',
+      name: 'JSON',
+      url,
+      operations: {
+        async getContent(ctx) {
+          await ctx.fetchPage(url, {
+            ...options,
+            json: { page: 1 },
+          })
+          // @ts-expect-error JS 调用方也必须遵守互斥规则。
+          await ctx.http.post(url, { json: null, body: 'raw' })
+          return ''
+        },
       },
-    } })
+    })
     const request = vi.fn(async () => response(''))
-    const result = await runSource(source, 'content', [url], { transport: { request } })
+    const result = await runSource(source, 'content', [url], {
+      transport: { request },
+    })
     expect(request).toHaveBeenCalledExactlyOnceWith('post', url, expect.objectContaining({ body: '{"page":1}', contentType: 'application/json; charset=utf-8' }))
     expect(result.diagnostic).toMatchObject({ code: 'operation', field: 'request.json' })
   })
 
   it('未编码表单用 UTF-8 或 GBK 共同准备，非法组合在发出请求前失败', async () => {
     const url = 'https://example.com/search'
-    const source = defineSource({ id: 'form', name: '表单', url, operations: {
-      async search(ctx, { keyword, page }) {
-        if (page === 3) {
+    const source = defineSource({
+      id: 'form',
+      name: '表单',
+      url,
+      operations: {
+        async search(ctx, { keyword, page }) {
+          if (page === 3) {
           // @ts-expect-error 非 TypeScript 消费者的运行时输入也必须拒绝。
-          await ctx.http.post(url, { body: 'raw=1', form: { q: keyword } })
-        }
-        else {
-          await ctx.http.post(url, { form: [['q', keyword], ['empty', '']], formEncoding: page === 2 ? 'gbk' : 'utf-8' })
-        }
-        return []
+            await ctx.http.post(url, {
+              body: 'raw=1',
+              form: { q: keyword },
+            })
+          }
+          else {
+            await ctx.http.post(url, {
+              form: [
+                ['q', keyword],
+                ['empty', ''],
+              ],
+              formEncoding: page === 2
+                ? 'gbk'
+                : 'utf-8',
+            })
+          }
+          return []
+        },
       },
-    } })
+    })
     const request = vi.fn(async () => response(''))
-    for (const [page, body] of [[1, 'q=%E6%88%91%E7%9A%84%20%26&empty='], [2, 'q=%CE%D2%B5%C4%20%26&empty=']] as const) {
-      const result = await runSource(source, 'search', ['我的 &', page], { transport: { request } })
+    for (const [page, body] of [
+      [1, 'q=%E6%88%91%E7%9A%84%20%26&empty='],
+      [2, 'q=%CE%D2%B5%C4%20%26&empty='],
+    ] as const) {
+      const result = await runSource(source, 'search', ['我的 &', page], {
+        transport: { request },
+      })
       expect(result.status).toBe('empty')
       expect(request).toHaveBeenLastCalledWith('post', url, expect.objectContaining({ body, contentType: 'application/x-www-form-urlencoded' }))
     }
-    const invalid = await runSource(source, 'search', ['我的 &', 3], { transport: { request } })
+    const invalid = await runSource(source, 'search', ['我的 &', 3], {
+      transport: { request },
+    })
     expect(invalid.diagnostic).toMatchObject({ code: 'operation', field: 'request.form' })
     expect(request).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['login', 'getloginurl', 'gethelp', 'protocol', 'offline'] as const)('%s 明确不支持，不静默访问网络', async (kind) => {
+  it.each([
+    'login',
+    'getloginurl',
+    'gethelp',
+    'protocol',
+    'offline',
+  ] as const)('%s 明确不支持，不静默访问网络', async (kind) => {
     const fetch = vi.fn()
     const login = vi.fn(async () => true)
     const getLogin = vi.fn(async () => null)
-    const source = defineSource({ id: 'restricted', name: '受限操作', url: 'https://example.com', operations: { login, getLogin } })
+    const source = defineSource({
+      id: 'restricted',
+      name: '受限操作',
+      url: 'https://example.com',
+      operations: { login, getLogin },
+    })
     vi.stubGlobal('fetch', fetch)
     const result = kind === 'login' || kind === 'getloginurl' || kind === 'gethelp'
       ? await runSource(source, kind, [])
-      : await runSource(fqsk, 'info', [kind === 'protocol' ? 'https2://aabook.xyz/book-1.html' : 'https://aabook.xyz/book-1.html'])
-    const field = kind === 'protocol' ? 'request.protocol' : kind === 'offline' ? 'network.authorization' : 'operation'
+      : await runSource(fqsk, 'info', [
+          kind === 'protocol'
+            ? 'https2://aabook.xyz/book-1.html'
+            : 'https://aabook.xyz/book-1.html',
+        ])
+    const field = kind === 'protocol'
+      ? 'request.protocol'
+      : kind === 'offline'
+        ? 'network.authorization'
+        : 'operation'
     expect(result.diagnostic).toMatchObject({ code: 'unsupported', field })
     expect(login).not.toHaveBeenCalled()
     expect(getLogin).not.toHaveBeenCalled()
@@ -328,20 +600,56 @@ describe('目录完整性与执行预算', () => {
   const a = `${origin}/catalog/a`
   const b = `${origin}/catalog/b`
   function page(ids: number[], next?: string) {
-    return `<ul class="chapters">${ids.map(id => `<li><a href="/read/${id}">第${id}章</a></li>`).join('')}</ul><div class="page">${next ? `<a href="${next}">下一页</a>` : ''}</div>`
+    return `<ul class="chapters">${ids.map(id => `<li><a href="/read/${id}">第${id}章</a></li>`).join('')}</ul><div class="page">${next
+      ? `<a href="${next}">下一页</a>`
+      : ''}</div>`
   }
-  it.each(['normal', 'self', 'cycle', 'budget', 'http'] as const)('%s 使用真实 po18x 操作有限结束，不返回部分成功', async (kind) => {
-    const scenario: Scenario = { version: 1, sourceId: 'po18x', operation: 'chapter', args: [a], provenance: 'synthetic', exchanges: [exchange('get', a, page([1], kind === 'self' ? a : 'b'))] }
-    if (kind !== 'self')
-      scenario.exchanges.push(exchange('get', b, page([1, 2], kind === 'cycle' ? a : undefined), undefined, kind === 'http' ? 503 : 200))
-    const result = await runSource(po, 'chapter', [a], { scenario, maxPages: kind === 'budget' ? 1 : 100 })
+  it.each([
+    'normal',
+    'self',
+    'cycle',
+    'budget',
+    'http',
+  ] as const)('%s 使用真实 po18x 操作有限结束，不返回部分成功', async (kind) => {
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: 'po18x',
+      operation: 'chapter',
+      args: [a],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('get', a, page([1], kind === 'self'
+          ? a
+          : 'b')),
+      ],
+    }
+    if (kind !== 'self') {
+      scenario.exchanges.push(exchange('get', b, page([1, 2], kind === 'cycle'
+        ? a
+        : undefined), undefined, kind === 'http'
+        ? 503
+        : 200))
+    }
+    const result = await runSource(po, 'chapter', [a], {
+      scenario,
+      maxPages: kind === 'budget'
+        ? 1
+        : 100,
+    })
     if (kind === 'normal') {
-      expect((result.data as { index: number, chapterId: string }[]).map(item => [item.index, item.chapterId])).toEqual([[0, `${origin}/read/1`], [1, `${origin}/read/2`]])
+      expect((result.data as { index: number, chapterId: string }[]).map(item => [item.index, item.chapterId])).toEqual([
+        [0, `${origin}/read/1`],
+        [1, `${origin}/read/2`],
+      ])
     }
     else {
       expect(result.status).toBe('failed')
       expect(result.data).toBeUndefined()
-      expect(result.diagnostic?.code).toBe(kind === 'budget' ? 'budget' : kind === 'http' ? 'http' : 'pagination')
+      expect(result.diagnostic?.code).toBe(kind === 'budget'
+        ? 'budget'
+        : kind === 'http'
+          ? 'http'
+          : 'pagination')
     }
     expect(result.requests.length).toBeLessThanOrEqual(2)
   })
@@ -355,21 +663,51 @@ describe('目录完整性与执行预算', () => {
     const request = vi.fn(() => new Promise<TransportResponse>((resolve) => {
       resolveLate = resolve
     }))
-    const source = defineSource({ id: 'late', name: '迟到', url: a, operations: { async getContent(ctx, { chapterId: url }) {
-      await ctx.http.get(url)
-      return (await ctx.http.get(url)).text
-    } } })
+    const source = defineSource({
+      id: 'late',
+      name: '迟到',
+      url: a,
+      operations: {
+        async getContent(ctx, { chapterId: url }) {
+          await ctx.http.get(url)
+          return (await ctx.http.get(url)).text
+        },
+      },
+    })
     const remove = vi.spyOn(controller.signal, 'removeEventListener')
     try {
-      const pending = recordOperation(source, 'content', [a], output, { transport: { request }, signal: controller.signal, requestMs: kind === 'request' ? 20 : 100, operationMs: kind === 'operation' ? 20 : 200 })
+      const pending = recordOperation(source, 'content', [a], output, {
+        transport: { request },
+        signal: controller.signal,
+        requestMs: kind === 'request'
+          ? 20
+          : 100,
+        operationMs: kind === 'operation'
+          ? 20
+          : 200,
+      })
       await vi.advanceTimersByTimeAsync(0)
       if (kind === 'cancel')
         controller.abort()
       else await vi.advanceTimersByTimeAsync(21)
       const { result, path } = await pending
-      expect(result.diagnostic?.code).toBe(kind === 'cancel' ? 'cancelled' : 'timeout')
-      expect(result.diagnostic?.field).toBe(kind === 'cancel' ? 'operation.signal' : kind === 'request' ? 'request.deadline' : 'operation.deadline')
-      expect(result.budget).toEqual({ requestMs: kind === 'request' ? 20 : 100, operationMs: kind === 'operation' ? 20 : 200, maxPages: 100 })
+      expect(result.diagnostic?.code).toBe(kind === 'cancel'
+        ? 'cancelled'
+        : 'timeout')
+      expect(result.diagnostic?.field).toBe(kind === 'cancel'
+        ? 'operation.signal'
+        : kind === 'request'
+          ? 'request.deadline'
+          : 'operation.deadline')
+      expect(result.budget).toEqual({
+        requestMs: kind === 'request'
+          ? 20
+          : 100,
+        operationMs: kind === 'operation'
+          ? 20
+          : 200,
+        maxPages: 100,
+      })
       expect(path).toBeUndefined()
       resolveLate(response('迟到正文'))
       await vi.advanceTimersByTimeAsync(1)
@@ -385,15 +723,26 @@ describe('目录完整性与执行预算', () => {
   it('并发本地操作使用不同 DOM，不残留全局 document/http', async () => {
     const before = [globalThis.document, globalThis.http]
     const documents: Document[] = []
-    const source = defineSource({ id: 'isolated', name: '隔离', url: a, operations: { async getContent(ctx, { chapterId: url }) {
-      const page = ctx.parsePage((await ctx.http.get(url)).text)
-      documents.push(page.raw!.ownerDocument)
-      return page.text()
-    } } })
-    const results = await Promise.all(['甲', '乙'].map(text => runSource(source, 'content', [a], { transport: { async request() {
-      await Promise.resolve()
-      return response(`<p>${text}</p>`)
-    } } })))
+    const source = defineSource({
+      id: 'isolated',
+      name: '隔离',
+      url: a,
+      operations: {
+        async getContent(ctx, { chapterId: url }) {
+          const page = ctx.parsePage((await ctx.http.get(url)).text)
+          documents.push(page.raw!.ownerDocument)
+          return page.text()
+        },
+      },
+    })
+    const results = await Promise.all(['甲', '乙'].map(text => runSource(source, 'content', [a], {
+      transport: {
+        async request() {
+          await Promise.resolve()
+          return response(`<p>${text}</p>`)
+        },
+      },
+    })))
     expect(results.map(result => result.data)).toEqual(['甲', '乙'])
     expect(documents[0]).not.toBe(documents[1])
     expect([globalThis.document, globalThis.http]).toEqual(before)
@@ -404,7 +753,11 @@ describe('目录完整性与执行预算', () => {
     const request = vi.fn(() => new Promise<TransportResponse>((resolve) => {
       setTimeout(() => resolve(response(page([1], b))), 12)
     }))
-    const pending = runSource(po, 'chapter', [a], { transport: { request }, requestMs: 100, operationMs: 20 })
+    const pending = runSource(po, 'chapter', [a], {
+      transport: { request },
+      requestMs: 100,
+      operationMs: 20,
+    })
     await vi.advanceTimersByTimeAsync(21)
     const result = await pending
     expect(result.diagnostic).toMatchObject({ code: 'timeout', field: 'operation.deadline', requestId: 2 })
@@ -418,17 +771,27 @@ describe('目录完整性与执行预算', () => {
 
 describe('明确的编码支持范围', () => {
   it('分别校验 Base64 字节与 UTF-8 文本', () => {
-    expect([...decodeBase64('/w==')]).toEqual([255])
+    expect([
+      ...decodeBase64('/w=='),
+    ]).toEqual([255])
     expect(() => decodeBase64Utf8('/w==')).toThrow(EncodingError)
     for (const value of ['AAA', 'A===', '=AAA', '!!!!'])
       expect(() => decodeBase64(value)).toThrow(EncodingError)
   })
 
   it('已确认 GBK 字节和 UTF-8；不可表示字符及旧未支持编码明确拒绝', () => {
-    expect([...encodeText('我的', 'gbk')]).toEqual([0xCE, 0xD2, 0xB5, 0xC4])
+    expect([
+      ...encodeText('我的', 'gbk'),
+    ]).toEqual([0xCE, 0xD2, 0xB5, 0xC4])
     expect(percentEncodeGBK('A&B+C#D')).toBe('A%26B%2BC%23D')
-    expect([...encodeText('中', 'utf-8')]).toEqual([0xE4, 0xB8, 0xAD])
-    for (const [text, encoding] of [['A🙂B', 'gbk'], ['é', 'windows-1252'], ['A', 'utf-16le']] as const)
+    expect([
+      ...encodeText('中', 'utf-8'),
+    ]).toEqual([0xE4, 0xB8, 0xAD])
+    for (const [text, encoding] of [
+      ['A🙂B', 'gbk'],
+      ['é', 'windows-1252'],
+      ['A', 'utf-16le'],
+    ] as const)
       expect(() => encodeText(text, encoding)).toThrow(EncodingError)
   })
 })

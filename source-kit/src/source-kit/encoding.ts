@@ -162,12 +162,19 @@ export function decodeBase64(encoded: string): Uint8Array {
   if (!encoded || !/^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded))
     throw new EncodingError()
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const bytes = new Uint8Array(encoded.length / 4 * 3 - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0))
+  const bytes = new Uint8Array(encoded.length / 4 * 3 - (encoded.endsWith('==')
+    ? 2
+    : encoded.endsWith('=')
+      ? 1
+      : 0))
   let offset = 0
   for (let i = 0; i < encoded.length; i += 4) {
     let bits = 0
-    for (let j = 0; j < 4; j++)
-      bits = (bits << 6) | (encoded[i + j] === '=' ? 0 : alphabet.indexOf(encoded[i + j]))
+    for (let j = 0; j < 4; j++) {
+      bits = (bits << 6) | (encoded[i + j] === '='
+        ? 0
+        : alphabet.indexOf(encoded[i + j]))
+    }
     for (const shift of [16, 8, 0]) {
       if (offset < bytes.length)
         bytes[offset++] = (bits >> shift) & 0xFF

@@ -5,18 +5,36 @@ import { objectInput } from './schemas.ts'
 
 const page = v.pipe(v.number(), v.integer(), v.minValue(1))
 const schemas: Record<typeof READ_OPERATIONS[number], v.StrictObjectSchema<v.ObjectEntries, undefined>> = {
-  search: v.strictObject({ keyword: v.string(), page, env: v.optional(v.string()) }),
-  info: v.strictObject({ bookUrl: v.string() }),
-  chapter: v.strictObject({ tocUrl: v.string(), bookUrl: v.optional(v.string()) }),
-  content: v.strictObject({ chapterId: v.string(), bookUrl: v.optional(v.string()), index: v.optional(v.pipe(v.number(), v.integer())) }),
+  search: v.strictObject({
+    keyword: v.string(),
+    page,
+    env: v.optional(v.string()),
+  }),
+  info: v.strictObject({
+    bookUrl: v.string(),
+  }),
+  chapter: v.strictObject({
+    tocUrl: v.string(),
+    bookUrl: v.optional(v.string()),
+  }),
+  content: v.strictObject({
+    chapterId: v.string(),
+    bookUrl: v.optional(v.string()),
+    index: v.optional(v.pipe(v.number(), v.integer())),
+  }),
   getfinds: v.strictObject({}),
-  find: v.strictObject({ url: v.string(), page }),
+  find: v.strictObject({
+    url: v.string(),
+    page,
+  }),
   gethelp: v.strictObject({}),
 }
 
 export const commandOperations = Object.fromEntries(READ_OPERATIONS.map(operation => [
   APP_OPERATIONS[operation].operation,
-  Object.entries(schemas[operation].entries).map(([name, field]) => field.type === 'optional' ? `${name}?` : name),
+  Object.entries(schemas[operation].entries).map(([name, field]) => field.type === 'optional'
+    ? `${name}?`
+    : name),
 ]))
 
 export function commandOperation(name: string) {
@@ -35,7 +53,9 @@ export function commandArgs(operation: typeof READ_OPERATIONS[number], input: un
   const result = v.safeParse(v.pipe(objectInput, schema), input, { abortEarly: true })
   if (!result.success) {
     const key = result.issues[0].path?.[0]?.key
-    const field = typeof key === 'string' && Object.hasOwn(schema.entries, key) ? `.${key}` : ''
+    const field = typeof key === 'string' && Object.hasOwn(schema.entries, key)
+      ? `.${key}`
+      : ''
     throw new OperationInputError(`${inputField}${field}`)
   }
   const args = Object.keys(schema.entries).map(name => result.output[name] ?? null)

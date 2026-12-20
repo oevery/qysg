@@ -31,7 +31,12 @@ export default defineSource({
           author: item.find('.author a').text(),
           tocUrl: bookUrl,
         }
-      }, { container: '.searchresult', items: '.searchresult .sone', containerField: 'search.list', invalid: 'skip' })
+      }, {
+        container: '.searchresult',
+        items: '.searchresult .sone',
+        containerField: 'search.list',
+        invalid: 'skip',
+      })
     },
 
     async getBook(ctx, { bookUrl }) {
@@ -117,7 +122,10 @@ export default defineSource({
         ['百合', `${baseUrl}/sort/17_{{page}}/`],
         ['其他', `${baseUrl}/sort/18_{{page}}/`],
       ])
-      return [...ranks, ...kinds]
+      return [
+        ...ranks,
+        ...kinds,
+      ]
     },
 
     async browse(ctx, { url, page: pageNumber }) {
@@ -137,7 +145,12 @@ export default defineSource({
             intro: item.find('.simple').text(),
             tocUrl: bookUrl,
           }
-        }, { container: '.branch_menu, .article', items: '.article', containerField: 'find.list', invalid: 'skip' })
+        }, {
+          container: '.branch_menu, .article',
+          items: '.article',
+          containerField: 'find.list',
+          invalid: 'skip',
+        })
       }
       else {
         return bookList(ctx, document, (item) => {
@@ -153,7 +166,12 @@ export default defineSource({
             kind,
             tocUrl: bookUrl,
           }
-        }, { container: '.branch_menu, .articlegeneral', items: '.articlegeneral', containerField: 'find.list', invalid: 'skip' })
+        }, {
+          container: '.branch_menu, .articlegeneral',
+          items: '.articlegeneral',
+          containerField: 'find.list',
+          invalid: 'skip',
+        })
       }
     },
   },

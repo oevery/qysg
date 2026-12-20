@@ -23,17 +23,39 @@ function sandbox() {
   return dir
 }
 function args(input: string[], preload?: string) {
-  return ['--import', 'tsx', ...preload ? ['--import', preload] : [], 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'source', ...input]
+  return [
+    '--import',
+    'tsx',
+    ...preload
+      ? ['--import', preload]
+      : [],
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    'source',
+    ...input,
+  ]
 }
 function run(input: string[], preload?: string) {
   const result = runNode(args(input, preload), root, cliTimeout)
-  return { status: result.status, json: JSON.parse(result.stdout), stderr: result.stderr }
+  return {
+    status: result.status,
+    json: JSON.parse(result.stdout),
+    stderr: result.stderr,
+  }
 }
 
 const bookUrl = 'https://aabook.xyz/book-6580.html'
 function scenario(requestUrl = bookUrl) {
   const file = join(sandbox(), 'scenario.json')
-  writeFileSync(file, JSON.stringify({ version: 1, sourceId: 'fqsk', operation: 'info', args: [bookUrl], provenance: 'synthetic', exchanges: [exchange('get', requestUrl, fixture('fqsk', 'info'))] }))
+  writeFileSync(file, JSON.stringify({
+    version: 1,
+    sourceId: 'fqsk',
+    operation: 'info',
+    args: [bookUrl],
+    provenance: 'synthetic',
+    exchanges: [
+      exchange('get', requestUrl, fixture('fqsk', 'info')),
+    ],
+  }))
   return file
 }
 
@@ -46,19 +68,35 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
     const file = scenario()
     const result = run(['replay', file])
     expect(result.status, result.stderr).toBe(0)
-    expect(result.json).toMatchObject({ version: 1, status: 'success', sourceId: 'fqsk', operation: 'info', responseCount: 1 })
+    expect(result.json).toMatchObject({
+      version: 1,
+      status: 'success',
+      sourceId: 'fqsk',
+      operation: 'info',
+      responseCount: 1,
+    })
     expect(JSON.stringify(result.json)).not.toContain('时间可以停止')
     expect(result.stderr).toBe('')
   })
 
   it('操作输入与离线场景不符时报告输入差异', () => {
-    const mismatch = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/other"}', '--scenario', scenario()])
+    const mismatch = run([
+      'run',
+      'fqsk',
+      'getBook',
+      '{"bookUrl":"https://aabook.xyz/other"}',
+      '--scenario',
+      scenario(),
+    ])
     expect(mismatch.status).toBe(1)
     expect(mismatch.json.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.input' })
   })
 
   it('请求与离线场景不符时报告请求差异', () => {
-    const mismatchRequest = run(['replay', scenario(`${bookUrl}?mismatch`)])
+    const mismatchRequest = run([
+      'replay',
+      scenario(`${bookUrl}?mismatch`),
+    ])
     expect(mismatchRequest.status).toBe(1)
     expect(mismatchRequest.json.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests' })
   })
@@ -67,14 +105,24 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
     const dir = sandbox()
     const page = join(dir, 'initial.html')
     writeFileSync(page, '<p>初始页面</p>')
-    const imported = run(['import', page, '--outdir', join(dir, 'imports')])
+    const imported = run([
+      'import',
+      page,
+      '--outdir',
+      join(dir, 'imports'),
+    ])
     expect(imported.status).toBe(0)
     expect(imported.json.status).toBe('candidate')
     expect(JSON.parse(readFileSync(join(imported.json.path, 'sample.json'), 'utf8')).sourceId).toBeNull()
   })
 
   it('未授权网络且没有离线材料时非零退出', () => {
-    const offline = run(['run', 'fqsk', 'getBook', JSON.stringify({ bookUrl })])
+    const offline = run([
+      'run',
+      'fqsk',
+      'getBook',
+      JSON.stringify({ bookUrl }),
+    ])
     expect(offline.status).not.toBe(0)
     expect(offline.json.diagnostic.code).toBe('unsupported')
   })
@@ -87,13 +135,21 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
   })
 
   it('发现入口拒绝额外字段并报告输入定位', () => {
-    const invalid = run(['run', 'fqsk', 'getDiscoveryEntries', '{"extra":true}'])
+    const invalid = run([
+      'run',
+      'fqsk',
+      'getDiscoveryEntries',
+      '{"extra":true}',
+    ])
     expect(invalid.status, invalid.stderr).toBe(1)
     expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input' })
   })
 
   it('回放文件缺失时非零退出并报告文件定位', () => {
-    const missing = run(['replay', join(sandbox(), 'missing.json')])
+    const missing = run([
+      'replay',
+      join(sandbox(), 'missing.json'),
+    ])
     expect(missing.status).toBe(1)
     expect(missing.json.diagnostic).toMatchObject({ code: 'io', field: 'scenario.file' })
   })
@@ -109,7 +165,18 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
     const preload = join(dir, 'network.mjs')
     writeFileSync(preload, 'globalThis.fetch = async () => new Promise(resolve => setTimeout(() => resolve(new Response("late")), 100));')
     const output = join(dir, 'records')
-    const result = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}', '--network', '--record', '--outdir', output, '--request-ms', '20'], preload)
+    const result = run([
+      'run',
+      'fqsk',
+      'getBook',
+      '{"bookUrl":"https://aabook.xyz/book-6580.html"}',
+      '--network',
+      '--record',
+      '--outdir',
+      output,
+      '--request-ms',
+      '20',
+    ], preload)
     expect(result.status).not.toBe(0)
     expect(result.json.diagnostic).toMatchObject({ code: 'timeout', field: 'request.deadline' })
     expect(existsSync(output)).toBe(false)
@@ -128,7 +195,16 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
       'globalThis.fetch = async () => new Response(fs.readFileSync("tests/fixtures/fqsk/info.html"));',
     ].join('\n'))
     const output = dir
-    const result = run(['run', 'fqsk', 'getBook', '{"bookUrl":"https://aabook.xyz/book-6580.html"}', '--network', '--record', '--outdir', output], preload)
+    const result = run([
+      'run',
+      'fqsk',
+      'getBook',
+      '{"bookUrl":"https://aabook.xyz/book-6580.html"}',
+      '--network',
+      '--record',
+      '--outdir',
+      output,
+    ], preload)
     expect(result.status).not.toBe(0)
     expect(result.json.diagnostic).toMatchObject({ code: 'io', field: 'sample.write' })
     expect(readFileSync(join(dir, 'old.html'), 'utf8')).toBe('旧成功样本')
@@ -141,8 +217,20 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
     const preload = join(dir, 'waiting.mjs')
     writeFileSync(preload, 'globalThis.fetch = async () => { process.stderr.write("WAITING\\n"); return new Promise(() => {}); };')
     const output = join(dir, 'records')
-    const command = args(['run', 'fqsk', 'getBook', JSON.stringify({ bookUrl }), '--network', '--record', '--outdir', output], preload)
-    const child = spawn(process.execPath, command, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    const command = args([
+      'run',
+      'fqsk',
+      'getBook',
+      JSON.stringify({ bookUrl }),
+      '--network',
+      '--record',
+      '--outdir',
+      output,
+    ], preload)
+    const child = spawn(process.execPath, command, {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', (data) => {

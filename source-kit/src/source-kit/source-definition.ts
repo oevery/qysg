@@ -32,7 +32,9 @@ const renamedOperations = new Map<string, keyof SourceMethods>([
 
 export class SourceDefinitionError extends Error {
   constructor(readonly sourceId: string, readonly field: string, readonly replacement?: string) {
-    super(`${sourceId}: ${field}${replacement ? `，请使用 ${replacement}` : ' 无效或不受支持'}`)
+    super(`${sourceId}: ${field}${replacement
+      ? `，请使用 ${replacement}`
+      : ' 无效或不受支持'}`)
     this.name = 'SourceDefinitionError'
   }
 }

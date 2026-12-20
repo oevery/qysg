@@ -14,7 +14,12 @@ function parseBooks(document: Q, ctx: SourceContext): Book[] {
       tocUrl: bookUrl,
       latestChapterTitle: item.find('.cat a').text(),
     }
-  }, { container: '.content', items: '.bookbox', containerField: 'books.list', invalid: 'skip' })
+  }, {
+    container: '.content',
+    items: '.bookbox',
+    containerField: 'books.list',
+    invalid: 'skip',
+  })
 }
 
 export default defineSource({
@@ -59,7 +64,12 @@ export default defineSource({
 
     async getChapters(ctx, { tocUrl }) {
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
-      return extractChapters(ctx, document, { baseUrl, container: '#list-chapterAll', items: '#list-chapterAll dd a', validation: 'links' })
+      return extractChapters(ctx, document, {
+        baseUrl,
+        container: '#list-chapterAll',
+        items: '#list-chapterAll dd a',
+        validation: 'links',
+      })
     },
 
     async getContent(ctx, { chapterId: url }) {
@@ -100,7 +110,10 @@ export default defineSource({
         ['午夜', `${baseUrl}/quanben/sort/9/{{page}}/`],
       ])
 
-      const finds = [...kinds, ...kindsWanJie]
+      const finds = [
+        ...kinds,
+        ...kindsWanJie,
+      ]
       return finds
     },
 

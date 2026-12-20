@@ -9,7 +9,15 @@ export function contentIsFailure(document: Q, text: string): boolean {
 const CRLF = '\r\n'
 const DOUBLE_CRLF = '\r\n\r\n'
 
-const CONTENT_SKIP_TAGS = new Set(['script', 'style', 'nav', 'footer', 'header', 'iframe', 'noscript'])
+const CONTENT_SKIP_TAGS = new Set([
+  'script',
+  'style',
+  'nav',
+  'footer',
+  'header',
+  'iframe',
+  'noscript',
+])
 const RE_CONTENT_SKIP_CLASS = /\b(?:ad|ads|advert|nav|sidebar|footer|header|menu|toolbar)\b/i
 const RE_CONTENT_AD_TEXT = /(?:收藏|永久|地址|网址|书签|请记住|最新|访问|发布)[^\n]{0,20}[a-z\d][-a-z\d]*\.[a-z]{2,}/i
 
@@ -53,7 +61,9 @@ interface ExtractContentOptions {
  * @returns 提取后的纯文本内容，段落之间以双换行分隔，图片以特定格式表示
  */
 export function extractContent(container: Q | Element, opts: ExtractContentOptions = { sanitize: false }): string {
-  const el = 'raw' in container ? container.raw : container
+  const el = 'raw' in container
+    ? container.raw
+    : container
   if (!el)
     return ''
 
@@ -112,7 +122,9 @@ export function readContent(
   container: Q | string,
   options: ExtractContentOptions & { exclude?: string } = {},
 ): string {
-  const contentNode = typeof container === 'string' ? document.find(container) : container
+  const contentNode = typeof container === 'string'
+    ? document.find(container)
+    : container
   let element = contentNode.raw
   if (element && options.exclude) {
     element = element.cloneNode(true) as Element

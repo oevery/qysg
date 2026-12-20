@@ -14,7 +14,9 @@ export function formatDateTime(value?: string | null, precision: 'date' | 'minut
     return ''
   if (!match[2] || precision === 'date')
     return match[1]
-  const seconds = precision === 'second' && match[4] ? `:${match[4]}` : ''
+  const seconds = precision === 'second' && match[4]
+    ? `:${match[4]}`
+    : ''
   return `${match[1]} ${match[2]}:${match[3]}${seconds}`
 }
 
@@ -26,7 +28,9 @@ function count(value?: number | null): value is number {
 export function formatWordCount(value?: number | null, compact = false) {
   if (!count(value))
     return ''
-  return compact && value >= 10000 ? `${Math.round(value / 1000) / 10} 万字` : `${value.toLocaleString('en-US')} 字`
+  return compact && value >= 10000
+    ? `${Math.round(value / 1000) / 10} 万字`
+    : `${value.toLocaleString('en-US')} 字`
 }
 
 /** 跳过空项，用间隔号组合单行信息。 */
@@ -36,7 +40,14 @@ export function formatMeta(values: (string | number | undefined | null)[]) {
 
 /** 构造 App 原生目录小标题。 */
 export function chapterTag(input: { wordCount?: number, publishedAt?: string, volume?: string, commentCount?: number }) {
-  return formatMeta([input.volume, formatWordCount(input.wordCount), formatDateTime(input.publishedAt), count(input.commentCount) ? `${input.commentCount} 条章评` : ''])
+  return formatMeta([
+    input.volume,
+    formatWordCount(input.wordCount),
+    formatDateTime(input.publishedAt),
+    count(input.commentCount)
+      ? `${input.commentCount} 条章评`
+      : '',
+  ])
 }
 
 /** 指向 source.actions 的可缓存点击动作。仅传公开标识，参数会存入正文。 */
@@ -53,15 +64,21 @@ interface CommentAction {
 
 /** 行内原生气泡。未知数量时省略。 */
 export function commentBubble(options: CommentAction) {
-  return count(options.count) ? contentImage({ url: `dp:${options.count}`, js: options.action }) : ''
+  return count(options.count)
+    ? contentImage({ url: `dp:${options.count}`, js: options.action })
+    : ''
 }
 
 /** 独占一行的章末按钮。传入 await ctx.screenWidth() 补偿宽屏等比放大。 */
 export function chapterComments(options: CommentAction & { width?: number }) {
   if (!count(options.count))
     return ''
-  const label = options.count > 9999 ? '9999+' : String(options.count)
-  const width = options.width && Number.isFinite(options.width) ? Math.max(320, Math.round(options.width)) : 360
+  const label = options.count > 9999
+    ? '9999+'
+    : String(options.count)
+  const width = options.width && Number.isFinite(options.width)
+    ? Math.max(320, Math.round(options.width))
+    : 360
   // 只扩展透明画布。中文使用字符引用，让 btoa 的输入保持 ASCII。
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="46" viewBox="0 0 ${width} 46">
 <g transform="translate(${(width - 136) / 2} 6)">
@@ -85,30 +102,49 @@ export function bookIntro(input: {
   actions?: (CommentAction & { label: string })[]
 }) {
   const date = formatDateTime(input.updatedAt)
-  const update = formatMeta([date && `<b>更新</b>&ensp;${date}`, count(input.chapterCount) ? `共 ${input.chapterCount} 章` : ''])
-  const metadata = [update, escape(formatMeta(input.meta ?? []))].filter(Boolean).join('<br>')
+  const update = formatMeta([
+    date && `<b>更新</b>&ensp;${date}`,
+    count(input.chapterCount)
+      ? `共 ${input.chapterCount} 章`
+      : '',
+  ])
+  const metadata = [
+    update,
+    escape(formatMeta(input.meta ?? [])),
+  ].filter(Boolean).join('<br>')
   const summary = escape(cleanText(input.summary)).replace(/\n/g, '<br>')
   const fields = input.fields?.filter(item => item.label.trim() && item.value.trim())
     .map(item => inlineItem(item.value, item.url, item.label))
     .join('　')
   const tags = input.tags?.filter(item => item.label.trim())
-    .map((item, index) => inlineItem(item.label, item.url, index === 0 ? '标签' : undefined))
+    .map((item, index) => inlineItem(item.label, item.url, index === 0
+      ? '标签'
+      : undefined))
     .join(' ')
   const details = [fields, tags && `<div style="word-spacing:0.25em">${tags}</div>`].join('')
   const buttons = input.actions?.map((item) => {
-    const label = formatMeta([escape(item.label), count(item.count) ? item.count : ''])
+    const label = formatMeta([
+      escape(item.label),
+      count(item.count)
+        ? item.count
+        : '',
+    ])
     return `<button>${label} @onclick:${item.action}</button>`
   }).join(' ')
   const parts: string[] = []
   function group(content: string, color?: string) {
     if (!content)
       return
-    const inset = color ? `border-left:3px solid ${color};padding-left:10px;line-height:1.6;` : 'padding-left:13px;'
+    const inset = color
+      ? `border-left:3px solid ${color};padding-left:10px;line-height:1.6;`
+      : 'padding-left:13px;'
     parts.push(`<div style="${inset}${parts.length ? 'margin-top:12px' : ''}">${content}</div>`)
   }
   group(metadata, '#38A3E8')
   group(summary, '#20B89A')
   group(details, '#E9A23B')
   group(buttons ?? '')
-  return { html: parts.join('') }
+  return {
+    html: parts.join(''),
+  }
 }

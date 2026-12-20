@@ -12,7 +12,9 @@ export class RequestOptionsError extends Error {
 }
 
 export function parameterPairs(parameters: HttpParameters): readonly (readonly [string, string | number | boolean | undefined])[] {
-  return Array.isArray(parameters) ? parameters : Object.entries(parameters)
+  return Array.isArray(parameters)
+    ? parameters
+    : Object.entries(parameters)
 }
 
 function encodeParameters(parameters: HttpParameters, encode: (value: string) => string) {
@@ -38,11 +40,17 @@ export function withQuery(url: string, parameters: HttpParameters) {
   if (!query)
     return url
   const fragmentIndex = url.indexOf('#')
-  const base = fragmentIndex < 0 ? url : url.slice(0, fragmentIndex)
-  const fragment = fragmentIndex < 0 ? '' : url.slice(fragmentIndex)
+  const base = fragmentIndex < 0
+    ? url
+    : url.slice(0, fragmentIndex)
+  const fragment = fragmentIndex < 0
+    ? ''
+    : url.slice(fragmentIndex)
   if (!base.includes('?'))
     return `${base}?${query}${fragment}`
-  const separator = base.endsWith('?') || base.endsWith('&') ? '' : '&'
+  const separator = base.endsWith('?') || base.endsWith('&')
+    ? ''
+    : '&'
   return `${base}${separator}${query}${fragment}`
 }
 
@@ -65,17 +73,31 @@ export function prepareRequest(method: HttpMethod, url: string, options: HttpOpt
   }
   if ((form !== undefined && transport.body !== undefined) || (form === undefined && formEncoding !== undefined))
     throw new RequestOptionsError('request.form')
-  if (method !== 'post' && (form !== undefined || transport.body !== undefined || transport.dynamicBody !== undefined))
-    throw new RequestOptionsError(form === undefined ? 'request.body' : 'request.form')
+  if (method !== 'post' && (form !== undefined || transport.body !== undefined || transport.dynamicBody !== undefined)) {
+    throw new RequestOptionsError(form === undefined
+      ? 'request.body'
+      : 'request.form')
+  }
   if (formEncoding !== undefined && formEncoding !== 'utf-8' && formEncoding !== 'gbk')
     throw new RequestOptionsError('request.formEncoding')
-  if (form !== undefined)
-    transport.body = encodeParameters(form, formEncoding === 'gbk' ? percentEncodeGBK : encodeURIComponent)
+  if (form !== undefined) {
+    transport.body = encodeParameters(form, formEncoding === 'gbk'
+      ? percentEncodeGBK
+      : encodeURIComponent)
+  }
   if ((form !== undefined || json !== undefined) && transport.contentType === undefined
     && !Object.keys(transport.headers ?? {}).some(key => key.toLowerCase() === 'content-type')) {
-    transport.contentType = form !== undefined ? FORM_CONTENT_TYPE : 'application/json; charset=utf-8'
+    transport.contentType = form !== undefined
+      ? FORM_CONTENT_TYPE
+      : 'application/json; charset=utf-8'
   }
-  return { url: query ? withQuery(url, query) : url, transport, throwOnHttpError }
+  return {
+    url: query
+      ? withQuery(url, query)
+      : url,
+    transport,
+    throwOnHttpError,
+  }
 }
 
 export function normalizeHeaders(input: HttpHeaders = {}, defaults?: Record<string, string>) {
@@ -99,7 +121,9 @@ export function requestHeaders(url: string, opts: TransportOptions, post: boolea
     headers.origin ??= parsed.origin
     headers.referer ??= `${parsed.origin}/`
   }
-  const contentType = post ? opts.contentType ?? headers['content-type'] ?? '' : ''
+  const contentType = post
+    ? opts.contentType ?? headers['content-type'] ?? ''
+    : ''
   if (post && (opts.contentType !== undefined || 'content-type' in headers))
     headers['content-type'] = contentType
   return { headers, contentType }

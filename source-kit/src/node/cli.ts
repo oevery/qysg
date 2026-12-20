@@ -26,9 +26,20 @@ const help = {
     verify: 'source verify <id> [--scenario 文件（可重复）] [--require-evidence] [--details]',
   },
   operations: commandOperations,
-  budget: { requestMs: 10000, operationMs: 30000, maxPages: 100, flags: ['--request-ms', '--operation-ms', '--max-pages'] },
+  budget: {
+    requestMs: 10000,
+    operationMs: 30000,
+    maxPages: 100,
+    flags: ['--request-ms', '--operation-ms', '--max-pages'],
+  },
   exits: { success: 0, failedOrIncomplete: 1, cancelled: 130 },
-  notes: ['run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。', 'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。', '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。', 'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。', 'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果和 verify 失败的位置。'],
+  notes: [
+    'run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。',
+    'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。',
+    '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。',
+    'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。',
+    'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果和 verify 失败的位置。',
+  ],
 }
 
 /** 参数、JSON 与退出码属于入口；业务调用既有服务。 */
@@ -38,61 +49,116 @@ export async function operationMain(argv: string[], recording = false) {
   process.once('SIGINT', cancel)
   let field = 'cli.input'
   try {
-    const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-      'scenario': { type: 'string', multiple: true },
-      'outdir': { type: 'string' },
-      'record': { type: 'boolean' },
-      'network': { type: 'boolean' },
-      'details': { type: 'boolean' },
-      'request-ms': { type: 'string' },
-      'operation-ms': { type: 'string' },
-      'max-pages': { type: 'string' },
-      'help': { type: 'boolean' },
-      'json': { type: 'boolean' },
-      'name': { type: 'string' },
-      'url': { type: 'string' },
-      'method': { type: 'string' },
-      'find': { type: 'boolean' },
-      'no-find': { type: 'boolean' },
-      'login': { type: 'boolean' },
-      'no-login': { type: 'boolean' },
-      'preview': { type: 'boolean' },
-      'source-id': { type: 'string' },
-      'status': { type: 'string' },
-      'charset': { type: 'string' },
-      'captured-at': { type: 'string' },
-      'format': { type: 'string' },
-      'require-evidence': { type: 'boolean' },
-    } })
+    const { values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        'scenario': { type: 'string', multiple: true },
+        'outdir': { type: 'string' },
+        'record': { type: 'boolean' },
+        'network': { type: 'boolean' },
+        'details': { type: 'boolean' },
+        'request-ms': { type: 'string' },
+        'operation-ms': { type: 'string' },
+        'max-pages': { type: 'string' },
+        'help': { type: 'boolean' },
+        'json': { type: 'boolean' },
+        'name': { type: 'string' },
+        'url': { type: 'string' },
+        'method': { type: 'string' },
+        'find': { type: 'boolean' },
+        'no-find': { type: 'boolean' },
+        'login': { type: 'boolean' },
+        'no-login': { type: 'boolean' },
+        'preview': { type: 'boolean' },
+        'source-id': { type: 'string' },
+        'status': { type: 'string' },
+        'charset': { type: 'string' },
+        'captured-at': { type: 'string' },
+        'format': { type: 'string' },
+        'require-evidence': { type: 'boolean' },
+      },
+    })
     const [command, id, name, encoded] = positionals
     if (values.help || command === 'help' || (!command && !recording)) {
       process.stdout.write(`${JSON.stringify(help)}\n`)
       return
     }
     const budgetFlags = ['request-ms', 'operation-ms', 'max-pages']
-    const executionFlags = ['scenario', 'network', 'record', 'outdir', 'details', ...budgetFlags]
+    const executionFlags = [
+      'scenario',
+      'network',
+      'record',
+      'outdir',
+      'details',
+      ...budgetFlags,
+    ]
     const allowed = recording
       ? ['outdir', ...budgetFlags]
       : {
-          new: ['name', 'url', 'method', 'find', 'no-find', 'login', 'no-login', 'preview', 'outdir'],
-          import: ['format', 'outdir', 'source-id', 'url', 'status', 'charset', 'captured-at'],
+          new: [
+            'name',
+            'url',
+            'method',
+            'find',
+            'no-find',
+            'login',
+            'no-login',
+            'preview',
+            'outdir',
+          ],
+          import: [
+            'format',
+            'outdir',
+            'source-id',
+            'url',
+            'status',
+            'charset',
+            'captured-at',
+          ],
           fixture: ['name', 'preview', 'outdir'],
           run: executionFlags,
           replay: ['details', ...budgetFlags],
           record: executionFlags,
-          verify: ['scenario', 'details', 'require-evidence', ...budgetFlags],
+          verify: [
+            'scenario',
+            'details',
+            'require-evidence',
+            ...budgetFlags,
+          ],
         }[command]
     if (!allowed || Object.keys(values).some(key => !['json', ...allowed].includes(key)))
       throw new Error('该命令不支持此选项')
-    if (positionals.length > (recording ? 1 : ['run', 'record'].includes(command) ? 4 : 2))
+    if (positionals.length > (recording
+      ? 1
+      : ['run', 'record'].includes(command)
+          ? 4
+          : 2)) {
       throw new Error('多余参数')
+    }
     for (const flag of budgetFlags) {
       if (values[flag] !== undefined && (!Number.isInteger(Number(values[flag])) || Number(values[flag]) <= 0 || Number(values[flag]) > 2147483647))
         throw new Error('预算必须为可用的正整数')
     }
     const usesTransport = recording || ['verify', 'run', 'record', 'replay'].includes(command)
-    const defaultUA = usesTransport ? await loadDefaultUserAgent() : undefined
-    const options = { defaultUA, signal: controller.signal, details: values.details, network: recording || values.network === true, requestMs: values['request-ms'] === undefined ? undefined : Number(values['request-ms']), operationMs: values['operation-ms'] === undefined ? undefined : Number(values['operation-ms']), maxPages: values['max-pages'] === undefined ? undefined : Number(values['max-pages']) }
+    const defaultUA = usesTransport
+      ? await loadDefaultUserAgent()
+      : undefined
+    const options = {
+      defaultUA,
+      signal: controller.signal,
+      details: values.details,
+      network: recording || values.network === true,
+      requestMs: values['request-ms'] === undefined
+        ? undefined
+        : Number(values['request-ms']),
+      operationMs: values['operation-ms'] === undefined
+        ? undefined
+        : Number(values['operation-ms']),
+      maxPages: values['max-pages'] === undefined
+        ? undefined
+        : Number(values['max-pages']),
+    }
     if (recording) {
       const records = await recordSources(positionals[0], { ...options, outputDir: values.outdir })
       process.stdout.write(`${JSON.stringify({ version: 1, records })}\n`)
@@ -103,18 +169,42 @@ export async function operationMain(argv: string[], recording = false) {
     if (command === 'new') {
       if ((values.find && values['no-find']) || (values.login && values['no-login']))
         throw new Error('能力选项冲突')
-      const input = { id: id ?? '', name: values.name ?? '', baseUrl: (values.url ?? '').replace(/\/+$/, ''), searchMethod: (values.method ?? 'GET').toUpperCase() as 'GET' | 'POST', hasFind: !values['no-find'], hasLogin: values.login === true }
+      const input = {
+        id: id ?? '',
+        name: values.name ?? '',
+        baseUrl: (values.url ?? '').replace(/\/+$/, ''),
+        searchMethod: (values.method ?? 'GET').toUpperCase() as 'GET' | 'POST',
+        hasFind: !values['no-find'],
+        hasLogin: values.login === true,
+      }
       const content = generateTemplate(input)
-      const path = values.preview ? resolve(values.outdir ?? SOURCES_DIR, `${input.id}.ts`) : writeSource(input, values.outdir)
-      process.stdout.write(`${JSON.stringify({ version: 1, sourceId: input.id, status: values.preview ? 'preview' : 'created', path, ...(values.preview ? { content } : {}) })}\n`)
+      const path = values.preview
+        ? resolve(values.outdir ?? SOURCES_DIR, `${input.id}.ts`)
+        : writeSource(input, values.outdir)
+      process.stdout.write(`${JSON.stringify({
+        version: 1,
+        sourceId: input.id,
+        status: values.preview ? 'preview' : 'created',
+        path,
+        ...(values.preview
+          ? { content }
+          : {}),
+      })}\n`)
       return
     }
     if (command === 'import') {
       if (!id)
         throw new Error('缺少待导入文件')
       if (values.format === 'evidence') {
-        if (['source-id', 'url', 'status', 'charset', 'captured-at'].some(key => values[key] !== undefined))
+        if ([
+          'source-id',
+          'url',
+          'status',
+          'charset',
+          'captured-at',
+        ].some(key => values[key] !== undefined)) {
           throw new Error('证据元数据以清单为准')
+        }
         field = 'evidence.import'
         process.stdout.write(`${JSON.stringify(importEvidence(id, values.outdir))}\n`)
         return
@@ -127,7 +217,15 @@ export async function operationMain(argv: string[], recording = false) {
       if (values['captured-at'] !== undefined && !Number.isFinite(Date.parse(values['captured-at'])))
         throw new Error('无效采集时间')
       field = 'sample.import'
-      const path = importSample(id, values.outdir, { sourceId: values['source-id'], url: values.url, statusCode: values.status === undefined ? undefined : Number(values.status), charset: values.charset, capturedAt: values['captured-at'] })
+      const path = importSample(id, values.outdir, {
+        sourceId: values['source-id'],
+        url: values.url,
+        statusCode: values.status === undefined
+          ? undefined
+          : Number(values.status),
+        charset: values.charset,
+        capturedAt: values['captured-at'],
+      })
       process.stdout.write(`${JSON.stringify({ version: 1, status: 'candidate', path })}\n`)
       return
     }
@@ -143,7 +241,12 @@ export async function operationMain(argv: string[], recording = false) {
       if (!id)
         throw new Error('缺少源 ID')
       field = 'verify'
-      const result = await verifySource(id, { ...options, scenarioFiles: values.scenario, details: values.details, requireEvidence: values['require-evidence'] })
+      const result = await verifySource(id, {
+        ...options,
+        scenarioFiles: values.scenario,
+        details: values.details,
+        requireEvidence: values['require-evidence'],
+      })
       process.stdout.write(`${JSON.stringify(result)}\n`)
       if (result.status !== 'passed')
         process.exitCode = controller.signal.aborted ? 130 : 1
@@ -191,18 +294,42 @@ export async function operationMain(argv: string[], recording = false) {
     else {
       result = await runSource(source, operation, args, { ...options, scenario })
     }
-    process.stdout.write(`${JSON.stringify({ ...summarizeRun(result), ...(values.details ? { data: result.data } : {}), path })}\n`)
+    process.stdout.write(`${JSON.stringify({
+      ...summarizeRun(result),
+      ...(values.details
+        ? { data: result.data }
+        : {}),
+      path,
+    })}\n`)
     if (result.status === 'failed')
       process.exitCode = controller.signal.aborted ? 130 : 1
   }
   catch (error) {
-    const code = controller.signal.aborted ? 'cancelled' : typeof error?.code === 'string' && ['EACCES', 'EPERM', 'ENOENT', 'EEXIST', 'ENOTDIR'].includes(error.code) ? 'io' : 'operation'
+    const code = controller.signal.aborted
+      ? 'cancelled'
+      : typeof error?.code === 'string' && [
+        'EACCES',
+        'EPERM',
+        'ENOENT',
+        'EEXIST',
+        'ENOTDIR',
+      ].includes(error.code)
+        ? 'io'
+        : 'operation'
     const invalidDefinition = error instanceof SourceDefinitionError
-    process.stdout.write(`${JSON.stringify({ version: 1, status: 'failed', diagnostic: {
-      code,
-      field: invalidDefinition || error instanceof GenerationError || error instanceof EvidenceError || error instanceof ProjectConfigError || error instanceof OperationInputError ? error.field : field,
-      ...(invalidDefinition ? { sourceId: error.sourceId, replacement: error.replacement } : {}),
-    } })}\n`)
+    process.stdout.write(`${JSON.stringify({
+      version: 1,
+      status: 'failed',
+      diagnostic: {
+        code,
+        field: invalidDefinition || error instanceof GenerationError || error instanceof EvidenceError || error instanceof ProjectConfigError || error instanceof OperationInputError
+          ? error.field
+          : field,
+        ...(invalidDefinition
+          ? { sourceId: error.sourceId, replacement: error.replacement }
+          : {}),
+      },
+    })}\n`)
     process.stderr.write('操作失败。请查看 diagnostic.field，或运行 qysg source help 查看命令和输入。\n')
     process.exitCode = controller.signal.aborted ? 130 : 1
   }

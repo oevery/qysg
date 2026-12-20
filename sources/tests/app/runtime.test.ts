@@ -15,7 +15,9 @@ describe('源契约与 App 适配', () => {
   it('具名调试仅在真实安装边界映射数字，不推断或新增调试输出', async () => {
     const dom = new Window()
     const callHandler = vi.fn().mockResolvedValue(null)
-    const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
+    const target: Record<string, any> = {
+      flutter_inappwebview: { callHandler },
+    }
     vi.stubGlobal('document', dom.document)
     vi.stubGlobal('window', target)
     try {
@@ -31,7 +33,18 @@ describe('源契约与 App 适配', () => {
           },
           async getBook(ctx, { bookUrl }) {
             ctx.parsePage('<p>未指定调试</p>')
-            return { bookUrl, name: '无调试', author: '', kind: '', coverUrl: '', intro: '', tocUrl: bookUrl, wordCount: '', type: '0', latestChapterTitle: '' }
+            return {
+              bookUrl,
+              name: '无调试',
+              author: '',
+              kind: '',
+              coverUrl: '',
+              intro: '',
+              tocUrl: bookUrl,
+              wordCount: '',
+              type: '0',
+              latestChapterTitle: '',
+            }
           },
         },
       }))
@@ -59,12 +72,22 @@ describe('源契约与 App 适配', () => {
       'await import("../source-kit/src/app/bridge.ts");',
       'if (keys.some((key, index) => globalThis[key] !== before[index])) throw new Error("unexpected globals");',
     ].join('\n')
-    const result = runNode(['--import', 'tsx', '--input-type=module', '-e', script], new URL('../../', import.meta.url), 10000)
+    const result = runNode([
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      script,
+    ], new URL('../../', import.meta.url), 10000)
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
   }, 15000)
 
   it('正式适配透传 search env、chapter bookurl、content bookurl/index', async () => {
-    const target: Record<string, any> = { flutter_inappwebview: { callHandler: vi.fn().mockResolvedValue(null) } }
+    const target: Record<string, any> = {
+      flutter_inappwebview: {
+        callHandler: vi.fn().mockResolvedValue(null),
+      },
+    }
     vi.stubGlobal('window', target)
     const seen: unknown[] = []
     installApp(defineSource({
@@ -84,42 +107,90 @@ describe('源契约与 App 适配', () => {
     expect(await target.search('key', 2, 'unknown-env')).toBe('[]')
     expect(await target.chapter('toc', 'book')).toBe('[]')
     expect(await target.content('chapter', 'book', 7)).toBe('{"chapterId":"chapter","bookUrl":"book","index":7}')
-    expect(seen).toEqual([{ keyword: 'key', page: 2, env: 'unknown-env' }, { tocUrl: 'toc', bookUrl: 'book' }])
+    expect(seen).toEqual([
+      { keyword: 'key', page: 2, env: 'unknown-env' },
+      { tocUrl: 'toc', bookUrl: 'book' },
+    ])
   })
 
   it('内部模型保留源级帮助和 CookieJar 设置', async () => {
     const atReady: unknown[] = []
     const target: Record<string, any> = {
-      flutter_inappwebview: { callHandler: vi.fn(async (name, enabled) => {
-        if (name === 'CookieJar')
-          atReady.push([enabled, await target.gethelp()])
-      }) },
+      flutter_inappwebview: {
+        callHandler: vi.fn(async (name, enabled) => {
+          if (name === 'CookieJar')
+            atReady.push([enabled, await target.gethelp()])
+        }),
+      },
     }
     vi.stubGlobal('window', target)
-    installApp(defineSource({ ...meta, cookieJar: false, operations: { getHelp: () => '源帮助' } }))
+    installApp(defineSource({
+      ...meta,
+      cookieJar: false,
+      operations: {
+        getHelp: () => '源帮助',
+      },
+    }))
     expect(await target.gethelp()).toBe('源帮助')
-    expect(atReady).toEqual([[false, '源帮助']])
+    expect(atReady).toEqual([
+      [false, '源帮助'],
+    ])
   })
 
   it('允许读取完整重定向响应，缺失 HTTP 字段时仍报告响应错误', async () => {
-    const redirect = { data: '', statusCode: 302, headers: { location: ['/next'] }, body: 'AA==', method: 'get', statusMessage: '' }
-    const responses = [redirect, { ...redirect, body: undefined }, { ...redirect, headers: { location: '/next' } }]
-    const callHandler = vi.fn(async (handler: string, ..._args: unknown[]) => handler === 'http' ? responses.shift() : null)
-    const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
-    vi.stubGlobal('window', target)
-    installApp(defineSource({ ...meta, operations: {
-      async getContent(ctx, { chapterId }) {
-        const response = await ctx.http.get(chapterId, { followRedirects: false, throwOnHttpError: false })
-        return `${response.headers.location[0]}|${response.bodyBase64}`
+    const redirect = {
+      data: '',
+      statusCode: 302,
+      headers: {
+        location: ['/next'],
       },
-    } }))
+      body: 'AA==',
+      method: 'get',
+      statusMessage: '',
+    }
+    const responses = [
+      redirect,
+      { ...redirect, body: undefined },
+      {
+        ...redirect,
+        headers: { location: '/next' },
+      },
+    ]
+    const callHandler = vi.fn(async (handler: string, ..._args: unknown[]) => handler === 'http'
+      ? responses.shift()
+      : null)
+    const target: Record<string, any> = {
+      flutter_inappwebview: { callHandler },
+    }
+    vi.stubGlobal('window', target)
+    installApp(defineSource({
+      ...meta,
+      operations: {
+        async getContent(ctx, { chapterId }) {
+          const response = await ctx.http.get(chapterId, { followRedirects: false, throwOnHttpError: false })
+          return `${response.headers.location[0]}|${response.bodyBase64}`
+        },
+      },
+    }))
     const url = 'https://example.com/read'
     expect(await target.content(url)).toBe('/next|AA==')
     expect(await target.content(url)).toBe('')
     expect(await target.content(url)).toBe('')
     expect(callHandler.mock.calls.filter(([handler]) => handler === 'log').map(([, diagnostic]) => JSON.parse(diagnostic))).toEqual([
-      { code: 'response', field: 'response.metadata', sourceId: 'contract', operation: 'content', requestId: 2 },
-      { code: 'response', field: 'response.metadata', sourceId: 'contract', operation: 'content', requestId: 3 },
+      {
+        code: 'response',
+        field: 'response.metadata',
+        sourceId: 'contract',
+        operation: 'content',
+        requestId: 2,
+      },
+      {
+        code: 'response',
+        field: 'response.metadata',
+        sourceId: 'contract',
+        operation: 'content',
+        requestId: 3,
+      },
     ])
   })
 })

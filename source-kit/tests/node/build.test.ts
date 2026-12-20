@@ -20,7 +20,12 @@ afterAll(() => fixtures.cleanup())
 function source(id: string, overrides: Record<string, unknown> = {}) {
   return `import { defineSource } from '@oevery/qysg-source-kit'
 export default defineSource({
-  ...${JSON.stringify({ id, name: id, url: `https://${id}.example/`, ...overrides })},
+  ...${JSON.stringify({
+    id,
+    name: id,
+    url: `https://${id}.example/`,
+    ...overrides,
+  })},
   operations: { async search() { throw new Error('构建不能执行源操作') } },
 })
 `
@@ -28,7 +33,12 @@ export default defineSource({
 
 function sandbox({ previous = true, directories = projects } = {}) {
   const project = directories.create()
-  copyTestProject(project, ['src', 'qysg.config.ts', 'package.json', 'tsconfig.json'], true)
+  copyTestProject(project, [
+    'src',
+    'qysg.config.ts',
+    'package.json',
+    'tsconfig.json',
+  ], true)
   rmSync(join(project, 'src'), { recursive: true })
   mkdirSync(join(project, 'src'))
   writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha'))
@@ -104,7 +114,12 @@ syncBuiltinESMExports();
 `)
     imports.push('--import', preload)
   }
-  const result = runNode([...imports, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs', 'build', ...options.args ?? []], project, buildTimeout)
+  const result = runNode([
+    ...imports,
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    'build',
+    ...options.args ?? [],
+  ], project, buildTimeout)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
@@ -150,7 +165,9 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       renameSync(seeds, shared)
       symlinkSync(shared, seeds)
     }
-    writeFileSync(join(project, 'src', 'alpha.ts'), kind === '内嵌种子' ? source('alpha', { testSeeds: {} }) : usesSeed)
+    writeFileSync(join(project, 'src', 'alpha.ts'), kind === '内嵌种子'
+      ? source('alpha', { testSeeds: {} })
+      : usesSeed)
     const result = build(project)
     expect(result.status, result.log).toBe(1)
     expect(result.log).toContain(diagnostic)
@@ -238,26 +255,30 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     const mount = (id: string) => {
       const html = readFileSync(join(output, 'html', `${id}.html`), 'utf8')
       const scope = createContext({
-        window: { flutter_inappwebview: { async callHandler(name: string, ...args: string[]) {
-          if (name === 'log') {
-            diagnostics.push(args[0])
-            return
-          }
-          calls.push([name, ...args])
-          switch (name) {
-            case 'cache.get': return loginInfo
-            case 'cookie.get': return 'a=1; b=2'
-            case 'cookie.getCookie': return '2'
-            case 'cookie.remove':
-              if (failCookie)
-                throw new Error('private cookie failure')
-              return null
-            case 'openurl': return true
-            case 'startBrowser': return '<p>浏览器</p>'
-            case 'webview': return `${url}result`
-            default: return null
-          }
-        } } },
+        window: {
+          flutter_inappwebview: {
+            async callHandler(name: string, ...args: string[]) {
+              if (name === 'log') {
+                diagnostics.push(args[0])
+                return
+              }
+              calls.push([name, ...args])
+              switch (name) {
+                case 'cache.get': return loginInfo
+                case 'cookie.get': return 'a=1; b=2'
+                case 'cookie.getCookie': return '2'
+                case 'cookie.remove':
+                  if (failCookie)
+                    throw new Error('private cookie failure')
+                  return null
+                case 'openurl': return true
+                case 'startBrowser': return '<p>浏览器</p>'
+                case 'webview': return `${url}result`
+                default: return null
+              }
+            },
+          },
+        },
       })
       runInContext(html.split('<script>')[1].split('</script>')[0], scope)
       return runInContext('window', scope)
@@ -282,8 +303,22 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       ['cookie.remove', url],
       ['openurl', url, 'text/plain'],
       ['startBrowser', url, '网页', '{}'],
-      ['startBrowserWithShouldOverrideUrlLoading', url, '拦截', '{"Referer":"https://alpha.example/"}'],
-      ['webview', url, 'read()', '<p>页面</p>', 'a=1', '{"Referer":"https://alpha.example/"}', 'result', ''],
+      [
+        'startBrowserWithShouldOverrideUrlLoading',
+        url,
+        '拦截',
+        '{"Referer":"https://alpha.example/"}',
+      ],
+      [
+        'webview',
+        url,
+        'read()',
+        '<p>页面</p>',
+        'a=1',
+        '{"Referer":"https://alpha.example/"}',
+        'result',
+        '',
+      ],
     ])
     expect(await alpha.filter()).toBe(`${url}filter`)
     expect(await alpha.findfilter(`${url}list`)).toBe('data:text/html;base64,PGI+eDwvYj4=')
@@ -304,8 +339,19 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(JSON.parse(await alpha.getfinds())).toEqual([
       { title: '分组', url: '' },
       { title: '榜单', url: `${url}list`, type: 0 },
-      { title: '操作', js: 'open()', type: 0, width: 3 },
-      { title: '网页', url, type: 1, width: 1, useShouldOverrideUrlLoading: true },
+      {
+        title: '操作',
+        js: 'open()',
+        type: 0,
+        width: 3,
+      },
+      {
+        title: '网页',
+        url,
+        type: 1,
+        width: 1,
+        useShouldOverrideUrlLoading: true,
+      },
       { title: '默认网页', url, type: 1 },
     ])
     expect(alpha.decryptImage).toBeUndefined()
@@ -333,12 +379,32 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(await beta.getfinds()).toBe('[]')
     expect(calls).toEqual([])
     expect(diagnostics.map(item => JSON.parse(item))).toEqual([
-      { sourceId: 'alpha', operation: 'login', code: 'parse', field: 'cache.getLoginInfo' },
-      { sourceId: 'alpha', operation: 'login', code: 'transport', field: 'cookie.remove' },
+      {
+        sourceId: 'alpha',
+        operation: 'login',
+        code: 'parse',
+        field: 'cache.getLoginInfo',
+      },
+      {
+        sourceId: 'alpha',
+        operation: 'login',
+        code: 'transport',
+        field: 'cookie.remove',
+      },
       { sourceId: 'alpha', operation: 'shouldOverrideUrlLoading', code: 'parse' },
       { sourceId: 'alpha', operation: 'imagedecrypt', code: 'parse' },
-      { sourceId: 'beta', operation: 'login', code: 'unsupported', field: 'operations.shouldAllowNavigation' },
-      { sourceId: 'beta', operation: 'getfinds', code: 'unsupported', field: 'operations.shouldAllowNavigation' },
+      {
+        sourceId: 'beta',
+        operation: 'login',
+        code: 'unsupported',
+        field: 'operations.shouldAllowNavigation',
+      },
+      {
+        sourceId: 'beta',
+        operation: 'getfinds',
+        code: 'unsupported',
+        field: 'operations.shouldAllowNavigation',
+      },
     ])
   })
 
@@ -367,11 +433,16 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     const result = build(project)
     expect(result.status, result.log).toBe(0)
     const { author, homepage } = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'))
-    for (const [id, expectedAuthor] of [['alpha', '独立作者'], ['beta', author]]) {
+    for (const [id, expectedAuthor] of [
+      ['alpha', '独立作者'],
+      ['beta', author],
+    ]) {
       const [entry] = JSON.parse(readFileSync(join(output, 'json', `${id}.json`), 'utf8'))
       expect(entry.author).toBe(expectedAuthor)
       const html = readFileSync(join(output, 'html', `${id}.html`), 'utf8')
-      const scope = createContext({ window: new EventTarget() })
+      const scope = createContext({
+        window: new EventTarget(),
+      })
       runInContext(html.split('<script>')[1].split('</script>')[0], scope)
       expect(await runInContext('window.gethelp()', scope)).toBe(`作者: ${expectedAuthor} | 主页: ${homepage}`)
     }
@@ -393,7 +464,16 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
   it('元数据安全展示并逐字往返，完整替换旧输出且不发布 testSeeds', async () => {
     const { project, output } = sandbox()
     const special = `中文 & 双引号" 单引号'\n反斜杠\\ <img src=x onerror=alert(1)>`
-    const metadata = { name: special, group: special, author: special, url: 'https://example.com/?a=1&b=2', enabled: false, enabledFind: false, enabledHelp: false, enabledLogin: true }
+    const metadata = {
+      name: special,
+      group: special,
+      author: special,
+      url: 'https://example.com/?a=1&b=2',
+      enabled: false,
+      enabledFind: false,
+      enabledHelp: false,
+      enabledLogin: true,
+    }
     writeFileSync(join(project, 'src', 'alpha.ts'), source('alpha', metadata))
     mkdirSync(join(project, 'tests/seeds'), { recursive: true })
     writeFileSync(join(project, 'tests/seeds/alpha.ts'), `export default { getBook: { bookUrl: 'https://private.example/not-for-release' } }`)
@@ -422,12 +502,18 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     for (const file of ['index.html', 'html/alpha.html']) {
       const html = readFileSync(join(output, file), 'utf8')
       expect(html).not.toContain('private.example')
-      const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
+      const dom = new Window({
+        settings: { enableJavaScriptEvaluation: false },
+      })
       try {
         dom.document.write(html)
         expect(dom.document.querySelector('img')).toBeNull()
-        expect(dom.document.querySelector(file === 'index.html' ? 'h2' : 'h1')?.textContent).toContain(special)
-        const inputs = [...dom.document.querySelectorAll('input')]
+        expect(dom.document.querySelector(file === 'index.html'
+          ? 'h2'
+          : 'h1')?.textContent).toContain(special)
+        const inputs = [
+          ...dom.document.querySelectorAll('input'),
+        ]
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/alpha.json')
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/all.json')
         expect(dom.document.body.textContent).toContain('Asia/Shanghai')
@@ -439,19 +525,34 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
   })
 
   it.each(['index.html', 'html/alpha.html'])('%s 复制完整链接、更新提示计时，失败时支持手动复制', async (file) => {
-    const dom = new Window({ settings: { enableJavaScriptEvaluation: false } })
+    const dom = new Window({
+      settings: { enableJavaScriptEvaluation: false },
+    })
     vi.useFakeTimers()
     try {
       dom.document.write(readFileSync(join(previousOutput, file), 'utf8'))
-      const inputs = [...dom.document.querySelectorAll('input')]
-      const buttons = [...dom.document.querySelectorAll('button')]
+      const inputs = [
+        ...dom.document.querySelectorAll('input'),
+      ]
+      const buttons = [
+        ...dom.document.querySelectorAll('button'),
+      ]
       const status = dom.document.querySelector('[role="status"]')!
       const copied: string[] = []
-      const navigator = { clipboard: { async writeText(value: string) {
-        copied.push(value)
-      } } }
+      const navigator = {
+        clipboard: {
+          async writeText(value: string) {
+            copied.push(value)
+          },
+        },
+      }
       const script = dom.document.querySelector('script[type="text/javascript"]')!.textContent
-      runInContext(script, createContext({ document: dom.document, navigator, setTimeout, clearTimeout }))
+      runInContext(script, createContext({
+        document: dom.document,
+        navigator,
+        setTimeout,
+        clearTimeout,
+      }))
       for (const button of buttons) {
         button.click()
         await vi.advanceTimersByTimeAsync(0)
@@ -498,14 +599,48 @@ export default { id: 'beta', name: 'beta', url: 'https://beta.example/', search:
   })
 
   it.each([
-    ['非法 ID', { id: '../escaped' }, /id 只能/],
-    ['保留 ID', { id: 'all' }, /保留名 all/],
-    ['重复 ID', { id: 'alpha' }, /重复源 id/],
-    ['大小写碰撞', { id: 'ALPHA' }, /重复源 id/],
-    ['文件身份不匹配', { id: 'gamma' }, /身份校验 beta\.ts/],
-    ['缺少名称', { name: '' }, /name 必须/],
-    ['非法布尔字段', { cookieJar: 'false' }, /cookieJar 必须/],
-    ['非法脚本字段', { scripts: [1] }, /scripts 必须/],
+    [
+      '非法 ID',
+      { id: '../escaped' },
+      /id 只能/,
+    ],
+    [
+      '保留 ID',
+      { id: 'all' },
+      /保留名 all/,
+    ],
+    [
+      '重复 ID',
+      { id: 'alpha' },
+      /重复源 id/,
+    ],
+    [
+      '大小写碰撞',
+      { id: 'ALPHA' },
+      /重复源 id/,
+    ],
+    [
+      '文件身份不匹配',
+      { id: 'gamma' },
+      /身份校验 beta\.ts/,
+    ],
+    [
+      '缺少名称',
+      { name: '' },
+      /name 必须/,
+    ],
+    [
+      '非法布尔字段',
+      { cookieJar: 'false' },
+      /cookieJar 必须/,
+    ],
+    [
+      '非法脚本字段',
+      {
+        scripts: [1],
+      },
+      /scripts 必须/,
+    ],
   ] as const)('%s 在写入前失败并保留旧输出', (_, metadata, error) => {
     const { project, output } = sandbox()
     writeFileSync(join(project, 'src', 'beta.ts'), source('beta', metadata))
@@ -656,8 +791,14 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     const actualSources = join(shared, 'site-src')
     const sourceBefore = fingerprint(actualSources)
     const outputBefore = fingerprint(output)
-    const outdir = target === 'same' ? actualSources : target === 'parent' ? shared : join(actualSources, 'output')
-    const result = build(project, { args: ['--outdir', outdir] })
+    const outdir = target === 'same'
+      ? actualSources
+      : target === 'parent'
+        ? shared
+        : join(actualSources, 'output')
+    const result = build(project, {
+      args: ['--outdir', outdir],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(actualSources)).toBe(sourceBefore)
@@ -672,7 +813,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     symlinkSync(join(shared, 'src', 'alpha.ts'), join(project, 'src', 'alpha.ts'))
     const sourceBefore = fingerprint(shared)
     const outputBefore = fingerprint(output)
-    const result = build(project, { args: ['--outdir', shared] })
+    const result = build(project, {
+      args: ['--outdir', shared],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(sourceBefore)
@@ -690,7 +833,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     symlinkSync(seed, link)
     const outputBefore = fingerprint(output)
 
-    const result = build(project, { args: ['--outdir', shared] })
+    const result = build(project, {
+      args: ['--outdir', shared],
+    })
 
     expect(result.status, result.log).toBe(1)
     expect(result.log).toContain('输出路径不能覆盖')
@@ -709,8 +854,14 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
     const outputBefore = fingerprint(output)
-    const outdir = target === 'same' ? actualKit : target === 'parent' ? join(shared, 'src') : join(actualKit, 'output')
-    const result = build(project, { args: ['--outdir', outdir] })
+    const outdir = target === 'same'
+      ? actualKit
+      : target === 'parent'
+        ? join(shared, 'src')
+        : join(actualKit, 'output')
+    const result = build(project, {
+      args: ['--outdir', outdir],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
@@ -727,7 +878,12 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
     const outputBefore = fingerprint(output)
-    const result = build(project, { args: ['--outdir', join(shared, 'src', 'source-kit')] })
+    const result = build(project, {
+      args: [
+        '--outdir',
+        join(shared, 'src', 'source-kit'),
+      ],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
@@ -742,7 +898,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     writeFileSync(join(configDir, 'config.toml'), config)
     const configBefore = fingerprint(configDir)
     const outputBefore = fingerprint(output)
-    const result = build(project, { args: ['--outdir', '.codex'] })
+    const result = build(project, {
+      args: ['--outdir', '.codex'],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(readFileSync(join(configDir, 'config.toml'), 'utf8')).toBe(config)
@@ -754,7 +912,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     const { project, output } = sandbox()
     symlinkSync(output, join(project, 'linked'), 'dir')
     const before = fingerprint(output)
-    const result = build(project, { args: ['--outdir', 'linked'] })
+    const result = build(project, {
+      args: ['--outdir', 'linked'],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径必须为普通目录/)
     expect(fingerprint(output)).toBe(before)
@@ -764,7 +924,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     const { project } = sandbox()
     symlinkSync(project, join(project, 'linked'), 'dir')
     const sourcesBefore = fingerprint(join(project, 'src'))
-    const result = build(project, { args: ['--outdir', outdir] })
+    const result = build(project, {
+      args: ['--outdir', outdir],
+    })
     expect(result.status, result.log).not.toBe(0)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(join(project, 'src'))).toBe(sourcesBefore)

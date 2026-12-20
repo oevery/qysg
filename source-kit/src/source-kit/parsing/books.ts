@@ -41,7 +41,9 @@ export function bookList(
   fields: (item: Q) => Pick<Book, 'name' | 'bookUrl'> & Partial<Book>,
   options: BookListOptions,
 ): Book[] {
-  const scope = options.within === undefined ? document : document.find(options.within)
+  const scope = options.within === undefined
+    ? document
+    : document.find(options.within)
   ctx.require(scope.exists() && (options.container === undefined || document.find(options.container).exists()), options.containerField)
   const result: Book[] = []
   for (const item of scope.findAll(options.items)) {
@@ -57,5 +59,8 @@ export function bookList(
 }
 
 export function findGroup(title: string, entries: readonly (readonly [string, string])[]): Find[] {
-  return [{ kind: 'group', title }, ...entries.map(([title, url]) => ({ kind: 'list' as const, title, url }))]
+  return [
+    { kind: 'group', title },
+    ...entries.map(([title, url]) => ({ kind: 'list' as const, title, url })),
+  ]
 }

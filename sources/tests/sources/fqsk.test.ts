@@ -14,15 +14,27 @@ import { fixture as loadFixture } from './scenarios'
 const { id } = source
 const callHandler = vi.fn()
 const dom = new Window()
-const runtime = createRuntime(source, { transport: new Http(), document: dom.document as unknown as Document })
+const runtime = createRuntime(source, {
+  transport: new Http(),
+  document: dom.document as unknown as Document,
+})
 
 function response(data: string, statusCode = 200) {
-  return { data, statusCode, headers: {}, method: 'get', body: '', statusMessage: '' }
+  return {
+    data,
+    statusCode,
+    headers: {},
+    method: 'get',
+    body: '',
+    statusMessage: '',
+  }
 }
 
 beforeEach(() => {
   callHandler.mockReset()
-  vi.stubGlobal('window', { flutter_inappwebview: { callHandler } })
+  vi.stubGlobal('window', {
+    flutter_inappwebview: { callHandler },
+  })
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -40,7 +52,12 @@ describe('fqsk 内部模型与真实桥接', () => {
   it('搜索样本的独立关键字段与特殊关键词请求', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'search')))
     const books = await runtime.execute('search', { keyword: '中 &+=/#', page: 2, env: '未知环境' })
-    expect(books[0]).toMatchObject({ name: '我的支书生涯', author: 'ageliu', bookUrl: 'https://aabook.xyz/book-15.html', tocUrl: 'https://aabook.xyz/chapterList-15.html' })
+    expect(books[0]).toMatchObject({
+      name: '我的支书生涯',
+      author: 'ageliu',
+      bookUrl: 'https://aabook.xyz/book-15.html',
+      tocUrl: 'https://aabook.xyz/chapterList-15.html',
+    })
     expect(callHandler.mock.calls[0][2]).toBe('https://aabook.xyz/search.html?searchword=%E4%B8%AD%20%26%2B%3D%2F%23&page=2')
   })
 
@@ -57,7 +74,15 @@ describe('fqsk 内部模型与真实桥接', () => {
   it('目录样本保持第一章及连续索引', async () => {
     callHandler.mockResolvedValue(response(loadFixture(id, 'chapter')))
     const chapters = await runtime.execute('getChapters', { tocUrl: seeds.getChapters.tocUrl, bookUrl: seeds.getBook.bookUrl })
-    expect(chapters[0]).toEqual({ name: '第1章 得到时空锁', chapterId: 'https://aabook.xyz/read-462749.html', index: 0, isPay: false, isVip: false, isVolume: false, tag: '' })
+    expect(chapters[0]).toEqual({
+      name: '第1章 得到时空锁',
+      chapterId: 'https://aabook.xyz/read-462749.html',
+      index: 0,
+      isPay: false,
+      isVip: false,
+      isVolume: false,
+      tag: '',
+    })
     expect(chapters.map(chapter => chapter.index)).toEqual(Array.from({ length: chapters.length }, (_, index) => index))
   })
 
@@ -112,14 +137,30 @@ describe('fqsk 内部模型与真实桥接', () => {
 
   it.each([
     ['null', null, 'response'],
-    ['503', response('unavailable', 503), 'http'],
-    ['响应字段无效', { statusCode: 200, data: null }, 'response'],
-    ['验证页', response('<h1>请完成验证</h1>'), 'parse'],
+    [
+      '503',
+      response('unavailable', 503),
+      'http',
+    ],
+    [
+      '响应字段无效',
+      { statusCode: 200, data: null },
+      'response',
+    ],
+    [
+      '验证页',
+      response('<h1>请完成验证</h1>'),
+      'parse',
+    ],
   ])('%s 是带操作和请求关联的失败', async (_, result, code) => {
     callHandler.mockResolvedValue(result)
     await expect(runtime.execute('getBook', { bookUrl: seeds.getBook.bookUrl })).rejects.toMatchObject({
       code,
-      context: { sourceId: 'fqsk', operation: 'getBook', requestId: expect.any(Number) },
+      context: {
+        sourceId: 'fqsk',
+        operation: 'getBook',
+        requestId: expect.any(Number),
+      },
     })
   })
 
@@ -139,7 +180,10 @@ describe('fqsk 内部模型与真实桥接', () => {
     callHandler.mockResolvedValueOnce(response('<div class="sousuojieguo"><ul><li><a class="biaoti" href="book-1.html"></a></li></ul></div>'))
     await expect(runtime.execute('search', { keyword: '空', page: 1 })).rejects.toMatchObject({ code: 'parse' })
     callHandler.mockResolvedValueOnce(response('<div id="chapter_content">内容读取中</div>'))
-    await expect(runtime.execute('getContent', { chapterId: 'https://aabook.xyz/read-1.html' })).rejects.toMatchObject({ code: 'parse', context: { field: 'content.text' } })
+    await expect(runtime.execute('getContent', { chapterId: 'https://aabook.xyz/read-1.html' })).rejects.toMatchObject({
+      code: 'parse',
+      context: { field: 'content.text' },
+    })
   })
 
   it('并发操作反序完成时不串用错误上下文', async () => {

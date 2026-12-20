@@ -34,7 +34,18 @@ export function importSample(file: string, outputDir = join(FIXTURES_DIR, 'impor
   const bytes = readFileSync(file)
   return saveDirectory(outputDir, 'import', (dir) => {
     writeFileSync(join(dir, 'response.html'), bytes)
-    writeFileSync(join(dir, 'sample.json'), JSON.stringify({ version: 1, kind: 'import', status: 'candidate', sourceId: metadata.sourceId ?? null, url: metadata.url ?? null, statusCode: metadata.statusCode ?? null, charset: metadata.charset ?? null, capturedAt: metadata.capturedAt ?? null, responseFile: 'response.html', request: null }, null, 2))
+    writeFileSync(join(dir, 'sample.json'), JSON.stringify({
+      version: 1,
+      kind: 'import',
+      status: 'candidate',
+      sourceId: metadata.sourceId ?? null,
+      url: metadata.url ?? null,
+      statusCode: metadata.statusCode ?? null,
+      charset: metadata.charset ?? null,
+      capturedAt: metadata.capturedAt ?? null,
+      responseFile: 'response.html',
+      request: null,
+    }, null, 2))
   })
 }
 
@@ -46,15 +57,36 @@ export function responseHeadersForStorage(headers: Exchange['response']['headers
 export function saveRun(result: RunResult, args: unknown[], outputDir: string, provenance: Scenario['provenance'] = 'recorded'): string | undefined {
   if (!result.exchanges.length)
     return undefined
-  return saveDirectory(outputDir, result.status === 'failed' ? 'candidate' : 'recording', (dir) => {
+  return saveDirectory(outputDir, result.status === 'failed'
+    ? 'candidate'
+    : 'recording', (dir) => {
     const exchanges = result.exchanges.map((exchange, index) => {
       const file = `response-${index + 1}.html`
       writeFileSync(join(dir, file), exchange.response.data)
       // 原生/网络凭据不写入场景；匹配摘要已覆盖实际请求头。
       const headers = responseHeadersForStorage(exchange.response.headers)
-      return { ...exchange, response: { ...exchange.response, data: undefined, headers, file, fileEncoding: 'utf-8' } }
+      return {
+        ...exchange,
+        response: {
+          ...exchange.response,
+          data: undefined,
+          headers,
+          file,
+          fileEncoding: 'utf-8',
+        },
+      }
     })
-    writeFileSync(join(dir, 'scenario.json'), JSON.stringify({ version: 1, sourceId: result.sourceId, operation: result.operation, args, provenance, status: result.status, diagnostic: result.diagnostic, budget: result.budget, exchanges }, null, 2))
+    writeFileSync(join(dir, 'scenario.json'), JSON.stringify({
+      version: 1,
+      sourceId: result.sourceId,
+      operation: result.operation,
+      args,
+      provenance,
+      status: result.status,
+      diagnostic: result.diagnostic,
+      budget: result.budget,
+      exchanges,
+    }, null, 2))
   })
 }
 
@@ -112,7 +144,9 @@ export async function recordOperation(source: SourceDefinition, operation: Opera
   // 取消后不提交成功记录；迟到回调也没有文件写入入口。
   let path: string | undefined
   try {
-    path = options.signal?.aborted ? undefined : saveRun(result, args, outputDir, options.scenario?.provenance ?? (options.transport ? 'synthetic' : 'recorded'))
+    path = options.signal?.aborted
+      ? undefined
+      : saveRun(result, args, outputDir, options.scenario?.provenance ?? (options.transport ? 'synthetic' : 'recorded'))
   }
   catch {
     result.status = 'failed'

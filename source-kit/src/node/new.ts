@@ -16,7 +16,9 @@ export async function newSource(id?: string) {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   try {
     async function ask(question: string, defaultValue = ''): Promise<string> {
-      const hint = defaultValue ? ` (${defaultValue})` : ''
+      const hint = defaultValue
+        ? ` (${defaultValue})`
+        : ''
       const answer = (await rl.question(`${question}${hint}: `)).trim()
       return answer || defaultValue
     }
@@ -108,7 +110,9 @@ export function generateTemplate(opts: TemplateOptions): string {
     'export default defineSource({',
     ...Object.entries(metadata).map(([key, value]) => `  ${key}: ${JSON.stringify(value, null, 2).replace(/\n/g, '\n  ')},`),
     '  operations: {',
-    `    async search(ctx, { keyword${searchMethod === 'GET' ? ', page' : ''} }) {`,
+    `    async search(ctx, { keyword${searchMethod === 'GET'
+      ? ', page'
+      : ''} }) {`,
     '      // TODO: 根据实际接口与页面完成解析，然后移除 implementation.todo 检查。',
     '      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search\'), {',
     '        debugType: \'list\',',
