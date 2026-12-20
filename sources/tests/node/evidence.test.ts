@@ -43,7 +43,7 @@ function candidate(project: string, partial = false) {
   return { dir, file, evidence }
 }
 
-describe('agent 材料到独立证据 fixture', () => {
+describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
   it('无源部分材料离线导入保留未知和认证交接，不能冻结成完整场景', () => {
     const project = sandbox()
     const input = candidate(project, true)
@@ -85,7 +85,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(frozen.exit).toBe(0)
     const verified = run(project, ['verify', 'alicesw', '--scenario', frozen.report.path, '--require-evidence'])
     expect(verified.report.runs[0].evidence).toMatchObject({ expected: 'passed', appExpected: 'passed' })
-  }, 30000)
+  })
 
   it('预览不写盘，完整两响应独占冻结后可严格回放，重复和大小写冲突不覆盖', () => {
     const project = sandbox()
@@ -153,7 +153,7 @@ describe('agent 材料到独立证据 fixture', () => {
     const accepted = run(project, args)
     expect(accepted.exit).toBe(0)
     expect(accepted.report.runs[0].evidence).toMatchObject({ requests: 'complete', expected: 'passed', appExpected: 'passed', live: 'not-run', device: 'not-run' })
-  }, 30000)
+  })
 
   it('默认历史场景保持本地通过，要求证据时缺项 incomplete，不能暗中只选完整场景', () => {
     const project = sandbox()
@@ -169,7 +169,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(historical.evidence.requests).toBe('partial')
     expect(historical.evidence.expected).toBe('missing')
     expect(strict.report.checks.filter(check => !check.name.startsWith('evidence:')).every(check => check.status === 'passed')).toBe(true)
-  }, 30000)
+  })
 
   it('符号链接逃逸、文件别名和已更新清单的响应篡改仍被拒绝', () => {
     const project = sandbox()
@@ -267,7 +267,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(checked.exit).toBe(1)
     expect(checked.report.status).toBe('incomplete')
     expect(checked.report.runs[0].evidence).toMatchObject({ provenance: 'synthetic', requests: 'partial', expected: 'passed', appExpected: 'passed' })
-  }, 30000)
+  })
 
   it('缺独立预期和未知规范化可保留候选但不能冻结', () => {
     const project = sandbox()
@@ -321,7 +321,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(verified.exit).toBe(1)
     expect(verified.report.status).toBe('incomplete')
     expect(verified.report.runs[0].evidence).toMatchObject({ provenance: 'historical', requests: 'partial', expected: 'passed', appExpected: 'passed' })
-  }, 30000)
+  })
 
   it('已有场景缺后续响应仍可导入，补齐后冻结且损坏的已取得材料不能蒙混', () => {
     const project = sandbox()
@@ -359,7 +359,7 @@ describe('agent 材料到独立证据 fixture', () => {
     const frozen = run(project, ['fixture', savedFile, '--name', 'complete', '--outdir', output])
     expect(frozen.exit).toBe(0)
     expect(run(project, ['verify', 'fqsk', '--scenario', frozen.report.path, '--require-evidence']).report.status).toBe('passed')
-  }, 30000)
+  })
 
   it('已知 GBK 原始字节可冻结并回放，重新录制和旧 UTF-8 快照不按 HTTP 字符集误解码', () => {
     const project = sandbox()
@@ -406,7 +406,7 @@ describe('agent 材料到独立证据 fixture', () => {
     writeFileSync(recordedFile, JSON.stringify(legacy))
     expect(run(project, replay).report.data).toBe('我的')
     expect(readFileSync(join(project, 'frozen/gbk-response-1.html'))).toEqual(response)
-  }, 30000)
+  })
 
   it('普通正文规范化保留词间空格和协议同名文本，Node 与正式 HTML 独立拒绝错误预期', () => {
     const project = sandbox()
@@ -453,7 +453,7 @@ describe('agent 材料到独立证据 fixture', () => {
     expect(unsupported.exit).toBe(1)
     expect(unsupported.report.status).toBe('incomplete')
     expect(unsupported.report.runs[0].evidence.missing).toContain('expected.normalization')
-  }, 30000)
+  })
 
   it('无源部分材料补齐后生成 TODO 骨架，同一冻结输入定位并修复正文污染', () => {
     const project = sandbox()
@@ -493,5 +493,5 @@ export default defineSource({
     expect(run(project, args).report.status).toBe('passed')
     expect(hash(readFileSync(join(full.dir, 'content-live-entry.html')))).toBe(full.evidence.materials[0].sha256)
     expect(JSON.parse(readFileSync(join(partialResult.report.path, 'sample.json'), 'utf8')).evidence.scenarioFile).toBeNull()
-  }, 30000)
+  })
 })

@@ -64,7 +64,7 @@ async function loadTemplate(project: string, content: string, name: string) {
 }
 
 const matrix = (['GET', 'POST'] as const).flatMap(method => [false, true].flatMap(find => [false, true].map(login => ({ method, find, login }))))
-describe('非交互生成与源开发流程', () => {
+describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
   it('生成示例保留未完成保护，完成后检查详情必填并实际映射发现书单', async () => {
     const project = sandbox()
     const template = generateTemplate({ id: 'demo', name: '示例', baseUrl: 'https://example.com', searchMethod: 'GET', hasFind: true, hasLogin: true })
@@ -369,7 +369,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     writeFileSync(file, JSON.stringify(scenario))
     const { report } = run(project, verify)
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
-  }, 15000)
+  })
 
   it('verify --details 定位类型、断言和另一源的构建失败', () => {
     const { project, sourceFile, testFile, verify } = contentSandbox()
@@ -391,7 +391,7 @@ ${source}`)
     ]))
     expect(JSON.stringify(report)).not.toContain('type-probe-input')
     expect(JSON.stringify(report)).not.toContain('assertion-probe-input')
-  }, 15000)
+  })
 
   it('目标源无法加载时，verify --details 仍保留语法错误的位置', () => {
     const { project, sourceFile, verify } = contentSandbox()
@@ -408,7 +408,7 @@ ${source}`)
       ),
     ]))
     expect(report.runs).toEqual([])
-  }, 15000)
+  })
 
   it('verify 缺少源测试和默认场景时分别报告缺项', () => {
     const { project, testFile } = contentSandbox()
@@ -420,7 +420,7 @@ ${source}`)
       expect.objectContaining({ name: 'source-tests', status: 'skipped', diagnostic: { code: 'missing', field: 'tests/sources/demo.test.ts' } }),
       expect.objectContaining({ name: 'replay', status: 'skipped', diagnostic: { code: 'missing', field: 'scenario' } }),
     ]))
-  }, 15000)
+  })
 
   it.each([
     { reason: '没有用例', ok: true, pending: 0, status: 'skipped' },
@@ -441,7 +441,7 @@ it.todo('尚未验收的正文分支')
     expect(checked.report.status).toBe('incomplete')
     expect(checked.report.checks.find(check => check.name === 'source-tests')).toMatchObject({ status: 'skipped', counts: { passed: 1, failed: 0, skipped: 1 } })
     expect(checked.report.checks.filter(check => check.name !== 'source-tests').every(check => check.status === 'passed')).toBe(true)
-  }, 15000)
+  })
 
   it('verify 的 App 计时器正常等待、取消定时回调，并在完成或截止后清理后台任务', () => {
     const { project, sourceFile, verify } = contentSandbox(`
@@ -533,5 +533,5 @@ BrowserWindow.prototype.setTimeout = function (callback, delay, ...args) {
     if (mode === 'app')
       expect(report.checks.find(check => check.name === 'app')).toMatchObject({ status: 'failed', diagnostic: { code: 'cancelled' } })
     expect(existsSync(join(project, 'dist'))).toBe(false)
-  }, 15000)
+  })
 })
