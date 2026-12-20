@@ -12,6 +12,7 @@ export default antfu({
     'docs/reference/app/书源规则说明.md',
   ],
   rules: {
+    'antfu/reasonable-newline': 'off',
     'e18e/prefer-static-regex': 'off',
   },
 }, {

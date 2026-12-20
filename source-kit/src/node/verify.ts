@@ -233,12 +233,16 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     checks.push({ name: 'source-tests', status: 'skipped', command: testCommand, diagnostic: { code: cancelled() ? 'cancelled' : 'missing', field: test } })
   }
   else {
-    const result = await tool(join(dirname(resolveTool('vitest/package.json')), 'vitest.mjs'), ['run', test, '--reporter=json'], options.signal)
+    // Vitest 4 和 5 的默认报告位置不同，显式指定独立文件以隔离并发验证。
+    const temp = mkdtempSync(join(tmpdir(), 'qysg-vitest-'))
+    const output = join(temp, 'report.json')
     const check: Check = { name: 'source-tests', status: 'failed', command: testCommand }
     try {
+      const vitest = join(dirname(resolveTool('vitest/package.json')), 'vitest.mjs')
+      const result = await tool(vitest, ['run', test, '--reporter=json', `--outputFile=${output}`], options.signal)
       const report: Parameters<typeof summarizeSourceTests>[1] & {
         testResults?: { name: string, status: string, assertionResults: { status: string, fullName: string }[] }[]
-      } = JSON.parse(result.stdout)
+      } = JSON.parse(readFileSync(output, 'utf8'))
       Object.assign(check, summarizeSourceTests(result.ok, report))
       if (options.details && check.status === 'failed' && !cancelled()) {
         const suite = report.testResults?.find(suite => suite.status === 'failed')
@@ -252,6 +256,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
       if (options.details && !cancelled())
         check.details = { file: test }
     }
+    finally { rmSync(temp, { recursive: true, force: true }) }
     checks.push(check)
   }
   const directory = join(FIXTURES_DIR, id)

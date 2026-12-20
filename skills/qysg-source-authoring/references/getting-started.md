@@ -6,7 +6,7 @@
 
 ```sh
 pnpm add @oevery/qysg-source-kit
-pnpm add -D typescript@5.9.3 vitest@4.1.7
+pnpm add -D typescript@6.0.3 vitest@5.1.2
 ```
 
 试用开发版本时，见仓库的[本地安装说明](https://github.com/oevery/qysg#本地试用候选包)。
