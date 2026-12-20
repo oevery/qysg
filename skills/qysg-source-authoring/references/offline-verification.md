@@ -1,6 +1,6 @@
 # 离线回放与验证
 
-以下命令从含 `qysg.config.ts` 的独立项目根目录运行。已有场景时，直接传文件即可。`replay` 从场景读取源 ID、操作和输入。
+`replay` 从场景读取源 ID、操作和输入，始终离线执行。
 
 ```sh
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
@@ -12,9 +12,13 @@ pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
 pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid/chapter/1"}' --scenario tests/fixtures/demo/content.scenario.json
 ```
 
+## 请求匹配
+
 版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。易变 POST 可在录制前声明 `dynamicBody: true`。回放按场景标记忽略整个请求体，源测试应另行核对其业务字段。
 
-回放始终离线。`source run --network` 和 `source record --network` 仅在站点与操作已有授权时使用。`qysg record <id>` 从 `tests/seeds/<id>.ts` 的默认导出读取批量联网录制种子。只填写已确认且需要录制的操作，使用具名输入，例如 `getContent: { chapterId }`，并用 `satisfies TestSeeds` 检查类型。种子仅供 Node 录制使用。
+## 联网录制
+
+`source run --network` 和 `source record --network` 需要站点与操作授权。`qysg record <id>` 从 `tests/seeds/<id>.ts` 的默认导出读取批量联网录制种子。只填写已确认且需要录制的操作，使用具名输入，例如 `getContent: { chapterId }`，并用 `satisfies TestSeeds` 检查类型。种子仅供 Node 录制使用。
 
 ## 准备回归材料
 
@@ -24,13 +28,13 @@ pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid
 
 ## 检查结果
 
-将目标测试放在 `tests/sources/demo.test.ts`，通过 `@oevery/qysg-source-kit/testing` 使用 `loadScenario` 和 `runSource`。将必需场景放在 `tests/fixtures/demo/`，缺失时让回归失败。
+将目标测试放在 `tests/sources/demo.test.ts`，通过 `@oevery/qysg-source-kit/testing` 使用 `loadScenario` 和 `runSource`。默认读取 `tests/fixtures/demo/*.scenario.json`，必需场景缺失时让回归失败。
 
 ```sh
 pnpm exec vitest run tests/sources/demo.test.ts
 pnpm exec qysg source verify demo
 ```
 
-`verify` 汇总类型、目标源测试、场景回放和实际生成 HTML 的 App 出口检查。`--scenario` 可缩小回放和对应出口的检查范围。需要完整实录和可执行的独立预期时，选定场景并加 `--require-evidence`。证据缺失返回 `incomplete`，核对不符返回 `failed`。在线站点状态和 App 实机体验按实际执行情况单独记录。
+`verify` 汇总类型、目标源测试、场景回放和实际生成 HTML 的 App 出口检查。`--scenario` 可缩小回放和对应出口的检查范围。需要完整实录和可执行的独立预期时，选定场景并加 `--require-evidence`。证据缺失返回 `incomplete`，核对不符返回 `failed`。
 
 失败时可加 `--details`。报告的 `checks[].details` 在可定位时给出首个 TypeScript 诊断的文件、行列和编号，失败测试文件与首个用例名，或构建失败的配置、源文件和阶段。要查看完整工具输出，运行失败项的 `command`；构建可用 `pnpm exec qysg build --outdir <专用目录>` 单独复现。

@@ -1,7 +1,5 @@
 # 书源作者入门
 
-使用 TypeScript 编写轻悦时光书源。包入口提供 `defineSource`、解析函数与共享类型，`/testing` 提供离线场景回放工具，`qysg` 命令负责生成骨架、验证和构建。
-
 ## 安装与配置
 
 使用 Node.js 24，在自己的 ESM 项目（`package.json` 设置 `"type": "module"`）中安装已发布的库和验证工具。
@@ -11,7 +9,7 @@ pnpm add @oevery/qysg-source-kit
 pnpm add -D typescript@5.9.3 vitest@4.1.7
 ```
 
-首发前或试用开发版本时，见仓库的[本地安装说明](https://github.com/oevery/qysg#本地试用候选包)。
+试用开发版本时，见仓库的[本地安装说明](https://github.com/oevery/qysg#本地试用候选包)。
 
 如果 pnpm 11 安装时报告 `ERR_PNPM_IGNORED_BUILDS` 并列出 `esbuild`，运行 `pnpm approve-builds`，选中 `esbuild` 以允许其安装构建工具。
 
@@ -33,7 +31,7 @@ pnpm exec qysg source verify demo
 pnpm exec qysg build
 ```
 
-回放返回 `success`，`data` 为 `第一章`。验证返回 `passed`，包含一条测试和一次生成 HTML 的正文回放。构建生成 `dist/html/demo.html`、`dist/json/demo.json` 和 `dist/json/all.json`。示例使用保留域名与合成响应，采用默认验证模式；`--require-evidence` 用于核验有完整实录和独立预期的场景。
+回放应返回 `success` 和正文 `第一章`，验证应返回 `passed`。示例使用合成响应。构建产物见[构建与离线验证](#构建与离线验证)。
 
 ## 配置自己的项目
 
@@ -79,7 +77,7 @@ export default defineSource({
 })
 ```
 
-`ctx` 提供当前操作的 HTTP、DOM 和诊断能力。`fetchPage(url, options)` 返回页面，`requestPage(url, options)` 同时返回响应，原文从 `response.text` 读取。直接请求用 `ctx.http(url)`，多接口站点可用 `ctx.http.create({ baseUrl })`。请求体、编码与登录示例见 [HTTP 与会话](http.md)。
+从 `ctx` 获取页面、原始响应或复用 API 配置，见 [HTTP 与会话](http.md)。
 
 详情可用 `createBookDetail` 校验必填字段，书单用 `bookList`，分页目录用 `chapterPages`。App 适配层负责序列化。站点选择器、字段、目录回退和特殊请求由书源定义。
 
@@ -103,4 +101,4 @@ pnpm exec qysg build
 
 构建默认写入项目的 `dist/`。例如，从其他目录运行 `qysg --project ./my-sources build` 会生成 `./my-sources/dist/`。其中 `html/demo.html` 是书源页面，`json/demo.json` 是单源订阅，`json/all.json` 是合集，部署地址由 `baseUrl` 决定。构建会替换整个输出目录，显式 `--outdir` 的相对路径从调用目录解析，请使用专用目录。
 
-为目标操作编写 `tests/sources/demo.test.ts`，用独立确认的字段或正文作为预期。测试可从 `@oevery/qysg-source-kit/testing` 导入 `loadScenario` 和 `runSource`。有测试和离线场景后运行 `pnpm exec qysg source verify demo`，检查类型、目标测试、回放和生成 HTML 的 App 出口。默认读取 `tests/fixtures/demo/*.scenario.json`，也可用 `--scenario` 选择文件。全部选项见 `pnpm exec qysg source help`。
+准备好源测试和场景后，按[离线验证手册](offline-verification.md#检查结果)检查生成的 App 出口。全部选项见 `pnpm exec qysg source help`。
