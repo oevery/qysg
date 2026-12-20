@@ -1,5 +1,5 @@
 /**
- * 替换模板中的 `{{name}}` 占位符（同时处理 URL 编码后的 `%7B%7Bname%7D%7D` 变体）
+ * 按名称一次替换 `{{name}}` 和 `%7B%7Bname%7D%7D`，保留未知占位符。
  *
  * @param template - 含占位符的字符串
  * @param vars - 键值对，值会被转为字符串后替换对应的 `{{key}}`
@@ -11,12 +11,12 @@
  * ```
  */
 export function replacePlaceholders(template: string, vars: Record<string, string | number>): string {
-  let result = template
-  for (const [name, value] of Object.entries(vars)) {
-    const pattern = new RegExp(`\\{\\{${name}\\}\\}|%7B%7B${name}%7D%7D`, 'g')
-    result = result.replace(pattern, () => String(value))
-  }
-  return result
+  return template.replace(/\{\{([^{}]+)\}\}|%7B%7B([^{}]+?)%7D%7D/g, (match, plain, encoded) => {
+    const name = plain ?? encoded
+    return Object.hasOwn(vars, name)
+      ? String(vars[name])
+      : match
+  })
 }
 
 /**

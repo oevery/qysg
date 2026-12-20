@@ -56,7 +56,9 @@ export default defineConfig({
 
 ## 编写一个书源
 
-从自己的项目根目录运行生成器，得到 `src/demo.ts`。生成的骨架展示可用操作，每个 `implementation.todo` 都需要用实际站点规则替换。
+每个书源使用 `src/<id>.ts` 作为入口，文件名与书源 ID 一致。`src/` 顶层的所有 `.ts` 文件都会参与书源发现，辅助模块放在 `src/<id>/` 或 `src/shared/` 子目录。
+
+已复制离线示例的读者可直接编辑 `src/demo.ts`，跳过下面的生成命令。新项目从根目录运行生成器，再用实际站点规则替换骨架中的每个 `implementation.todo`。
 
 ```sh
 pnpm exec qysg source new demo --name 示例 --url https://example.invalid --no-find

@@ -227,7 +227,10 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     expect(typeof source.operations.browse).toBe(find ? 'function' : 'undefined')
     expect(typeof source.operations.login).toBe(login ? 'function' : 'undefined')
     const requests: unknown[][] = []
-    const result = await runSource(source, 'search', ['A&B', 2], {
+    const page = method === 'GET'
+      ? 2
+      : 1
+    const result = await runSource(source, 'search', ['A&B', page], {
       transport: {
         async request(...args) {
           requests.push(args)
@@ -249,8 +252,11 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
         ? 'https://example.com/search?q=A%26B&page=2'
         : 'https://example.com/search',
     ])
-    if (method === 'POST')
+    if (method === 'POST') {
       expect(requests[0][2]).toMatchObject({ body: 'keyword=A%26B', contentType: 'application/x-www-form-urlencoded' })
+      const next = await runSource(source, 'search', ['A&B', 2])
+      expect(next).toMatchObject({ data: [], requests: [] })
+    }
   })
 
   it('已有文件和大小写冲突均拒绝覆盖，原文件不变', () => {

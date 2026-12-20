@@ -110,13 +110,20 @@ export function generateTemplate(opts: TemplateOptions): string {
     'export default defineSource({',
     ...Object.entries(metadata).map(([key, value]) => `  ${key}: ${JSON.stringify(value, null, 2).replace(/\n/g, '\n  ')},`),
     '  operations: {',
-    `    async search(ctx, { keyword${searchMethod === 'GET'
-      ? ', page'
-      : ''} }) {`,
+    '    async search(ctx, { keyword, page }) {',
     '      // TODO: 根据实际接口与页面完成解析，然后移除 implementation.todo 检查。',
+  ]
+  if (searchMethod === 'POST') {
+    lines.push(
+      '      // 支持分页时，移除此判断并按接口要求传入 page。',
+      '      if (page > 1)',
+      '        return []',
+    )
+  }
+  lines.push(
     '      const document = await ctx.fetchPage(resolveUrl(baseUrl, \'/search\'), {',
     '        debugType: \'list\',',
-  ]
+  )
   if (searchMethod === 'POST')
     lines.push('        method: \'POST\',', '        form: { keyword },')
   else

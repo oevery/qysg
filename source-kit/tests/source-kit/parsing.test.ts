@@ -1,7 +1,7 @@
 import type { Q } from '../../src/types/html'
 import { Window } from 'happy-dom'
 import { expect, it } from 'vitest'
-import { contentImage } from '../../src/index'
+import { contentImage, replacePlaceholders } from '../../src/index'
 import { q } from '../../src/source-kit/html'
 import { bookList, createBookDetail } from '../../src/source-kit/parsing/books'
 import { chapterPages, extractChapters } from '../../src/source-kit/parsing/chapters'
@@ -20,6 +20,15 @@ function response(data: string) {
     statusMessage: '',
   }
 }
+
+it('占位符按名称精确匹配，保留未知项且不重复替换插入值', () => {
+  const template = '{{book.id}}/{{bookXid}}/{{filter[tag]}}/%7B%7Bpage%7D%7D'
+  expect(replacePlaceholders(template, {
+    'book.id': 123,
+    'filter[tag]': '{{page}}',
+    'page': 3,
+  })).toBe('123/{{bookXid}}/{{page}}/3')
+})
 
 it.each(['skip', 'error'] as const)('书单缺字段策略 %s 与合法空列表明确区分', async (invalid) => {
   const source = defineSource({
