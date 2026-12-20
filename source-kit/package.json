@@ -11,6 +11,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./ui": "./src/ui.ts",
     "./testing": "./src/testing.ts",
     "./cli": "./src/node/main.ts"
   },
@@ -35,6 +36,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./ui": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
       },
       "./testing": {
         "types": "./dist/testing.d.ts",

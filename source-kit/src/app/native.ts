@@ -1,5 +1,5 @@
 import type { TransportOptions, WebViewSession } from '../types/http.ts'
-import type { BrowserStartOptions, SessionTransportResponse, WebViewOptions } from '../types/runtime.ts'
+import type { BrowserStartOptions, SessionTransportResponse, SheetOptions, WebViewOptions } from '../types/runtime.ts'
 
 // 离线验证只模拟此类会话脚本的 XHR 边界。
 export const SESSION_POST_SCRIPT = '/* qysg-session-post */'
@@ -29,6 +29,13 @@ export async function callNative<T>(handler: string, ...args: unknown[]): Promis
 
 /** 严格 SDK 入口：原生调用失败直接拒绝，不伪装成正常空结果。 */
 export class AppBrowser {
+  async sheet({ url, title, html }: SheetOptions) {
+    if (html === undefined)
+      await callNative('startBrowserDp', url, title)
+    else
+      await callNative('startBrowserDpwithHtml', url, html, title)
+  }
+
   async sessionRequest(sourceUrl: string, method: 'get' | 'post', url: string, session: WebViewSession, options: TransportOptions): Promise<SessionTransportResponse | null> {
     const { origin } = new URL(sourceUrl)
     const page = new URL(session.page, origin)

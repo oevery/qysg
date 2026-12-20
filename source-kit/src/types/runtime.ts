@@ -9,7 +9,7 @@ export type SourceErrorCode = 'transport' | 'response' | 'http' | 'parse' | 'ope
 
 export interface ErrorContext {
   sourceId: string
-  operation: keyof SourceMethods | PositionalOperation
+  operation: keyof SourceMethods | PositionalOperation | 'action'
   requestId?: number
   statusCode?: number
   field?: string
@@ -23,6 +23,7 @@ export interface RuntimeServices {
   document?: Document
   check?: () => void
   maxPages?: number
+  screenWidth?: () => Promise<number | undefined>
   browser?: Partial<BrowserService>
   cookie?: Partial<CookieService>
   cache?: {
@@ -60,7 +61,16 @@ export interface BrowserStartOptions {
   intercept?: boolean
 }
 
+/** HTML 模式以 url 为基址，脚本在独立页面中运行。 */
+export interface SheetOptions {
+  url: string
+  title: string
+  html?: string
+}
+
 export interface BrowserService {
+  /** 打开半屏网页，原生不返回页面数据。 */
+  sheet: (options: SheetOptions) => Promise<void>
   /** 请求系统打开 URL，或以指定 MIME 类型打开。 */
   open: (options: { url: string, mimeType?: string }) => Promise<boolean>
   /** 启动前台浏览器。 */
@@ -108,6 +118,8 @@ export interface SourceContext {
    */
   require: (condition: unknown, field: string, code?: SourceErrorCode, response?: SessionResponse) => void
   maxPages: number
+  /** App 屏幕宽度，用于生成正文图片。环境未提供时返回 undefined。 */
+  screenWidth: () => Promise<number | undefined>
   /** App 浏览器。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */
   browser: BrowserService
   /** App Cookie 存储。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */

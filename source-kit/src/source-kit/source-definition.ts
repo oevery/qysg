@@ -39,6 +39,10 @@ export class SourceDefinitionError extends Error {
 
 export function validateSourceOperations(source: SourceDefinition) {
   const { id, operations } = source
+  if (source.actions !== undefined && (!source.actions || typeof source.actions !== 'object' || Array.isArray(source.actions)
+    || Object.entries(source.actions).some(([name, handler]) => !name.trim() || typeof handler !== 'function'))) {
+    throw new SourceDefinitionError(id, 'actions')
+  }
   if (!operations || typeof operations !== 'object' || Array.isArray(operations))
     throw new SourceDefinitionError(id, 'operations')
   for (const [key, value] of Object.entries(source)) {

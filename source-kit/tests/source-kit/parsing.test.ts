@@ -190,12 +190,13 @@ it('单页目录保留原始链接、逐条名称与分页容器的不同检查�
   await expect(runtime('container').execute('getChapters', { tocUrl: '<div></div>' })).rejects.toMatchObject({ code: 'parse', context: { field: 'chapter.list' } })
 })
 
-it('正文图片支持普通地址和数据地址，拒绝未经核实的图片参数转义', () => {
+it('图片参数按标准 JSON 往返，脚本不能闭合标签', () => {
   expect(contentImage('data:image/png;base64,AAAA')).toBe('<img src="data:image/png;base64,AAAA" />')
   expect(contentImage('https://example.com/image?a=1&b=2')).toBe('<img src="https://example.com/image?a=1&b=2" />')
-  expect(contentImage({ url: '/a%2Cb', headers: { Referer: 'https://example.com' }, imageDecode: false })).toBe('<img src="/a%2Cb,{\'headers\':{\'Referer\':\'https://example.com\'},\'imageDecode\':false}" />')
-  for (const value of ['a,b', 'a"b', 'a\'b', 'a\\b', 'a\nb', 'a\tb', 'a<b'])
-    expect(() => contentImage({ url: '/image', js: value })).toThrow('image.options')
+  const options = { headers: { Referer: 'https://example.com/a,b' }, imageDecode: false, js: `open("中文", 'a\\b')\n// </img>` }
+  const tag = contentImage({ url: '/a%2Cb', ...options })
+  expect(tag).not.toContain('</img>')
+  expect(JSON.parse(tag.match(/,(\{.*\})" \/>$/)![1])).toEqual(options)
   expect(() => contentImage({ url: '/a,b', imageDecode: true })).toThrow('image.url')
   expect(() => contentImage('/a"b')).toThrow('image.url')
 })

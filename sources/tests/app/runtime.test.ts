@@ -103,11 +103,8 @@ describe('源契约与 App 适配', () => {
 
   it('允许读取完整重定向响应，缺失 HTTP 字段时仍报告响应错误', async () => {
     const redirect = { data: '', statusCode: 302, headers: { location: ['/next'] }, body: 'AA==', method: 'get', statusMessage: '' }
-    const callHandler = vi.fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(redirect)
-      .mockResolvedValueOnce({ ...redirect, body: undefined })
-      .mockResolvedValueOnce({ ...redirect, headers: { location: '/next' } })
+    const responses = [redirect, { ...redirect, body: undefined }, { ...redirect, headers: { location: '/next' } }]
+    const callHandler = vi.fn(async (handler: string, ..._args: unknown[]) => handler === 'http' ? responses.shift() : null)
     const target: Record<string, any> = { flutter_inappwebview: { callHandler } }
     vi.stubGlobal('window', target)
     installApp(defineSource({ ...meta, operations: {
@@ -121,8 +118,8 @@ describe('源契约与 App 适配', () => {
     expect(await target.content(url)).toBe('')
     expect(await target.content(url)).toBe('')
     expect(callHandler.mock.calls.filter(([handler]) => handler === 'log').map(([, diagnostic]) => JSON.parse(diagnostic))).toEqual([
-      { code: 'response', sourceId: 'contract', operation: 'content', requestId: 2 },
-      { code: 'response', sourceId: 'contract', operation: 'content', requestId: 3 },
+      { code: 'response', field: 'response.metadata', sourceId: 'contract', operation: 'content', requestId: 2 },
+      { code: 'response', field: 'response.metadata', sourceId: 'contract', operation: 'content', requestId: 3 },
     ])
   })
 })

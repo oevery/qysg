@@ -14,6 +14,8 @@ for manual in SKILL.md references/getting-started.md references/http.md referenc
 done
 node --input-type=module -e "
   import { defineConfig, defineSource } from '@oevery/qysg-source-kit'
+  import { chapterTag } from '@oevery/qysg-source-kit/ui'
+  if (chapterTag({ wordCount: 1 }) !== '1 字') process.exit(1)
   import { runSource } from '@oevery/qysg-source-kit/testing'
   if (typeof defineConfig !== 'function' || typeof defineSource !== 'function' || typeof runSource !== 'function') process.exit(1)
 "
@@ -24,11 +26,16 @@ mkdir -p "$unpacked/consumer/node_modules/@oevery"
 ln -s "$unpacked/package" "$unpacked/consumer/node_modules/@oevery/qysg-source-kit"
 cd "$unpacked/consumer"
 cat > consumer.mts <<'TS'
-import type { SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
+import type { PageOptions, SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
+import { page, type UiPageOptions } from '@oevery/qysg-source-kit/ui'
 import { runSource, type RunOptions, type RunResult } from '@oevery/qysg-source-kit/testing'
 
 declare const ctx: SourceContext, source: SourceDefinition, opts: RunOptions
 const baseUrl = 'https://example.org/api'
+const ui: UiPageOptions = { title: '示例' }
+page({ ...ui, body: [] })
+const request: PageOptions = { method: 'GET' }
+ctx.fetchPage(baseUrl, request)
 const api = ctx.http.create({ baseUrl })
 const reader = ctx.http.create({ baseUrl, session: { page: '/', tokenKey: 'test' } })
 const headers = (await api('/books')).headers

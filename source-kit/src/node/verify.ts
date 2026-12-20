@@ -109,6 +109,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       document: dom.document,
       Node: dom.Node,
       URL,
+      btoa,
       TextDecoder,
       TextEncoder,
       console: { log() {}, warn() {}, error() {} },

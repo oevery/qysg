@@ -13,12 +13,16 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
   const http = new Http(defaults.userAgent)
   const browser = new AppBrowser()
   const target = window as unknown as Record<string, unknown>
+  // App 可能主动派发阅读事件，默认交还原生处理。
+  target.callbackjs ??= async () => false
   target.gethelp = () => getHelp(defaults.author ?? source.author ?? '', defaults.homepage ?? '')
 
   const runtime = createRuntime(source, {
     transport: http,
+    screenWidth: () => bridge.screenWidth(),
     sessionRequest: (method, url, session, options) => browser.sessionRequest(source.url, method, url, session, options),
     browser: {
+      sheet: options => browser.sheet(options),
       open: ({ url, mimeType }) => browser.open(url, { mimeType }),
       start: options => browser.start(options),
       load: options => browser.load(options),
@@ -39,6 +43,20 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
         if (error instanceof SourceError)
           void bridge.log(JSON.stringify({ ...error.diagnostic(), operation: name }))
         return mapping.fallback
+      }
+    }
+  }
+  if (source.actions) {
+    target.qysgAction = async (payload: string) => {
+      try {
+        const args = JSON.parse(decodeURIComponent(payload))
+        if (!Array.isArray(args) || args.length !== 2 || !args.every(value => typeof value === 'string'))
+          throw new TypeError('action')
+        await runtime.action(args[0], args[1])
+      }
+      catch (error) {
+        void bridge.log(error instanceof SourceError ? error.diagnostic() : { operation: 'action', code: 'input' })
+        await bridge.showToast('打开失败，请重试')
       }
     }
   }

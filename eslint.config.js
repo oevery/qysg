@@ -56,7 +56,7 @@ export default antfu({
     'no-restricted-imports': ['error', {
       paths: nodeBuiltins,
       patterns: [{
-        regex: '^(?:node:|@oevery/qysg-source-kit/|(?:\\.\\.?/)+(?:src/)?(?:node|app|source-kit)(?:/|$))',
+        regex: '^(?:node:|@oevery/qysg-source-kit/(?!ui$)|(?:\\.\\.?/)+(?:src/)?(?:node|app|source-kit)(?:/|$))',
         message: '书源只消费 source-kit 与共享类型，不直接导入 App 适配或 Node 工具。',
       }],
     }],

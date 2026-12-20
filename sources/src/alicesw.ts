@@ -1,5 +1,8 @@
 import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
 import { createBook, createBookDetail, createChapter, decodeBase64, defineSource, findGroup, resolvePagination, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
+import { action, bookIntro, chapterTag } from '@oevery/qysg-source-kit/ui'
+import { openComments } from './alicesw/comments.ts'
+import { readPage } from './alicesw/reader.ts'
 
 const baseUrl = 'https://www.alicesw.com'
 const apiDefaults = { baseUrl: `${baseUrl}/api/v1`, query: { zh: 'hans' } }
@@ -162,37 +165,39 @@ interface ApiBook {
   author?: { pen_name: string }
   original_author?: string
   is_imported?: boolean
-  category?: { name: string }
+  category?: { id?: number, name: string }
   synopsis?: string
   tags?: { name?: string, is_active?: boolean }[]
   last_chapter_at?: string
   chapter_count?: number
+  comment_count?: number
   cover_url?: string
   word_count?: number
 }
 
-function escapeText(text: string) {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function detailIntro(row: ApiBook) {
+function detailIntro(row: ApiBook, author: string) {
+  const fields = []
+  if (author)
+    fields.push({ label: '作者', value: author, url: `${baseUrl}/search?q=${encodeURIComponent(author)}&scope=author` })
+  const category = row.category?.name?.trim()
+  if (category) {
+    const url = validId(row.category?.id) ? `${baseUrl}/search?category=${row.category.id}` : undefined
+    fields.push({ label: '分类', value: category, url })
+  }
   const names = new Set<string>()
   for (const tag of row.tags ?? []) {
     const name = tag.name?.trim()
-    if (name && tag.is_active !== false && name !== row.category?.name?.trim())
+    if (name && tag.is_active !== false && name !== category)
       names.add(name)
   }
-  const date = row.last_chapter_at?.match(/^\d{4}-\d{2}-\d{2}(?=T|\s|$)/)?.[0]
-  const update = [
-    date && `更新于 ${date}`,
-    row.chapter_count != null && Number.isSafeInteger(row.chapter_count) && row.chapter_count >= 0 && `共 ${row.chapter_count} 章`,
-  ].filter(Boolean).join(' · ')
-  if (!names.size)
-    return [row.synopsis, update].filter(Boolean).join('\n\n')
-
-  const links = Array.from(names, name => `<a href="${baseUrl}/search?tag=${encodeURIComponent(name)}">${escapeText(name)}</a>`)
-  const synopsis = escapeText(row.synopsis ?? '').replace(/\r\n?|\n/g, '<br>')
-  return { html: [synopsis, `题材：${links.join(' · ')}`, update].filter(Boolean).map(line => `<p>${line}</p>`).join('') }
+  return bookIntro({
+    summary: row.synopsis,
+    fields,
+    tags: Array.from(names, name => ({ label: name, url: `${baseUrl}/search?tag=${encodeURIComponent(name)}` })),
+    updatedAt: row.last_chapter_at,
+    chapterCount: row.chapter_count,
+    actions: [{ label: '书评', count: row.comment_count, action: action('book', JSON.stringify({ id: row.id, title: row.title })) }],
+  })
 }
 
 function rememberBook(ctx: SourceContext, number: number | string, id: number) {
@@ -297,7 +302,7 @@ function skipUnavailableGroup(error: unknown): NavigationItem[] {
   throw error
 }
 
-interface ApiChapter { chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
+interface ApiChapter { word_count?: number, published_at?: string, chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
 
 function listUrls(api: HttpClient) {
   return (path: string) => api.url(path, { page: '{{page}}', page_size: pageSize })
@@ -356,6 +361,18 @@ export default defineSource({
   url: baseUrl,
   cookieJar: false,
   enabledLogin: true,
+  actions: {
+    async book(ctx, input) {
+      const { id, title } = JSON.parse(input)
+      ctx.require(validId(id) && typeof title === 'string', 'comment.book')
+      await openComments(ctx, baseUrl, 'book', String(id), title)
+    },
+    async chapter(ctx, input) {
+      const { number, title } = JSON.parse(input)
+      ctx.require(typeof number === 'string' && /^\d+$/.test(number), 'comment.chapter')
+      await openComments(ctx, baseUrl, 'chapter', number, typeof title === 'string' ? title : undefined)
+    },
+  },
   operations: {
     async search(ctx, { keyword: key, page }) {
       const api = ctx.http.create(apiDefaults)
@@ -369,7 +386,8 @@ export default defineSource({
       const id = await bookId(ctx, api, url)
       const row = data<ApiBook>(ctx, await api(`/books/${id}`))
       ctx.require(String(row.id) === id, 'book.id')
-      return createBookDetail(ctx, { ...toBook(ctx, api, row, url), intro: detailIntro(row) })
+      const book = toBook(ctx, api, row, url)
+      return createBookDetail(ctx, { ...book, intro: detailIntro(row, book.author) })
     },
     async getChapters(ctx, { tocUrl: url }) {
       const api = ctx.http.create(apiDefaults)
@@ -379,22 +397,32 @@ export default defineSource({
       return rows.map((row, index) => {
         const name = row.display_title || row.title
         ctx.require(validId(row.chapter_no) && typeof name === 'string' && name.trim() && typeof row.is_free === 'boolean', 'chapter.item')
-        return createChapter({ name, chapterId: `${baseUrl}/read/${row.chapter_no}`, isVip: !row.is_free, isPay: !row.is_free && row.is_unlocked === true }, index)
+        return createChapter({
+          name,
+          chapterId: `${baseUrl}/read/${row.chapter_no}`,
+          tag: chapterTag({ wordCount: row.word_count, publishedAt: row.published_at }),
+          isVip: !row.is_free,
+          isPay: !row.is_free && row.is_unlocked === true,
+        }, index)
       })
     },
     async getContent(ctx, { chapterId: url }) {
       const path = await canonicalPath(ctx, url, /^\/book\/\d+\/[\w-]+\.html$/)
       const number = path.match(/^\/read\/(\d+)$/)?.[1] ?? ''
       ctx.require(number, 'chapter.url')
+      const page = await readPage(ctx, `${baseUrl}${path}`, number)
+      if (page)
+        return page
       const { result, token } = await readerChapter(ctx, number)
       ctx.require(result.can_read === true, 'content.access')
       let content = typeof result.content === 'string' ? result.content : ''
       if (!content && typeof result.content_encoded === 'string' && typeof result.content_nonce === 'string') {
+        ctx.require(typeof TextEncoder === 'function' && typeof TextDecoder === 'function', 'content.codec', 'unsupported')
         try {
           content = decodeChapterContent(result.content_encoded, result.content_nonce, token)
         }
         catch {
-          ctx.require(false, 'content.text')
+          ctx.require(false, 'content.decode')
         }
       }
       ctx.require(content.trim(), 'content.text')

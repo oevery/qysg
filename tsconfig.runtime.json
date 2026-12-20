@@ -8,6 +8,7 @@
     "source-kit/src/source-kit/**/*.ts",
     "source-kit/src/app/**/*.ts",
     "source-kit/src/index.ts",
+    "source-kit/src/ui.ts",
     "source-kit/tests/types/**/*.ts",
     "sources/src/*.ts",
     "sources/qysg.config.ts"

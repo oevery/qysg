@@ -7,4 +7,5 @@ export { bookList, createBook, createBookDetail, findGroup } from './parsing/boo
 export { chapterPages, createChapter, extractChapters } from './parsing/chapters.ts'
 export { contentIsFailure, extractContent, readContent } from './parsing/content.ts'
 export { defineSource } from './source-definition.ts'
+export { cleanText } from './text.ts'
 export { replacePlaceholders, resolvePagination, resolveUrl } from './url.ts'

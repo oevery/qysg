@@ -15,14 +15,16 @@
 
 | 范围 | 当前边界 |
 | --- | --- |
-| 作者操作 | `search`、`getBook`、`getChapters`、`getContent`、`getDiscoveryEntries`、`browse`、`getHelp`、`getLogin`、`login` 及下列可选回调。App 保留默认帮助 |
+| 作者操作 | `search`、`getBook`、`getChapters`、`getContent`、`getDiscoveryEntries`、`browse`、`getHelp`、`getLogin`、`login` 及下列可选回调。App 保留默认帮助，并提供返回 false 的默认 `callbackjs`，交由原生处理事件 |
 | 筛选 | `getSearchFilter` → `filter`，`getDiscoveryFilter({ url })` → `findfilter(url)`。返回 URL、Base64 HTML 的 data URL 或空串 |
 | 原生回调 | `shouldAllowNavigation({ url })` → `shouldOverrideUrlLoading`，返回原生布尔值，失败返回 `false`。`decryptImage({ url, imageBase64 })` → `imagedecrypt`，将 `Uint8Array` 转为数值数组，失败返回空数组 |
 | 数据模型 | `Find.kind` 支持 `group`、`list`、`script`、`webview`。映射到 App 的标题行及 `type: 0/1`，宽度原值传输。`LoginField` 支持 `button`、`text`、`password`。`Book` 支持 `downloadUrls`，`type` 为字符串，文档包含视频 `'4'` |
+| 屏宽 | `ctx.screenWidth()` 调用无参 `getWidth`，原生不可用时返回 `undefined`，章末 SVG 使用默认宽度 |
+| 半屏 | `ctx.browser.sheet({ url, title, html? })` 调用 `startBrowserDp(url, title)` 或 `startBrowserDpwithHtml(url, html, title)`。页面脚本独立运行 |
 | 浏览器 | `ctx.browser.open` 调用 `openurl`，`start` 调用前台浏览器，`load` 调用 `webview`，可选地址或源码捕获。`start({ intercept: true })` 和发现网页的 `intercept: true` 均要求 `shouldAllowNavigation` |
 | 存储 | `ctx.cache` 提供源内字符串存储的读取、写入和删除。`getLoginInfo()` 隐藏 `LoginInfo` 键，将空值转为 `null`，将 JSON 返回为未知值。`ctx.cookie` 支持按 URL 读、写、删除及按名称读写单个 Cookie |
 
-发现控件 `type: 2–4` 的 `chars`、缓存和分页交互，以及 `Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用、阅读上下文和半屏 WebView 尚无作者入口。现有证据覆盖 App 导出规则、离线替身的参数和返回类型。布局、图片解密显示、段评 `dp:`、点击及各端可用范围尚待实机确认。
+发现控件 `type: 2–4` 的 `chars`、缓存和分页交互，以及 `Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用和阅读上下文尚无作者入口。P3b 实机已验证 `dp:` 气泡、Base64 与 URL SVG 的点击及两种半屏调用。封面选项、图片解密和其他客户端版本仍需实机核对。
 
 书源通过 `ctx.http(url, options)` 请求完整地址，默认 GET，支持 HEAD 和 POST。保留 get、head、post 和 getWithSession。操作内可用 `ctx.http.create({ baseUrl, query, headers, session })` 绑定 HTTP(S) 前缀和默认值。请求与 `api.url(path, query)` 共用地址规则，前导斜杠保留前缀，完整地址限同源。先追加本次查询，再补缺失的默认参数。请求头忽略大小写，显式 undefined 移除继承项。
 
@@ -35,7 +37,8 @@
 - 消费项目的 `src/<id>.ts` 默认导出 `defineSource()` 定义。id 用于 HTML/JSON 文件名，只含字母数字、与源文件名严格一致、大小写不敏感判重，禁止 `all`；构建写候选前校验身份、必需元数据字符串与可选字段类型。
 - 定义在 Node/浏览器均无注册或原生副作用。操作集中在 `operations`，定义工厂、构建、Node 执行与 App 安装检查未知键或非函数值。常见旧键的诊断包含替换建议。
 - 有业务输入的作者操作使用 `(ctx, input)`，由适配器把原生位置参数转成具名输入。`search` 的 `env`、`getChapters` 的 `bookUrl`、`getContent` 的 `bookUrl` 与 `index` 保留 App 原值。App 适配器按操作返回 JSON 字符串、文本、布尔值或字节数值数组。`getLogin` 返回网页登录、表单描述或 `null`，分别映射为 URL、表单 JSON 或空串。
-- [展示格式](../../source-kit/src/app/output.ts)将 `{ html }` 简介转成 `@html: ` 前缀，将 `ImageReference` 转成 App 图片地址。`contentImage()` 共用图片格式化，输出双引号 `src` 的正文标签，换行由正文决定。选项支持 `headers`、`js`、`imageDecode`，暂限 App 规则中可直接表示的单引号字符串。选项键和值带引号、反斜杠、逗号、尖括号、制表符或换行时抛错，携带选项的普通 URL 须对字面逗号做百分号编码。纯地址可使用含逗号的 data URL。
+- [展示与交互](../../source-kit/src/ui.ts) 的 `action` 将命名动作和字符串参数写入简介按钮或正文气泡。App 安装时在通知就绪前注册 `qysgAction`，只分派到当前源自己的 `actions`。缓存内容只能携带公开参数，处理器负责校验。半屏通过显式数据或页面自己的加载器获取内容。
+- [展示格式](../../source-kit/src/app/output.ts)将 `{ html }` 简介转成 `@html: ` 前缀，将 `ImageReference` 转成 App 图片地址。`contentImage()` 共用图片格式化，输出双引号 `src` 的正文标签，换行由正文决定。附加的 `headers`、`js`、`imageDecode` 使用标准 JSON。App 导出说明中的单引号示例在 P3b 实机上无法触发点击。保留原始 JSON 双引号，尖括号使用 JSON 转义。支持带选项的 Base64 图片，普通 URL 携带选项时需把逗号编码为 `%2C`。
 - 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断，不承诺 UI 已区分错误。
 - 原生 handler 名称、参数次序及序列化由 `app/bridge.ts` 和 `app/native.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
 - 上游提醒 bookUrl/tocUrl/chapterId 地址参数直接携带 JSON 字符串在 iOS 18 以下可能失败，必要时使用 Base64；这是未实机核实的上游限制，不影响返回模型整体 JSON 序列化的 App 契约。
@@ -90,7 +93,7 @@
 
 ## Structure
 
-- 包根入口导出作者 API 与纯类型，`/testing` 导出离线测试工具。共享运行时独立于站点、App 和 Node。App 层负责注册、桥接与序列化，Node 层负责 CLI、回放及构建，两者使用同一份操作定义。Valibot 仅由 Node 的配置、构建元数据和具名入参校验使用，App 入口与书源运行时无需加载它。
+- 包根入口导出作者 API 与纯类型，`/ui` 提供展示和交互组件，`/testing` 导出离线测试工具。共享运行时独立于站点、App 和 Node。App 层负责注册、桥接与序列化，Node 层负责 CLI、回放及构建，两者使用同一份操作定义。Valibot 仅由 Node 的配置、构建元数据和具名入参校验使用，App 入口与书源运行时无需加载它。
 - `qysg` 从消费项目读取 `src/<id>.ts` 和 `qysg.config.ts`，模板随库分发。部署地址、默认元数据、帮助主页、UA 和时区由消费项目配置。仓内示例使用相同布局，其站点行为与回归见[示例说明](../../sources/README.md)。
 
 ## Constraints

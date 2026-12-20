@@ -26,11 +26,8 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
   const memory = new Map<string, string>()
   let requestSequence = 0
   const { browser, cache, cookie } = services
-  return {
-    async execute<K extends keyof SourceMethods>(
-      operation: K,
-      ...args: Parameters<SourceMethods[K]>
-    ): Promise<Awaited<ReturnType<SourceMethods[K]>>> {
+  const runner = {
+    async invoke<T>(operation: ErrorContext['operation'], run: (ctx: SourceContext) => T): Promise<Awaited<T>> {
       const context: ErrorContext = { sourceId: source.id, operation }
       const responseContexts = new WeakMap<SessionResponse, ErrorContext>()
       const service = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
@@ -68,11 +65,15 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           throw new SourceError('transport', requestContext, cause)
         }
         services.check?.()
-        if (!result || typeof result.data !== 'string' || !Number.isInteger(result.statusCode) || result.statusCode < 100 || result.statusCode > 599)
-          throw new SourceError('response', requestContext)
+        if (!result)
+          throw new SourceError('response', { ...requestContext, field: 'response.empty' })
+        if (typeof result.data !== 'string')
+          throw new SourceError('response', { ...requestContext, field: 'response.data' })
+        if (!Number.isInteger(result.statusCode) || result.statusCode < 100 || result.statusCode > 599)
+          throw new SourceError('response', { ...requestContext, field: 'response.status' })
         const response = convert(result)
         if (!response)
-          throw new SourceError('response', requestContext)
+          throw new SourceError('response', { ...requestContext, field: 'response.metadata' })
         if (throwOnHttpError && (result.statusCode < 200 || result.statusCode >= 300))
           throw new SourceError('http', { ...requestContext, statusCode: result.statusCode })
         responseContexts.set(response, requestContext)
@@ -159,7 +160,9 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           }
         },
         maxPages: services.maxPages ?? 100,
+        screenWidth: () => services.screenWidth ? service('screenWidth', services.screenWidth) : Promise.resolve(undefined),
         browser: {
+          sheet: options => service('browser.sheet', browser?.sheet?.bind(browser, options)),
           open: options => service('browser.open', browser?.open?.bind(browser, options)),
           start: options => service('browser.start', browser?.start
             ? () => {
@@ -200,11 +203,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
       }
       try {
         services.check?.()
-        // 仅在动态分派处收窄：operation、参数和返回值由同一个 K 约束。
-        const method = source.operations[operation] as ((ctx: SourceContext, ...args: Parameters<SourceMethods[K]>) => ReturnType<SourceMethods[K]>) | undefined
-        if (!method)
-          throw new SourceError('operation', context)
-        const result = await method(ctx, ...args)
+        const result = await run(ctx)
         services.check?.()
         return result
       }
@@ -217,6 +216,23 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           throw new SourceError('encoding', { ...context, field: 'input.encoding' }, cause)
         throw new SourceError('parse', { ...context }, cause)
       }
+    },
+  }
+  return {
+    async execute<K extends keyof SourceMethods>(operation: K, ...args: Parameters<SourceMethods[K]>): Promise<Awaited<ReturnType<SourceMethods[K]>>> {
+      return runner.invoke(operation, (ctx) => {
+        // 仅在动态分派处收窄：operation、参数和返回值由同一个 K 约束。
+        const method = source.operations[operation] as ((ctx: SourceContext, ...args: Parameters<SourceMethods[K]>) => ReturnType<SourceMethods[K]>) | undefined
+        if (!method)
+          throw new SourceError('operation', { sourceId: source.id, operation })
+        return method(ctx, ...args)
+      })
+    },
+    async action(name: string, input: string) {
+      const actions = source.actions
+      if (!actions || !Object.hasOwn(actions, name))
+        throw new SourceError('operation', { sourceId: source.id, operation: 'action' })
+      await runner.invoke('action', ctx => actions[name](ctx, input))
     },
   }
 }

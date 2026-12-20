@@ -88,7 +88,7 @@ export default defineSource({
 - `ctx.browser.open({ url, mimeType? })` 交给系统打开。`start({ url, title, headers?, intercept? })` 启动前台浏览器。`load({ url, script?, html?, body?, headers?, capture? })` 加载 WebView，可按地址或源码捕获。启用拦截时，在 `operations.shouldAllowNavigation(ctx, { url })` 返回是否放行。
 - `ctx.cache.get/set/remove` 访问源内字符串存储。表单登录在 `login` 中通过 `await ctx.cache.getLoginInfo()` 读取输入。空值为 `null`，其他 JSON 值由书源校验字段。`ctx.cookie.get/set/remove` 按 URL 操作 Cookie，`getCookie/setCookie` 可指定名称。离线测试可向 `createRuntime` 注入所需服务，未注入的能力报告 `unsupported`。
 - `getSearchFilter`、`getDiscoveryFilter` 返回筛选页 URL、Base64 HTML 的 data URL 或空串。发现项用 `kind` 区分分组标题、列表、脚本和 WebView。普通分类可用 `findGroup` 生成，网页项可用 `intercept` 联动导航回调。
-- 简介可传纯文本或 `{ html }`。封面和 `contentImage()` 共用 `{ url, headers?, js?, imageDecode? }`，正文的换行由源决定。图片选项字符串先检查引号、反斜杠、逗号、尖括号、制表符和换行等分隔字符，含这些字符时报告格式错误。启用 `imageDecode` 需实现 `decryptImage(ctx, { url, imageBase64 })` 并返回 `Uint8Array`。
+- 简介可传纯文本或 `{ html }`。封面和 `contentImage()` 共用 `{ url, headers?, js?, imageDecode? }`，正文的换行由源决定。图片附加选项由库序列化为标准 JSON，可与 Base64 图片共用。普通 URL 携带选项时将逗号编码为 `%2C`。启用 `imageDecode` 需实现 `decryptImage(ctx, { url, imageBase64 })` 并返回 `Uint8Array`。
 
 实际 HTML 的离线验证覆盖回调和原生参数。发现下拉等控件、表单 `select`、购买、朗读及事件的作者接口仍待 App 证据确认。图片布局、段评及点击行为需在目标 App 中验证。
 

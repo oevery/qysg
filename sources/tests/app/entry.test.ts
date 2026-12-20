@@ -71,6 +71,7 @@ function loadPage(
     document: dom.document,
     Node: dom.Node,
     URL,
+    btoa,
     TextDecoder,
     TextEncoder,
     console,
@@ -80,7 +81,7 @@ function loadPage(
   const availableAtReady: boolean[] = []
   const callHandler = vi.fn(async (name: string, ...args: unknown[]) => {
     if (name === 'CookieJar') {
-      availableAtReady.push(['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp']
+      availableAtReady.push(['search', 'info', 'chapter', 'content', 'getfinds', 'find', 'gethelp', 'callbackjs']
         .every(key => typeof scope[key] === 'function'))
     }
     return name === 'http' ? request(...args) : null
@@ -129,10 +130,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(target).toEqual({})
   })
 
-  it.each(['fqsk', 'alicesw', '69xku', 'po18x'])('%s 在完整入口安装后才通知原生', (id) => {
+  it.each(['fqsk', 'alicesw', '69xku', 'po18x'])('%s 在完整入口安装后才通知原生', async (id) => {
     const page = loadPage(id)
     expect(page.availableAtReady).toEqual([true])
     expect(page.scope.gethelp()).toContain('作者:')
+    expect(await page.scope.callbackjs('saveRead', '{}')).toBe(false)
   })
 
   it('延迟平台事件只通知一次，通知时函数已经可用', () => {
@@ -211,6 +213,64 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     }
   })
 
+  it('alicesw 只读取当前章，缓存章末按钮和简介各自只加载对应评论', async () => {
+    const site = 'https://www.alicesw.com'
+    const page = loadPage('alicesw')
+    const document = page.scope.document
+    page.callHandler.mockImplementation(async (handler, url, script) => {
+      if (handler === 'getWidth')
+        return 820
+      if (handler === 'webview')
+        return runInNewContext(String(script), { location: new URL(String(url)), document })
+      return null
+    })
+    document.body.innerHTML = `<section data-chapter-id="1"><article data-reader-part="text">上一章</article></section>
+      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text"><p>目\u200B标</p><p>下段</p></article>
+      <aside>作者的话</aside><button aria-label="评论，2 条"></button></section>`
+    const url = `${site}/read/52384192`
+    const content = await page.scope.content(url, `${site}/books/766346?private=1`)
+    const [, svg, options] = content.match(/^目标\r\n\r\n下段\r\n<img src="data:image\/svg\+xml;base64,([^,]+),(\{.*\})" \/>$/)
+    expect(atob(svg)).toContain('viewBox="0 0 820 46"')
+    expect(atob(svg)).toContain(' 2</text>')
+    expect(content).not.toContain('private')
+    const detail = loadPage('alicesw', () => response(JSON.stringify({ data: { id: 47802, book_no: 766346, title: '书名' } })))
+    const { intro } = JSON.parse(await detail.scope.info(`${site}/api/v1/books/47802`))
+    const bookAction = intro.match(/@onclick:([^<]+)<\/button>/)[1]
+    for (const [script, label, name, kind, id] of [
+      [JSON.parse(options).js, '章评', '第二章', 'chapter', '52384192'],
+      [bookAction, '书评', '书名', 'book', '47802'],
+    ]) {
+      const fresh = loadPage('alicesw')
+      await runInContext(script, fresh.context)
+      expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
+      const sheet = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
+      expect(sheet).toEqual(['startBrowserDpwithHtml', site, expect.stringContaining(name), label])
+      const panel = new Window({ url: site })
+      pages.push(panel)
+      const html = String(sheet[2])
+      panel.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
+      const fetch = vi.fn(async (_url: URL) => Response.json({ data: { comments: [{ comment_no: 1, content: '评论正文' }] } }))
+      runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], {
+        document: panel.document,
+        window: panel,
+        location: panel.location,
+        URL,
+        fetch,
+      })
+      await vi.waitFor(() => expect(panel.document.querySelector('article p')?.textContent).toBe('评论正文'))
+      expect(panel.document.querySelector('nav button')).toBeNull()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const { searchParams } = fetch.mock.calls[0][0]
+      expect(searchParams.get('target_type')).toBe(kind)
+      expect(searchParams.get('target_id')).toBe(id)
+    }
+
+    expect(await page.scope.content(`${site}/read/24248122`)).toBe('')
+    expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('content.article'))
+    document.body.innerHTML = '<section><div><header><h2 data-zh-skip>第一章</h2></header><article>首屏正文</article></div></section>'
+    expect(await page.scope.content(`${site}/read/24248122`)).toBe('首屏正文')
+  })
+
   it('alicesw 身份、目录和正文携带同源令牌，正文附加阅读票据头且过期后可匿名阅读免费章', async () => {
     const origin = 'https://www.alicesw.com'
     const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
@@ -238,6 +298,8 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         return response('{}', 404)
       }
       if (handler !== 'webview')
+        return null
+      if (String(args[0]).startsWith(`${origin}/read/`))
         return null
       expect(args[0]).toBe(`${origin}/robots.txt`)
       return runInNewContext(String(args[1]), {

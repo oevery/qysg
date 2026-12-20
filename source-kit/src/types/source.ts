@@ -91,6 +91,8 @@ export type SourceOperations = {
 
 export type SourceDefinition = SourceMeta & {
   operations: SourceOperations
+  /** App 就绪前注册。点击可来自缓存正文，使用前请校验输入。 */
+  actions?: Record<string, (ctx: SourceContext, input: string) => void | Promise<void>>
   /** 批量录制种子在 `tests/seeds/<id>.ts` 中定义。 */
   testSeeds?: never
 } & {

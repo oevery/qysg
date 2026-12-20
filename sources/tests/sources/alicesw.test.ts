@@ -114,24 +114,34 @@ describe('alicesw API', () => {
     expect(titles).not.toContain(missing === '分类' ? '校园' : '排行榜')
   })
 
-  it('详情保留简介换行，题材链接去重并安全编码，同一响应提供更新信息', async () => {
+  it('详情保留简介换行，标签链接去重并安全编码，同一响应提供更新信息', async () => {
     const row = {
       id: 10,
       book_no: 20,
       title: '测试',
-      category: { name: '系统' },
-      synopsis: '<正文>\n下一段',
+      category: { id: 18, name: '系统' },
+      author_name: 'A B',
+      synopsis: '<正文>\n\n下一段',
       last_chapter_at: '2026-10-29T10:43:36+08:00',
       chapter_count: 26,
     }
     const tags = [{ name: '系统' }, { name: ' A&B ' }, { name: 'A&B' }, { name: '隐藏', is_active: false }]
-    const request = vi.fn().mockResolvedValueOnce(reply({ ...row, tags })).mockResolvedValueOnce(reply(row))
+    const request = vi.fn().mockResolvedValueOnce(reply({ ...row, tags })).mockResolvedValueOnce(reply({ ...row, category: { name: '系统' } }))
     const runtime = createRuntime(source, { transport: { request } })
     const url = `${api}/books/10`
     const book = await runtime.execute('getBook', { bookUrl: url })
     expect(book.kind).toBe('系统')
-    expect(book.intro).toEqual({ html: `<p>&lt;正文&gt;<br>下一段</p><p>题材：<a href="${base}/search?tag=A%26B">A&amp;B</a></p><p>更新于 2026-10-29 · 共 26 章</p>` })
-    expect((await runtime.execute('getBook', { bookUrl: url })).intro).toBe('<正文>\n下一段\n\n更新于 2026-10-29 · 共 26 章')
+    const intro = (book.intro as { html: string }).html
+    expect(intro).toContain('&lt;正文&gt;<br>下一段')
+    expect(intro).toContain('2026-10-29 10:43 · 共 26 章')
+    expect(Array.from(intro.matchAll(/href="([^"]+)"[^>]*>([^<]+)<\/a>/g), match => match.slice(1))).toEqual([
+      [`${base}/search?q=A%20B&amp;scope=author`, 'A B'],
+      [`${base}/search?category=18`, '系统'],
+      [`${base}/search?tag=A%26B`, 'A&amp;B'],
+    ])
+    const plain = await runtime.execute('getBook', { bookUrl: url })
+    expect(plain.intro).toEqual({ html: expect.stringContaining('分类</b>&ensp;系统') })
+    expect(plain.intro).toEqual({ html: expect.stringContaining('书评 @onclick:qysgAction(') })
     expect(request).toHaveBeenCalledTimes(2)
   })
 
@@ -149,7 +159,7 @@ describe('alicesw API', () => {
     const chapters = await runtime.execute('getChapters', { tocUrl: url })
     transport.finish()
     expect(chapters).toHaveLength(16)
-    expect(chapters[0]).toMatchObject({ chapterId: `${base}/read/58166416`, isVip: false, index: 0 })
+    expect(chapters[0]).toMatchObject({ chapterId: `${base}/read/58166416`, tag: '10,450 字 · 2026-02-21 15:01', isVip: false, index: 0 })
     expect(chapters[15]).toMatchObject({ chapterId: `${base}/read/50091681`, index: 15 })
   })
 
@@ -300,6 +310,6 @@ describe('alicesw API', () => {
 
   it('编码正文损坏时报告正文解析失败', async () => {
     const result = await runSource(source, 'content', [`${base}/read/123`], { transport: { request: async (_method, address) => address.endsWith('/reader/ticket') ? reply({ token: 'test-ticket', expires_in: 1200 }) : reply({ can_read: true, content: '', content_encoded: '%%%', content_nonce: 'fedcba9876543210fedcba9876543210' }) } })
-    expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'content.text' })
+    expect(result.diagnostic).toMatchObject({ code: 'parse', field: 'content.decode' })
   })
 })

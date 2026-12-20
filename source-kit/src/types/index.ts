@@ -1,5 +1,5 @@
 export type { Q } from './html.ts'
 export type { HttpClient, HttpClientOptions, HttpHeaders, HttpOptions, HttpParameters, HttpReadOptions, HttpRequestOptions, HttpResponse, HttpTransport, SessionHttpClient, SessionRequestOptions, SessionResponse, SourceHttp, TransportOptions, TransportResponse, WebViewSession } from './http.ts'
 export type { Book, Chapter, Find, ImageReference } from './models.ts'
-export type { BrowserService, BrowserStartOptions, CacheService, CookieService, DebugType, ErrorContext, PageOptions, RuntimeServices, SourceContext, SourceErrorCode, WebViewOptions } from './runtime.ts'
+export type { BrowserService, BrowserStartOptions, CacheService, CookieService, DebugType, ErrorContext, PageOptions, RuntimeServices, SheetOptions, SourceContext, SourceErrorCode, WebViewOptions } from './runtime.ts'
 export type { LoginEntry, LoginField, SourceDefinition, SourceMeta, SourceMethods, SourceOperations, TestSeeds } from './source.ts'

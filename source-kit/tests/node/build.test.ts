@@ -296,11 +296,11 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(JSON.parse(await alpha.info(`${url}book`))).toMatchObject({
       bookUrl: `${url}book`,
       intro: '@html: <p>简介</p>',
-      coverUrl: `${url}cover.jpg,{'headers':{'Referer':'${url}'},'imageDecode':true}`,
+      coverUrl: `${url}cover.jpg,{"headers":{"Referer":"${url}"},"imageDecode":true}`,
       type: '4',
       downloadUrls: `${url}download`,
     })
-    expect(await alpha.content('id')).toBe(`同行<img src="dp:1,{'js':'open()'}" />\r\n<img src="${url}cover.jpg,{'headers':{'Referer':'${url}'},'imageDecode':true}" />`)
+    expect(await alpha.content('id')).toBe(`同行<img src="dp:1,{"js":"open()"}" />\r\n<img src="${url}cover.jpg,{"headers":{"Referer":"${url}"},"imageDecode":true}" />`)
     expect(JSON.parse(await alpha.getfinds())).toEqual([
       { title: '分组', url: '' },
       { title: '榜单', url: `${url}list`, type: 0 },

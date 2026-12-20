@@ -66,6 +66,11 @@ export class FlutterJSBridge {
     }
   }
 
+  async screenWidth() {
+    const width = Number(await callNative('getWidth').catch(() => undefined))
+    return Number.isFinite(width) && width > 0 ? width : undefined
+  }
+
   /** 输出日志到 App（前台 webview 请勿使用） */
   async log(str: unknown): Promise<boolean> {
     try {
