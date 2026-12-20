@@ -11,7 +11,10 @@ pnpm add -D typescript@6.0.3 vitest@5.1.2
 
 试用开发版本时，见仓库的[本地安装说明](https://github.com/oevery/qysg#本地试用候选包)。
 
-如果 pnpm 11 安装时报告 `ERR_PNPM_IGNORED_BUILDS` 并列出 `esbuild`，运行 `pnpm approve-builds`，选中 `esbuild` 以允许其安装构建工具。
+**esbuild 安装脚本**用于检查当前平台的构建工具。
+
+- **npm** 提示 `install-scripts` 时，若安装和构建正常，可直接继续。用 `npm install-scripts ls` 查看脚本，确认信任后可运行 `npm install-scripts approve esbuild`。
+- **pnpm 11** 报告 `ERR_PNPM_IGNORED_BUILDS` 并列出 `esbuild` 时，运行 `pnpm approve-builds`，选中 `esbuild`。
 
 需要为 Agent 安装 Skill 时，从消费项目根目录导入已安装版本的 Skill。导入后用 Skill 内的相对链接打开随包手册与示例。
 
