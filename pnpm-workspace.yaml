@@ -15,8 +15,8 @@ allowBuilds:
 
 catalogs:
   delivery:
-    '@release-it/conventional-changelog': 12.0.2
-    release-it: 21.3.0
+    '@release-it/conventional-changelog': ^12.0.2
+    release-it: ^21.3.0
 
   development:
     '@types/node': ^24.19.5

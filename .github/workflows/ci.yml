@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   ci:
-    uses: xova-dev/actions/.github/workflows/ci.yml@0ee1eb48cc4d6b6af20c09f925e929ae347eab54
+    uses: xova-dev/actions/.github/workflows/ci.yml@025eeb3676c2e1d8849c5895f8b35afd3809ce25
     secrets:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

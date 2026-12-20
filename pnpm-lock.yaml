@@ -7,10 +7,10 @@ settings:
 catalogs:
   delivery:
     '@release-it/conventional-changelog':
-      specifier: 12.0.2
+      specifier: ^12.0.2
       version: 12.0.2
     release-it:
-      specifier: 21.3.0
+      specifier: ^21.3.0
       version: 21.3.0
   development:
     '@types/node':
