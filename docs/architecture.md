@@ -1,6 +1,6 @@
 # source-kit 运行时交互
 
-App 安装器和本地运行器执行同一份书源定义，分别注入原生桥接或回放 transport。以下三张图追踪一次 App 操作、一次 Node 回放和平台就绪事件。包边界与依赖见 [RSP 架构模型](../.rsp/architecture.json)，失败与兼容语义见[设计契约](../.rsp/specs/design.md)。
+App 安装器和本地运行器执行同一份书源定义，分别注入原生桥接或回放 transport。下图分别说明 App 操作、缓存点击、Node 回放和平台就绪事件。包边界与依赖见 [RSP 架构模型](../.rsp/architecture.json)，失败与兼容语义见[设计契约](../.rsp/specs/design.md)。
 
 ## App 操作交互
 
@@ -29,6 +29,32 @@ sequenceDiagram
 ```
 
 全局出口将 App 的位置参数映射为具名输入，并按操作序列化结果。浏览器、Cookie、Cache 也由安装器注入同一个上下文。简介和图片引用由[展示格式](../source-kit/src/app/output.ts)转换。原生拒绝、无效响应、非 2xx 或解析失败时，全局出口记录安全诊断并返回该操作的兜底值。
+
+## 缓存正文与评论半屏
+
+以 [alicesw 章评](../sources/src/alicesw/comments.ts)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/source-kit/runtime.ts)调用当前书源的同名处理器。
+
+```mermaid
+sequenceDiagram
+    participant R as App 阅读器
+    participant S as 书源运行时
+    participant W as 半屏 WebView
+    participant A as 站点 API
+    opt 正文未缓存
+        R->>S: getContent
+        S-->>R: 正文和带动作的章末按钮
+    end
+    R->>S: 点击按钮，调用 qysgAction
+    S->>W: 校验参数后调用 browser.sheet
+    W->>A: 请求章评第一页
+    A-->>W: 评论列表
+    opt 展开尚未加载的回复
+        W->>A: 按评论 ID 请求回复
+        A-->>W: 回复列表
+    end
+```
+
+半屏脚本在独立的 WebView 中运行。书源负责构造页面，页面负责后续请求和渲染。静态评论可直接随页面传入。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
 
 ## Node 离线回放
 
