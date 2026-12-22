@@ -7,26 +7,33 @@
   <style><%- pageCss %></style>
 </head>
 <body>
+  <nav>
+    <strong>轻悦时光</strong>
+    <a href="../index.html"><span aria-hidden="true">←</span> 书源列表</a>
+  </nav>
   <main>
-    <div class="page-topbar">
-      <p class="eyebrow">轻悦时光 · 书源</p>
-      <nav><a href="<%= baseUrl %>/">全部书源 <span aria-hidden="true">↗</span></a></nav>
-    </div>
     <header>
+      <div class="folio" aria-hidden="true"><i></i><i></i><i></i></div>
       <h1><%= meta.name %></h1>
-      <p class="byline"><%= meta.author %></p>
-      <p class="muted">构建于 <%= buildTime %></p>
-      <p class="hint">复制 JSON 链接，在轻悦时光的「书源管理 → 网络导入」中粘贴。</p>
+      <p>书源作者 · <%= meta.author %></p>
+      <%- include('import-link.ejs', { label: meta.name, action: '复制书源链接', url: baseUrl + '/json/' + meta.id + '.json' }) %>
     </header>
-    <section aria-label="导入链接">
-      <p class="link-label">当前书源导入链接</p>
-      <%- include('import-link.ejs', { label: '当前书源', url: baseUrl + '/json/' + meta.id + '.json' }) %>
-      <p class="link-label">全部书源导入链接</p>
-      <%- include('import-link.ejs', { label: '全部书源', url: baseUrl + '/json/all.json' }) %>
-      <p class="copy-status" role="status" aria-live="polite"></p>
+    <section class="guide">
+      <h2>如何导入</h2>
+      <ol>
+        <li>复制本页的书源链接。</li>
+        <li>打开轻悦时光，进入「书源管理」。</li>
+        <li>选择「网络导入」，粘贴链接并确认。</li>
+      </ol>
+      <article>
+        <h3 class="source">全部书源</h3>
+        <%- include('import-link.ejs', { label: '全部书源', action: '复制', url: baseUrl + '/json/all.json' }) %>
+      </article>
     </section>
+    <p class="copy-status" role="status" aria-live="polite"></p>
   </main>
-<%- include('copy-links.ejs') %>
+  <footer>构建于 <%= buildTime %></footer>
+  <%- include('copy-links.ejs') %>
 <% if (meta.jquery) { -%>
 <script src="https://registry.npmmirror.com/jquery/3.7.1/files/dist/jquery.min.js"></script>
 <% } -%>

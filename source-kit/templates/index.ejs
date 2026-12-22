@@ -7,30 +7,37 @@
   <style><%- pageCss %></style>
 </head>
 <body>
+  <nav>
+    <strong>轻悦时光</strong>
+    <% if (homepage.trim()) { -%>
+    <a href="<%= homepage %>" target="_blank" rel="noopener noreferrer">项目主页 <span aria-hidden="true">↗</span></a>
+    <% } -%>
+  </nav>
   <main>
-    <div class="page-topbar">
-      <p class="eyebrow">轻悦时光 · 书源</p>
-      <nav><a href="<%= homepage %>">项目主页 <span aria-hidden="true">↗</span></a></nav>
-    </div>
     <header>
-      <h1>书源列表</h1>
-      <p class="muted"><%= metas.length %> 个书源 · 构建于 <%= buildTime %></p>
-      <p class="hint">复制 JSON 链接，在轻悦时光的「书源管理 → 网络导入」中粘贴。</p>
+      <div class="folio" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h1>书源订阅</h1>
+      <p>复制链接后，前往轻悦时光<br>在<span>「书源管理 → 网络导入」</span>粘贴。</p>
+      <%- include('import-link.ejs', { label: '全部书源', action: '复制全部链接', url: baseUrl + '/json/all.json' }) %>
     </header>
-    <section aria-label="全部书源导入">
-      <p class="link-label">全部书源导入链接</p>
-      <%- include('import-link.ejs', { label: '全部书源', url: baseUrl + '/json/all.json' }) %>
-    </section>
-    <section class="sources" aria-label="书源列表">
-      <% metas.forEach(function(meta) { -%>
-      <article>
-        <h2><a href="html/<%= meta.id %>.html"><%= meta.name %> <span class="byline">· <%= meta.author %></span> <span aria-hidden="true">↗</span></a></h2>
-        <%- include('import-link.ejs', { label: meta.name, url: baseUrl + '/json/' + meta.id + '.json' }) %>
-      </article>
-      <% }) -%>
+    <section aria-label="书源列表">
+      <h2>单独导入 <small><%= metas.length %> 个书源</small></h2>
+      <div class="sources">
+        <% metas.forEach(function(meta) { -%>
+        <article>
+          <span class="initial" aria-hidden="true"><%= meta.name.trim().match(/^[a-z0-9]{2}|^./iu)?.[0] %></span>
+          <div class="source">
+            <h3><a href="html/<%= meta.id %>.html"><%= meta.name %></a></h3>
+            <p><%= meta.author %></p>
+          </div>
+          <%- include('import-link.ejs', { label: meta.name, action: '复制', url: baseUrl + '/json/' + meta.id + '.json' }) %>
+        </article>
+        <% }) -%>
+      </div>
     </section>
     <p class="copy-status" role="status" aria-live="polite"></p>
   </main>
+  <footer>构建于 <%= buildTime %></footer>
   <%- include('copy-links.ejs') %>
 </body>
 </html>

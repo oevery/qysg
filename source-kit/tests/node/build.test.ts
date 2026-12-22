@@ -444,7 +444,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     ])
   })
 
-  it('构建使用规范化后的托管地址，拒绝空查询串和片段且保留旧产物', () => {
+  it('构建使用规范化后的托管地址，拒绝空查询串和片段且保留旧产物', async () => {
     const { project, output } = sandbox({ previous: false })
     const config = join(project, 'qysg.config.ts')
     writeFileSync(config, `export default { baseUrl: 'https:reader.example/library/' }`)
@@ -452,6 +452,18 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(initial.status, initial.log).toBe(0)
     const [entry] = JSON.parse(readFileSync(join(output, 'json', 'alpha.json'), 'utf8'))
     expect(entry.html).toBe('https://reader.example/library/html/alpha.html')
+    const dom = new Window({
+      settings: { enableJavaScriptEvaluation: false },
+    })
+    try {
+      dom.document.write(readFileSync(join(output, 'index.html'), 'utf8'))
+      expect(dom.document.querySelector('nav a')).toBeNull()
+      expect(dom.document.querySelector('article a')?.getAttribute('href')).toBe('html/alpha.html')
+      expect(dom.document.querySelector('header a')?.getAttribute('href')).toBe('https://reader.example/library/json/all.json')
+    }
+    finally {
+      await dom.happyDOM.close()
+    }
 
     const previous = fingerprint(output)
     for (const suffix of ['?', '#']) {
@@ -545,13 +557,25 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
         dom.document.write(html)
         expect(dom.document.querySelector('img')).toBeNull()
         expect(dom.document.querySelector(file === 'index.html'
-          ? 'h2'
+          ? 'h3'
           : 'h1')?.textContent).toContain(special)
+        const nav = dom.document.querySelector('nav a')!
+        if (file === 'index.html') {
+          expect(nav.getAttribute('target')).toBe('_blank')
+        }
+        else {
+          expect(nav.getAttribute('href')).toBe('../index.html')
+        }
         const inputs = [
           ...dom.document.querySelectorAll('input'),
         ]
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/alpha.json')
         expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/all.json')
+        const links = [
+          ...dom.document.querySelectorAll('a[href$=".json"]'),
+        ]
+        expect(links.map(link => link.getAttribute('href'))).toEqual(inputs.map(input => input.value))
+        expect(links.every(link => link.getAttribute('target') === '_blank')).toBe(true)
         expect(dom.document.body.textContent).toContain('Asia/Shanghai')
       }
       finally {
@@ -595,6 +619,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       }
       expect(copied).toEqual(inputs.map(input => input.value))
       expect(status.textContent).toBe('已复制导入链接')
+      expect(inputs.every(input => input.hidden)).toBe(true)
       await vi.advanceTimersByTimeAsync(2000)
       buttons[0].click()
       expect(status.textContent).toBe('')
@@ -609,6 +634,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       buttons[0].click()
       await vi.advanceTimersByTimeAsync(0)
       expect(status.textContent).toContain('请手动复制')
+      expect(inputs[0].hidden).toBe(false)
       expect(dom.document.activeElement).toBe(inputs[0])
       expect(inputs[0].selectionStart).toBe(0)
       expect(inputs[0].selectionEnd).toBe(inputs[0].value.length)
