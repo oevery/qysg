@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sourceId": "alicesw",
+  "operation": "content",
+  "semanticLength": 23978,
+  "semanticSha256": "eff5f755887d2689435241d28e10c6c7d9e08eb5b50f3289c37ace805a10b772",
+  "paragraphCount": 284,
+  "oracle": {
+    "method": "reader-dom-lines",
+    "observedAt": "2026-12-22T07:59:21.969Z",
+    "normalization": "visible-reader-lines"
+  },
+  "responseSha256": {
+    "content-illustrated-reader.html": "4abf473f159c8881b1adbacc91ee89d0f4fde5839dc729c88922e943e6d6bdef"
+  }
+}

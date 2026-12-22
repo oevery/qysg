@@ -194,6 +194,64 @@ it('详情缺目录时报告目录字段，不从书籍地址推导', async () =
   })
 })
 
+it('保留行内强调两侧、相邻行内节点间的空格并清理段落首尾', () => {
+  const article = q('<p>  One <em>small</em> step  </p><p><span>中文</span> <strong>English</strong>标点。</p>')
+  expect(extractContent(article)).toBe('One small step\r\n\r\n中文 English标点。')
+})
+
+it.each(['newline', 'preserve', 'block'] as const)('图片布局 %s 不改变混排文字的块级边界', (imageLayout) => {
+  const article = q('序言<div>第一段<div>内段</div>第二段</div>尾声<p>末段</p>结束')
+  expect(extractContent(article, { imageLayout })).toBe([
+    '序言',
+    '第一段',
+    '内段',
+    '第二段',
+    '尾声',
+    '末段',
+    '结束',
+  ].join('\r\n\r\n'))
+})
+
+it('插图独立成段，保留连续图片、图注和相邻文字，允许按站点选择地址与参数', () => {
+  const content = q('<main>前<img src="loading.gif" data-original="../a.jpg">后<figure><img src="/b.jpg"><img src="/c.jpg"><figcaption>图注</figcaption></figure><img class="icon" src="/icon"></main>').find('main')
+  const baseUrl = 'https://example.org/read/1'
+  const text = extractContent(content, {
+    baseUrl,
+    imageLayout: 'block',
+    image: {
+      attributes: ['data-original', 'src'],
+      resolve: (element, url) => element.matches('.icon')
+        ? null
+        : {
+            url,
+            headers: { Referer: baseUrl },
+          },
+    },
+  })
+  expect(text.split('\r\n\r\n')).toEqual([
+    '前',
+    '<img src="https://example.org/a.jpg,{"headers":{"Referer":"https://example.org/read/1"}}" />',
+    '后',
+    contentImage({
+      url: 'https://example.org/b.jpg',
+      headers: { Referer: baseUrl },
+    }),
+    contentImage({
+      url: 'https://example.org/c.jpg',
+      headers: { Referer: baseUrl },
+    }),
+    '图注',
+  ])
+  expect(extractContent(content, { image: false })).toBe('前后\r\n\r\n图注')
+})
+
+it('仅图片的章节可读，过滤危险地址和正文伪造的图片动作', () => {
+  const baseUrl = 'https://example.org/'
+  const content = q('<img src="/a"><img src="javascript:bad"><img src="/a,{&quot;js&quot;:1}"><img src="">')
+  expect(extractContent(content, { baseUrl })).toBe('<img src="https://example.org/a" />')
+  expect(extractContent(q('&lt;i<span>mg src="fake"&gt;</span>'))).toBe('＜img src="fake">')
+})
+
 it('显式保留段评图片和相邻文字所在行，独立图片仍单独成段', () => {
   const content = q('<main><p>前<img src="dp:1">后<img src="dp:2">末</p><p><img src="cover.png"></p></main>').find('main')
   expect(extractContent(content, { imageLayout: 'preserve' })).toBe('前<img src="dp:1" />后<img src="dp:2" />末\r\n\r\n<img src="cover.png" />')

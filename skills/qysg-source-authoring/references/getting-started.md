@@ -78,11 +78,13 @@ export default defineSource({
   operations: {
     async getContent(ctx, { chapterId }) {
       const page = await ctx.fetchPage(chapterId)
-      return readContent(ctx, page, 'article')
+      return readContent(ctx, page, 'article', { baseUrl: chapterId, imageLayout: 'block' })
     },
   },
 })
 ```
+
+插图用 `imageLayout: 'block'` 独立成段。默认按 `src`、`data-src` 取值。遇到占位图可传 `image: { attributes: ['data-original', 'src'] }`。需要筛图或附加请求头时，`image.resolve(element, src)` 接收补全后的地址，返回地址、`ImageReference` 或 `null`。仅取文字用 `image: false`。
 
 从 `ctx` 获取页面、原始响应或复用 API 配置，见 [HTTP 与会话](http.md)。
 

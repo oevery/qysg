@@ -1,11 +1,12 @@
-import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse } from '../types/index.ts'
+import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse, WebViewOptions } from '../types/index.ts'
 import type { PositionalOperation } from '../types/source.ts'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { EncodingError, SourceError } from '../core/errors.ts'
-import { DEFAULT_UA, requestHeaders } from '../core/http.ts'
+import { DEFAULT_UA, normalizeHeaders, requestHeaders } from '../core/http.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
 
@@ -61,7 +62,9 @@ export interface RunResult {
 
 /** 地址隐藏查询值。仅动态 POST 省略请求体，方法、完整 URL、头和重定向策略仍参与匹配。 */
 export function identifyRequest(method: string, url: string, opts: TransportOptions = {}, defaultUA = DEFAULT_UA): RequestIdentity {
-  const { headers } = requestHeaders(url, opts, method === 'post', defaultUA)
+  const headers = method === 'webview'
+    ? normalizeHeaders(opts.headers)
+    : requestHeaders(url, opts, method === 'post', defaultUA).headers
   const parsed = new URL(url)
   const query = [
     ...parsed.searchParams.keys(),
@@ -90,6 +93,9 @@ export function identifyRequest(method: string, url: string, opts: TransportOpti
   }
 }
 
+const DEFAULT_REQUEST_MS = 10000
+const DEFAULT_OPERATION_MS = 30000
+
 export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
   let index = 0
   let failure: SourceError | undefined
@@ -103,6 +109,50 @@ export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
     return failure
   }
   return {
+    async load({ url, script, html, body, headers, capture }: WebViewOptions, requestMs = DEFAULT_REQUEST_MS, operationDeadline = Infinity) {
+      const requestDeadline = performance.now() + requestMs
+      const deadline = Math.min(requestDeadline, operationDeadline)
+      const expected = scenario.exchanges[index]
+      const candidate = identifyRequest('webview', url, { headers })
+      if (!script || html || body || capture || expected?.request.method !== 'webview' || expected.request.fingerprint !== candidate.fingerprint)
+        throw mismatch()
+      const requestId = ++index
+      function timeout() {
+        failure ??= new SourceError('timeout', {
+          sourceId: scenario.sourceId,
+          operation: scenario.operation,
+          requestId,
+          field: operationDeadline <= requestDeadline
+            ? 'operation.deadline'
+            : 'request.deadline',
+        })
+        return failure
+      }
+      // 只执行书源提供的同步脚本。样本作为惰性 DOM 解析，页面脚本和资源不加载。
+      const page = new Window()
+      try {
+        const template = page.document.createElement('template')
+        template.innerHTML = expected.response.data
+        const remaining = Math.ceil(deadline - performance.now())
+        if (remaining <= 0)
+          throw timeout()
+        const value = runInNewContext(script, {
+          document: template.content,
+          location: new URL(url),
+        }, { timeout: remaining })
+        if (performance.now() >= deadline)
+          throw timeout()
+        return value
+      }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT')
+          throw timeout()
+        throw error
+      }
+      finally {
+        await page.happyDOM.close()
+      }
+    },
     async request(method: 'get' | 'head' | 'post', url: string, opts?: TransportOptions) {
       const expected = scenario.exchanges[index]
       const candidate = identifyRequest(method, url, { ...opts, dynamicBody: expected?.request.dynamicBody }, defaultUA)
@@ -181,7 +231,7 @@ export function scenarioInputs(operation: Operation, args: unknown[]) {
 
 /** 默认离线；每次调用独立 DOM，核心不安装 Node 全局对象。 */
 export async function runSource(source: SourceDefinition, operation: Operation, args: unknown[], options: RunOptions = {}): Promise<RunResult> {
-  const budget = { requestMs: options.requestMs ?? 10000, operationMs: options.operationMs ?? 30000, maxPages: options.maxPages ?? 100 }
+  const budget = { requestMs: options.requestMs ?? DEFAULT_REQUEST_MS, operationMs: options.operationMs ?? DEFAULT_OPERATION_MS, maxPages: options.maxPages ?? 100 }
   const started = performance.now()
   const context = { sourceId: source.id, operation }
   const result: RunResult = {
@@ -307,6 +357,31 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
         get: async key => cache.get(key) ?? null,
         set: async (key, value) => cache.set(key, value),
         remove: async key => cache.delete(key),
+      }
+      services.browser = {
+        async load(input) {
+          check()
+          const requestId = result.requests.length + 1
+          const match = identifyRequest('webview', input.url, { headers: input.headers })
+          result.requests.push({
+            requestId,
+            method: 'webview',
+            ...(options.details
+              ? { match }
+              : {}),
+          })
+          try {
+            const value = await replay.load(input, budget.requestMs, started + budget.operationMs)
+            check()
+            result.exchanges[requestId - 1] = options.scenario!.exchanges[requestId - 1]
+            return value
+          }
+          catch (error) {
+            if (error instanceof SourceError && error.code === 'timeout')
+              stop('timeout', error.context.field, requestId)
+            throw error
+          }
+        },
       }
       services.sessionRequest = async (method, url, _session, opts) => method === 'post'
         ? services.transport.request(method, url, opts)

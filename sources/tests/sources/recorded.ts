@@ -27,6 +27,8 @@ export function recordedCases(id: string) {
         'content-live',
         'find-live',
       ]
+  if (id === 'alicesw')
+    names.push('content-illustrated')
   return names.map((name) => {
     const file = join(directory, `${name}.scenario.json`)
     const scenario = loadScenario(file)

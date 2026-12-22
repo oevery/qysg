@@ -1,4 +1,4 @@
-import { contentImage } from '../app/output.ts'
+import { contentImage } from '../core/image.ts'
 import { cleanText } from '../core/text.ts'
 import { inlineItem } from './components.ts'
 import { formatDateTime, formatMeta, formatWordCount, isValidCount } from './format.ts'

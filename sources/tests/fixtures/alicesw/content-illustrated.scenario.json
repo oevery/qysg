@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "sourceId": "alicesw",
+  "operation": "content",
+  "initialCache": {
+    "访问线路": "02 海外永久地址"
+  },
+  "args": [
+    "https://www.alicesw.com/read/51084958"
+  ],
+  "provenance": "recorded",
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "content-illustrated-reader.html",
+        "kind": "dom",
+        "provenance": "recorded",
+        "sha256": "4abf473f159c8881b1adbacc91ee89d0f4fde5839dc729c88922e943e6d6bdef"
+      }
+    ],
+    "transformations": [
+      "Chrome 渲染后仅保留当前章 section 标识和完整正文 article。状态码为场景占位，未记录网络响应。"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "webview",
+        "address": "https://www.alicesw.com/read/51084958",
+        "fingerprint": "7b5210cffd9ae4581261c20de9c2e45b86e4f02a6da2148adb13085fe66d4d97"
+      },
+      "response": {
+        "method": "webview",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "content-illustrated-reader.html",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-22T07:59:21.969Z"
+    }
+  ]
+}

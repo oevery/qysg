@@ -68,6 +68,12 @@ export interface EvidenceReport {
   device: 'not-run'
 }
 
+function materialKind(method: string) {
+  return method === 'webview'
+    ? 'dom'
+    : 'response'
+}
+
 function expectation(file: string | undefined, scenario: ScenarioFile, responseDirectory = dirname(file ?? '.'), responses?: Map<string, Buffer>) {
   const missing: string[] = []
   if (!file || !existsSync(file)) {
@@ -155,7 +161,7 @@ export function scenarioEvidence(file: string, scenario: Scenario, expectedFile 
     for (let index = 0; index < scenario.exchanges.length; index++) {
       const name = (scenario.exchanges[index].response as typeof scenario.exchanges[number]['response'] & { file?: string }).file
       const material = metadata.materials[index]
-      requireEvidence(name && material?.file === name && material.kind === 'response' && [
+      requireEvidence(name && material?.file === name && material.kind === materialKind(scenario.exchanges[index].request.method) && [
         'recorded',
         'historical',
         'synthetic',
@@ -277,12 +283,12 @@ function candidate(file: string) {
     for (const [index, exchange] of scenario.exchanges.entries()) {
       const name = (exchange.response as typeof exchange.response & { file?: string }).file
       const input = name && materials.find(item => item.file === relative(root, join(dirname(join(root, scenarioFile)), name)).split(sep).join('/'))
-      if (!input || input.kind !== 'response')
+      if (!input || input.kind !== materialKind(exchange.request.method))
         missing.push('scenario.responses')
       else responses.set(name!, bytes.get(input.file)!)
       if (prior) {
         const previous = prior.materials[index]
-        requireEvidence(previous?.file === name && previous.kind === 'response' && sha(previous.sha256) && [
+        requireEvidence(previous?.file === name && previous.kind === materialKind(exchange.request.method) && sha(previous.sha256) && [
           'recorded',
           'historical',
           'synthetic',
@@ -379,7 +385,7 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
   }
   const materials = origins.map((origin, index) => ({
     file: responses[index],
-    kind: 'response',
+    kind: origin.kind,
     provenance: origin.provenance,
     sha256: expected.responseSha256[responses[index]],
     origin: { file: origin.file, sha256: origin.sha256, metadata: origin.metadata },

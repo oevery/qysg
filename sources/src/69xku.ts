@@ -82,7 +82,7 @@ export default defineSource({
         if (encoded !== undefined)
           contentNode = ctx.parsePage(decodeBase64Utf8(encoded))
       }
-      return readContent(ctx, document, contentNode, { sanitize: true })
+      return readContent(ctx, document, contentNode, { sanitize: true, baseUrl: url, imageLayout: 'block' })
     },
 
     async getDiscoveryEntries() {

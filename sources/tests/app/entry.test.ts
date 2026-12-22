@@ -11,6 +11,7 @@ import { defineSource, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '../../../source-kit/src/app/bridge'
+import { SESSION_GET_SCRIPT } from '../../../source-kit/src/app/native'
 import { replayTransport } from '../../../source-kit/src/node/run'
 import { runNode } from '../../../source-kit/tests/node/process'
 import { recommended } from '../seeds/alicesw'
@@ -83,6 +84,7 @@ function loadPage(
   request: (...args: unknown[]) => unknown = () => response(''),
   delayed = false,
   initialCache: Record<string, string> = {},
+  load?: ReturnType<typeof replayTransport>['load'],
 ) {
   const dom = new Window()
   pages.push(dom)
@@ -124,6 +126,15 @@ function loadPage(
         'callbackjs',
       ]
         .every(key => typeof scope[key] === 'function'))
+    }
+    if (name === 'webview' && load) {
+      if (String(args[1]).startsWith(SESSION_GET_SCRIPT))
+        return null
+      return load({
+        headers: JSON.parse(String(args[4])),
+        url: String(args[0]),
+        script: String(args[1]),
+      })
     }
     return name === 'http'
       ? request(...args)
@@ -315,11 +326,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       return null
     })
     document.body.innerHTML = `<section data-chapter-id="1"><article data-reader-part="text">上一章</article></section>
-      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text"><p>目\u200B标</p><p>下段</p></article>
+      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text"><p>目\u200B标</p><p><img src="/a.jpg"></p><p>下段</p></article>
       <aside>作者的话</aside><button aria-label="评论，2 条"></button></section>`
     const url = `${site}/read/52384192`
     const content = await page.scope.content(url, `${site}/books/766346?private=1`)
-    const [, svg, options] = content.match(/^目标\r\n\r\n下段\r\n<img src="data:image\/svg\+xml;base64,([^,]+),(\{.*\})" \/>$/)
+    const [, svg, options] = content.match(/^目标\r\n\r\n<img src="https:\/\/www\.alicesw\.homes\/a\.jpg" \/>\r\n\r\n下段\r\n<img src="data:image\/svg\+xml;base64,([^,]+),(\{.*\})" \/>$/)
     expect(atob(svg)).toContain('viewBox="0 0 820 46"')
     expect(atob(svg)).toContain(' 2</text>')
     expect(content).not.toContain('private')
@@ -405,7 +416,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为01 大陆推荐地址，请点右上角刷新列表')
   })
 
-  it('alicesw 身份、目录和正文携带同源令牌，正文附加阅读票据头且过期后可匿名阅读免费章', async () => {
+  it('alicesw 身份和目录使用同源会话，搜索匿名，令牌过期后登录失效', async () => {
     const origin = recommended
     const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
     let token = 'test-session'
@@ -421,34 +432,14 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
           path,
           headers,
         })
-        if (path === '/api/v1/reader/ticket') {
-          expect(method).toBe('post')
-          expect(headers['x-reader-client']).toBe('web-reader-1')
-          return response(JSON.stringify({
-            code: 200,
-            data: { token: 'test-ticket', expires_in: 1200 },
-            token: 'test-ticket',
-            expires_in: 1200,
-          }))
-        }
         if (path === '/api/v1/search/books') {
           return response(JSON.stringify({
             data: { items: [] },
           }))
         }
-        if (path === '/api/v1/chapters/23') {
-          expect(headers.authorization).toBeUndefined()
-          expect(headers['x-reader-token']).toBe('test-ticket')
-          expect(headers['x-reader-shield']).toBe('1')
-          return response(JSON.stringify({
-            data: { can_read: true, content: '免费正文' },
-          }))
-        }
         return response('{}', 404)
       }
       if (handler !== 'webview')
-        return null
-      if (String(args[0]).startsWith(`${origin}/read/`))
         return null
       expect(args[0]).toBe(`${origin}/robots.txt`)
       return runInNewContext(String(args[1]), {
@@ -508,11 +499,6 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
                   ],
                 })
                 break
-              case '/api/v1/chapters/22':
-                this.responseText = JSON.stringify({
-                  data: { can_read: true, content: '已解锁正文' },
-                })
-                break
               default:
                 this.status = 404
             }
@@ -524,26 +510,17 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(await page.scope.login()).toBe(true)
     const [paid, free] = JSON.parse(await page.scope.chapter('https://www.alicesw.com/api/v1/books/17/chapters'))
     expect(paid.isPay).toBe(true)
-    expect(await page.scope.content(paid.chapterId)).toBe('已解锁正文')
+    expect(free.isPay).toBe(false)
     await page.scope.search('明月', 1)
     token = 'expired'
-    expect(await page.scope.content(free.chapterId)).toBe('免费正文')
     expect(await page.scope.login()).toBe(false)
     expect(events.map(({ channel, method, path }) => `${channel} ${method} ${path}`)).toEqual([
       'webview GET /api/v1/users/me',
       'webview GET /api/v1/books/17/chapters',
-      'http post /api/v1/reader/ticket',
-      'webview GET /api/v1/chapters/22',
       'http get /api/v1/search/books',
-      'http post /api/v1/reader/ticket',
-      'webview GET /api/v1/chapters/23',
-      'http get /api/v1/chapters/23',
       'webview GET /api/v1/users/me',
     ])
-    const chapter22 = events.find(event => event.path === '/api/v1/chapters/22')!
-    expect(chapter22.headers).toMatchObject({ 'authorization': 'Bearer test-session', 'x-reader-token': 'test-ticket', 'x-reader-shield': '1' })
-    const chapter23 = events.find(event => event.channel === 'webview' && event.path === '/api/v1/chapters/23')!
-    expect(chapter23.headers).toMatchObject({ 'authorization': 'Bearer expired', 'x-reader-token': 'test-ticket', 'x-reader-shield': '1' })
+    expect(events[1].headers.authorization).toBe('Bearer test-session')
     const search = events.find(event => event.path === '/api/v1/search/books')!
     expect(search.headers.authorization).toBeUndefined()
     const guest = loadPage('alicesw', () => response('{}', 401))
@@ -688,7 +665,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       body: args[2],
       headers: JSON.parse(args[3]),
       followRedirects: args[4],
-    }), false, scenario.initialCache)
+    }), false, scenario.initialCache, replay.load)
     const text = await page.scope[scenario.operation](...scenario.args)
     replay.finish()
     expect(typeof text).toBe('string')

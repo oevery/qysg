@@ -7,11 +7,10 @@
   "paragraphCount": 469,
   "oracle": {
     "method": "reader-dom-lines",
-    "observedAt": "2026-12-01T14:58:31.789875+00:00",
+    "observedAt": "2026-12-22T07:59:21.977Z",
     "normalization": "visible-reader-lines"
   },
   "responseSha256": {
-    "content-live-ticket-response.json": "072603ceaf6fd9b19fe4aa4bcb80b166c7f64fc1e6a8a83f554cae7fff308f83",
-    "content-live-response-1.json": "191393cb7273c344da193f1777a76ac8282102e2ef83da5e0886ad4176865d82"
+    "content-live-reader.html": "fa6640415c8b175f007f896252012df6d42037a7594c9be394120e836a506deb"
   }
 }

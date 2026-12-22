@@ -133,12 +133,12 @@ export default defineSource({
         // 站点用透明、零尺寸且 aria-hidden 的节点夹入干扰字，正文只保留可读内容。
         for (const hidden of contentNode.findAll('[aria-hidden="true"]'))
           hidden.raw?.remove()
-        const parsed = extractContent(contentNode, { sanitize: true }).replace(/^aabook_readfile\s*/i, '').trim()
+        const parsed = extractContent(contentNode, { sanitize: true, baseUrl: url, imageLayout: 'block' }).replace(/^aabook_readfile\s*/i, '').trim()
         if (parsed)
           return validateContent(ctx, contentNode, parsed)
       }
 
-      return readContent(ctx, document, '#chapter_content', { sanitize: true })
+      return readContent(ctx, document, '#chapter_content', { sanitize: true, baseUrl: url, imageLayout: 'block' })
     },
 
     async getDiscoveryEntries() {

@@ -1,4 +1,6 @@
-import type { Q, SourceContext } from '../../types/index.ts'
+import type { ImageReference, Q, SourceContext } from '../../types/index.ts'
+
+import { contentImage } from '../image.ts'
 
 const CONTENT_NOTICE = /^(?:内容读取中(?:\.{3}请稍候)?|请完成验证|访问受限)$/
 
@@ -48,10 +50,41 @@ function contentNodeTextIsAd(text: string): boolean {
 }
 
 interface ExtractContentOptions {
+  baseUrl?: string
+  /** 可指定懒加载属性优先级。resolve 接收补全后的地址，返回 null 跳过图片。 */
+  image?: false | {
+    attributes?: string[]
+    resolve?: (element: Element, src: string) => string | ImageReference | null
+  }
   /** 是否对内容进行净化，去除广告 */
   sanitize?: boolean
-  /** `preserve` 通过段落和换行标签保留同行图。默认在每张图后换行。 */
-  imageLayout?: 'newline' | 'preserve'
+  /** 默认在图后换行。preserve 保留同行关系，block 让插图独立成段。 */
+  imageLayout?: 'newline' | 'preserve' | 'block'
+}
+
+function extractImage(element: Element, { image, baseUrl }: ExtractContentOptions) {
+  if (image === false)
+    return
+  const attributes = image?.attributes ?? ['src', 'data-src']
+  let src = attributes.map(name => element.getAttribute(name)?.trim()).find(Boolean)
+  if (!src || /["<>\r\n\t]|,\s*\{/.test(src))
+    return
+  if (baseUrl) {
+    try {
+      src = new URL(src, baseUrl).href
+    }
+    catch {
+      return
+    }
+  }
+  if (/^[a-z][\w+.-]*:/i.test(src) && !/^(?:https?:|dp:|data:image\/[\w.+-]+;base64,)/i.test(src))
+    return
+  const result = image?.resolve
+    ? image.resolve(element, src)
+    : src
+  return result
+    ? contentImage(result)
+    : undefined
 }
 
 /**
@@ -68,13 +101,22 @@ export function extractContent(container: Q | Element, opts: ExtractContentOptio
     return ''
 
   const parts: string[] = []
+  let inline = ''
+
+  // 合并同行文字后再处理伪标签，防止多个行内节点拼出 App 图片动作。
+  function flushText() {
+    const text = inline.trim()
+    if (text)
+      parts.push(text.replace(/<img\b/gi, '＜img'))
+    inline = ''
+  }
 
   function walk(parent: Element) {
     for (const node of Array.from(parent.childNodes)) {
       if (node.nodeType === 3) {
-        const text = node.textContent?.trim()
-        if (text && (!opts.sanitize || !contentNodeTextIsAd(text)))
-          parts.push(text)
+        const text = node.textContent ?? ''
+        if (!opts.sanitize || !contentNodeTextIsAd(text.trim()))
+          inline += text
         continue
       }
 
@@ -87,21 +129,29 @@ export function extractContent(container: Q | Element, opts: ExtractContentOptio
 
       const tag = child.tagName.toLowerCase()
 
-      if (tag === 'p') {
-        const before = parts.length
+      if (tag === 'p' || tag === 'div' || tag === 'figure' || tag === 'figcaption') {
+        flushText()
+        parts.push(DOUBLE_CRLF)
         walk(child)
-        if (parts.length > before)
-          parts.push(DOUBLE_CRLF)
+        flushText()
+        parts.push(DOUBLE_CRLF)
       }
       else if (tag === 'br') {
+        flushText()
         parts.push(CRLF)
       }
       else if (tag === 'img') {
-        const src = child.getAttribute('src') || child.getAttribute('data-src') || ''
-        if (src) {
-          parts.push(`<img src="${src}" />`)
-          if (opts.imageLayout !== 'preserve')
-            parts.push(CRLF)
+        const image = extractImage(child, opts)
+        if (image) {
+          flushText()
+          if (opts.imageLayout === 'block') {
+            parts.push(DOUBLE_CRLF, image, DOUBLE_CRLF)
+          }
+          else {
+            parts.push(image)
+            if (opts.imageLayout !== 'preserve')
+              parts.push(CRLF)
+          }
         }
       }
       else {
@@ -111,6 +161,7 @@ export function extractContent(container: Q | Element, opts: ExtractContentOptio
   }
 
   walk(el)
+  flushText()
 
   return parts.join('').replace(/(\r\n){3,}/g, DOUBLE_CRLF).trim()
 }

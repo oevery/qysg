@@ -1,5 +1,5 @@
 import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
-import { createBook, createBookDetail, createChapter, decodeBase64, decodeUtf8, defineSource, encodeUtf8, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
+import { createBook, createBookDetail, createChapter, defineSource, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
 import { action, bookIntro, chapterTag } from '@oevery/qysg-source-kit/ui'
 import { openComments } from './comments.ts'
 import { discoveryEntries, findTarget, pageSize } from './discovery.ts'
@@ -20,155 +20,11 @@ function siteSession(origin: string, retryUnauthorizedAsGuest = false) {
     retryUnauthorizedAsGuest,
   }
 }
-const readerClient = 'web-reader-1'
-const ticketMargin = 90 * 1000
-const defaultTicketTtl = 1200
+
 function data<T>(ctx: SourceContext, response: SessionResponse, field = 'api.data'): T {
   const result = ctx.parseJson(response, field) as { data: T, code?: unknown }
   ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), field, 'parse', response)
   return result.data
-}
-
-function fnv1a(text: string) {
-  let hash = 0x811C9DC5
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index) & 0xFF
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return hash >>> 0
-}
-
-function readerProof(timestamp: number, nonce: string) {
-  const first = fnv1a(`nb-rtk-v1:${readerClient}:${timestamp}:${nonce}`)
-  const second = fnv1a(`nb-rtk-v1#:${nonce}:${timestamp}:${readerClient}:${first.toString(16)}`)
-  return first.toString(16).padStart(8, '0') + second.toString(16).padStart(8, '0')
-}
-
-function readerNonce() {
-  const bytes = new Uint8Array(8)
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes)
-  }
-  else {
-    for (let index = 0; index < bytes.length; index += 1)
-      bytes[index] = Math.floor(Math.random() * 256)
-  }
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
-interface CachedTicket { token: string, expiresAt: number }
-
-function validTicket(value: unknown): value is CachedTicket {
-  if (!value || typeof value !== 'object')
-    return false
-  const { token, expiresAt } = value as Partial<CachedTicket>
-  return typeof token === 'string' && token.length > 0 && typeof expiresAt === 'number' && Number.isFinite(expiresAt)
-}
-
-async function readerTicket(ctx: SourceContext, origin: string, refresh = false): Promise<string> {
-  const ticketKey = origin === baseUrl
-    ? 'alicesw:v1:reader-ticket'
-    : `alicesw:v1:reader-ticket:${origin}`
-  if (!refresh) {
-    const entry = await readCache(ctx, ticketKey)
-    if (validTicket(entry) && entry.expiresAt - ticketMargin > Date.now())
-      return entry.token
-  }
-  const timestamp = Math.floor(Date.now() / 1000)
-  const nonce = readerNonce()
-  const issuedAt = Date.now()
-  const response = await ctx.http(`${origin}/api/v1/reader/ticket`, {
-    method: 'POST',
-    headers: { 'X-Reader-Client': readerClient },
-    json: {
-      ts: timestamp,
-      nonce,
-      sig: readerProof(timestamp, nonce),
-    },
-    dynamicBody: true,
-  })
-  const result = ctx.parseJson(response, 'reader.ticket') as { code?: unknown, data?: { token?: unknown, expires_in?: unknown }, token?: unknown, expires_in?: unknown }
-  const rawToken = result?.data?.token ?? result?.token
-  const token = typeof rawToken === 'string'
-    ? rawToken
-    : ''
-  const expires = result?.data?.expires_in ?? result?.expires_in
-  ctx.require(token.length > 0 && (result?.code === undefined || result.code === 0 || result.code === 200), 'reader.ticket')
-  const ttl = typeof expires === 'number' && Number.isFinite(expires) && expires > 0
-    ? expires
-    : defaultTicketTtl
-  await writeCache(ctx, ticketKey, { token, expiresAt: issuedAt + ttl * 1000 })
-  return token
-}
-
-function rc4(bytes: Uint8Array, secret: string) {
-  const key = encodeUtf8(secret)
-  const box = new Uint8Array(256)
-  for (let index = 0; index < 256; index += 1)
-    box[index] = index
-  let j = 0
-  for (let index = 0; index < 256; index += 1) {
-    j = (j + box[index] + (key.length
-      ? key[index % key.length]
-      : 0)) & 255
-    const swap = box[index]
-    box[index] = box[j]
-    box[j] = swap
-  }
-  let i = 0
-  j = 0
-  for (let drop = 0; drop < 256; drop += 1) {
-    i = (i + 1) & 255
-    j = (j + box[i]) & 255
-    const swap = box[i]
-    box[i] = box[j]
-    box[j] = swap
-  }
-  const out = new Uint8Array(bytes.length)
-  for (let index = 0; index < bytes.length; index += 1) {
-    i = (i + 1) & 255
-    j = (j + box[i]) & 255
-    const swap = box[i]
-    box[i] = box[j]
-    box[j] = swap
-    out[index] = bytes[index] ^ box[(box[i] + box[j]) & 255]
-  }
-  return out
-}
-
-function decodeChapterContent(encoded: string, nonce: string, token: string) {
-  return decodeUtf8(rc4(decodeBase64(encoded), `nb-rs-v1:${nonce}:${token}`))
-}
-
-interface ChapterReading {
-  can_read: boolean
-  content?: string
-  content_encoded?: string
-  content_nonce?: string
-}
-
-async function readerChapter(ctx: SourceContext, origin: string, number: string) {
-  const api = ctx.http.create({
-    ...apiDefaults(origin),
-    session: siteSession(origin, true),
-  })
-  const read = async (token: string) => {
-    const headers = { 'X-Reader-Token': token, 'X-Reader-Shield': '1' }
-    const response = await api(`/chapters/${number}`, { headers })
-    return {
-      result: data<ChapterReading>(ctx, response, 'chapter.read'),
-      token,
-    }
-  }
-  const token = await readerTicket(ctx, origin)
-  try {
-    return await read(token)
-  }
-  catch (error) {
-    if (error instanceof SourceError && error.code === 'http' && error.context.statusCode === 403)
-      return read(await readerTicket(ctx, origin, true))
-    throw error
-  }
 }
 
 function validId(value: unknown): value is number {
@@ -280,34 +136,6 @@ async function bookId(ctx: SourceContext, origin: string, api: HttpClient, input
   return String(result.id)
 }
 
-function optionalCacheError(error: unknown) {
-  return error instanceof SourceError && error.context.field === 'cache' && (error.code === 'unsupported' || error.code === 'transport')
-}
-
-async function readCache(ctx: SourceContext, key: string): Promise<unknown> {
-  try {
-    const stored = await ctx.cache.get(key)
-    return stored
-      ? JSON.parse(stored)
-      : null
-  }
-  catch (error) {
-    if (!(error instanceof SyntaxError) && !optionalCacheError(error))
-      throw error
-    return null
-  }
-}
-
-async function writeCache(ctx: SourceContext, key: string, value: unknown) {
-  try {
-    await ctx.cache.set(key, JSON.stringify(value))
-  }
-  catch (error) {
-    if (!optionalCacheError(error))
-      throw error
-  }
-}
-
 interface ApiChapter { word_count?: number, published_at?: string, chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
 
 export default defineSource({
@@ -382,27 +210,7 @@ export default defineSource({
       const path = await canonicalPath(ctx, origin, url, /^\/book\/\d+\/[\w-]+\.html$/)
       const number = path.match(/^\/read\/(\d+)$/)?.[1] ?? ''
       ctx.require(number, 'chapter.url')
-      const page = await readPage(ctx, `${origin}${path}`, number)
-      if (page)
-        return page
-      const { result, token } = await readerChapter(ctx, origin, number)
-      if (result.can_read !== true) {
-        ctx.notify('当前章节不可读，请检查登录状态和阅读权限')
-        ctx.require(false, 'content.access')
-      }
-      let content = typeof result.content === 'string'
-        ? result.content
-        : ''
-      if (!content && typeof result.content_encoded === 'string' && typeof result.content_nonce === 'string') {
-        try {
-          content = decodeChapterContent(result.content_encoded, result.content_nonce, token)
-        }
-        catch {
-          ctx.require(false, 'content.decode')
-        }
-      }
-      ctx.require(content.trim(), 'content.text')
-      return content.replace(/\r\n?|\n/g, '\r\n\r\n')
+      return readPage(ctx, `${origin}${path}`, number)
     },
     getDiscoveryEntries(ctx) {
       return discoveryEntries(ctx, ctx.http.create(apiDefaults(baseUrl)))

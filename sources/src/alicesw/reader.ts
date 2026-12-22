@@ -1,5 +1,5 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
-import { cleanText, SourceError } from '@oevery/qysg-source-kit'
+import { readContent, SourceError } from '@oevery/qysg-source-kit'
 import { action, chapterComments } from '@oevery/qysg-source-kit/ui'
 
 // WebView 只支持同步返回。连续阅读有相邻章节，分页模式只有当前章。
@@ -14,25 +14,21 @@ export async function readPage(ctx: SourceContext, url: string, number: string) 
     const root = segment || track || initial
     const article = initial ? initial.querySelector('header + article') : root?.querySelector('article[data-reader-part="text"]')
     if (!article) return '{}'
+    const copy = article.cloneNode(true)
+    const originals = article.querySelectorAll('*')
+    copy.querySelectorAll('*').forEach((node, index) => {
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(originals[index]) : node.style
+      if (node.hidden || node.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden')
+        node.remove()
+    })
     const button = root.querySelector('button[aria-label^="评论"]')
     return JSON.stringify({
-      text: article.innerText,
+      html: copy.innerHTML,
       title: root.querySelector('h2,h3')?.textContent,
       count: button?.getAttribute('aria-label')?.match(/\\d+/)?.[0]
     })
   })()`
-  let raw
-  try {
-    raw = await ctx.browser.load({ url, script })
-  }
-  catch (error) {
-    if (error instanceof SourceError && error.code === 'unsupported')
-      return
-    throw error
-  }
-  // Node 与旧 HTTP 场景没有 WebView；已加载的空白、重定向和受限页不能作为正文。
-  if (raw == null)
-    return
+  const raw = await ctx.browser.load({ url, script })
   let result
   try {
     result = JSON.parse(raw)
@@ -42,16 +38,20 @@ export async function readPage(ctx: SourceContext, url: string, number: string) 
   catch {
     throw new SourceError('parse', { sourceId: 'alicesw', operation: 'getContent', field: 'content.webview' })
   }
-  const hasArticle = typeof result?.text === 'string'
-  const text = hasArticle
-    ? cleanText(result.text.replace(/[\u200C\u2063]/gu, ''))
-    : ''
-  if (!text) {
+  if (typeof result?.html !== 'string' || !result.html.trim()) {
     ctx.notify('未获取到正文，请刷新重试，或检查当前线路和登录状态')
-    ctx.require(false, hasArticle ? 'content.text' : 'content.article')
+    ctx.require(false, typeof result?.html === 'string'
+      ? 'content.text'
+      : 'content.article')
   }
-  // 远端正文不能注入 App 图片脚本。
-  const content = text.replace(/\n/g, '\r\n\r\n').replace(/<img\b/gi, '＜img')
+  const article = ctx.parsePage(result.html.replace(/[\u200B\u200C\u2063\uFEFF]/gu, ''))
+  const content = readContent(ctx, article, article, {
+    baseUrl: url,
+    imageLayout: 'block',
+    image: {
+      attributes: ['src', 'data-media-fallback', 'data-src'],
+    },
+  })
   if (!result.count)
     return content
   const input = JSON.stringify({ number, title: result.title })

@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
-import { SESSION_POST_SCRIPT } from '../app/native.ts'
+import { SESSION_GET_SCRIPT, SESSION_POST_SCRIPT } from '../app/native.ts'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { percentEncodeGBK } from '../core/encoding.ts'
 import { SourceError } from '../core/errors.ts'
@@ -128,6 +128,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       ? replayTransport(scenario, options.defaultUA)
       : undefined
     const cache = new Map(Object.entries(scenario?.initialCache ?? {}))
+    let operationDeadline = Infinity
     let ready = false
     const errors: unknown[] = []
     // 计时器归本次 DOM 管理，关闭时一并清理后台回调。
@@ -173,8 +174,21 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
         }
         if (name === 'log')
           errors.push(args[0])
-        if (name === 'webview' && replay && !finished && args[1]?.startsWith(SESSION_POST_SCRIPT))
-          return replaySession(args[0], args[1], replay)
+        if (name === 'webview' && replay && !finished) {
+          if (args[1]?.startsWith(SESSION_GET_SCRIPT))
+            return null
+          if (args[1]?.startsWith(SESSION_POST_SCRIPT))
+            return replaySession(args[0], args[1], replay)
+          if (args[5] || args[6])
+            throw new Error('DOM 回放仅支持同步阅读脚本')
+          return replay.load({
+            url: args[0],
+            script: args[1],
+            html: args[2],
+            body: args[3],
+            headers: JSON.parse(args[4]),
+          }, options.requestMs, operationDeadline)
+        }
         if (name === 'http') {
           if (!replay || finished)
             throw new Error('未提供 App 回放场景')
@@ -192,6 +206,8 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       throw new Error('App 入口不唯一')
     runInContext(scripts[1].split('</script>')[0], createContext(scope))
     // App 检查也消费已有执行器的截止/取消，不再维护一套等待器。
+    if (result)
+      operationDeadline = performance.now() + result.budget.operationMs
     const observed = await runSource({
       id: source.id,
       name: source.name,

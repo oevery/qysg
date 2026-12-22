@@ -16,6 +16,8 @@ pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid
 
 版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。易变 POST 可在录制前声明 `dynamicBody: true`。回放按场景标记忽略整个请求体，源测试应另行核对其业务字段。
 
+WebView 正文使用浏览器渲染后的 DOM 作为 `webview` 交换材料。用 `identifyRequest('webview', url)` 匹配实际加载地址，回放时在 DOM 片段上运行书源脚本。独立预期按原文顺序计入每张插图。
+
 ## 联网录制
 
 `source run --network` 和 `source record --network` 需要站点与操作授权。`qysg record <id>` 从 `tests/seeds/<id>.ts` 的默认导出读取批量联网录制种子。只填写已确认且需要录制的操作，使用具名输入，例如 `getContent: { chapterId }`，并用 `satisfies TestSeeds` 检查类型。种子仅供 Node 录制使用。

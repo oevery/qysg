@@ -103,7 +103,7 @@ export function readScenario(file: string): ScenarioFile {
   if (cache !== undefined && (!cache || typeof cache !== 'object' || Array.isArray(cache) || Object.values(cache).some(value => typeof value !== 'string')))
     throw new Error('无效的场景初始缓存')
   for (const exchange of data.exchanges) {
-    if (!exchange?.request || !['get', 'head', 'post'].includes(exchange.request.method) || !/^[a-f0-9]{64}$/.test(exchange.request.fingerprint) || !Number.isInteger(exchange.response?.statusCode))
+    if (!exchange?.request || !['get', 'head', 'post', 'webview'].includes(exchange.request.method) || !/^[a-f0-9]{64}$/.test(exchange.request.fingerprint) || !Number.isInteger(exchange.response?.statusCode))
       throw new Error('无效请求或响应元数据')
     if (exchange.request.dynamicBody !== undefined && (exchange.request.method !== 'post' || typeof exchange.request.dynamicBody !== 'boolean'))
       throw new Error('无效动态请求体标记')

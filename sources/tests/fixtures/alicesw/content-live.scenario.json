@@ -1,8 +1,10 @@
 {
   "version": 1,
   "sourceId": "alicesw",
-  "initialCache": { "访问线路": "02 海外永久地址" },
   "operation": "content",
+  "initialCache": {
+    "访问线路": "02 海外永久地址"
+  },
   "args": [
     "https://www.alicesw.com/read/71323298"
   ],
@@ -11,62 +13,34 @@
     "version": 1,
     "materials": [
       {
-        "file": "content-live-ticket-response.json",
-        "kind": "response",
+        "file": "content-live-reader.html",
+        "kind": "dom",
         "provenance": "recorded",
-        "sha256": "072603ceaf6fd9b19fe4aa4bcb80b166c7f64fc1e6a8a83f554cae7fff308f83"
-      },
-      {
-        "file": "content-live-response-1.json",
-        "kind": "response",
-        "provenance": "recorded",
-        "sha256": "191393cb7273c344da193f1777a76ac8282102e2ef83da5e0886ad4176865d82"
+        "sha256": "fa6640415c8b175f007f896252012df6d42037a7594c9be394120e836a506deb"
       }
     ],
-    "handoff": null,
     "transformations": [
-      "回放正文 GET 指纹按禁止携带阅读票据跟随重定向重新归一。",
-      "公开 POST /api/v1/reader/ticket 申请短时阅读票据，再 GET /api/v1/chapters/71323298 读取编码正文；两份响应按原字节保留。票据请求体含时间戳和随机数，离线请求指纹忽略 body；采集时间取本机写盘时间；请求指纹按书源运行时默认头归一，未采集响应头。",
-      "独立正文预期沿用 2026-12-01 阅读页可见的 469 行；新响应由站点公开解码模块恢复正文后核对同一语义与段数，忽略可见行中位置不同的 U+200B、U+200C、U+2063。"
+      "Chrome 渲染后仅保留当前章 section 标识和完整正文 article。状态码为场景占位，未记录网络响应。"
     ]
   },
   "exchanges": [
     {
       "request": {
-        "method": "post",
-        "address": "https://www.alicesw.com/api/v1/reader/ticket",
-        "fingerprint": "ca1f347fcd5c02728464710a356b722c608bb1ec54d37273f148c5ad9da11f7a",
-        "dynamicBody": true
+        "method": "webview",
+        "address": "https://www.alicesw.com/read/71323298",
+        "fingerprint": "24a0029a3a162321264eb9f50b498f019ce689abb46e5f4c7807f2c4f2d7fa22"
       },
-      "charset": "utf-8",
-      "capturedAt": "2026-12-19T12:58:33.971Z",
       "response": {
-        "method": "post",
+        "method": "webview",
         "body": "",
         "statusCode": 200,
         "statusMessage": "",
         "headers": {},
-        "file": "content-live-ticket-response.json",
+        "file": "content-live-reader.html",
         "fileEncoding": "utf-8"
-      }
-    },
-    {
-      "request": {
-        "method": "get",
-        "address": "https://www.alicesw.com/api/v1/chapters/71323298?zh=[redacted]",
-        "fingerprint": "09f56c2aa0681abf1e55b066b7736a3d2760273690e424df8ac33253d4afd187"
       },
       "charset": "utf-8",
-      "capturedAt": "2026-12-19T12:58:35.934Z",
-      "response": {
-        "method": "get",
-        "body": "",
-        "statusCode": 200,
-        "statusMessage": "",
-        "headers": {},
-        "file": "content-live-response-1.json",
-        "fileEncoding": "utf-8"
-      }
+      "capturedAt": "2026-12-22T07:59:21.977Z"
     }
   ]
 }

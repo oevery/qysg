@@ -82,7 +82,7 @@ export default defineSource({
 
     async getContent(ctx, { chapterId: url }) {
       const document = await ctx.fetchPage(url, { debugType: 'content' })
-      return readContent(ctx, document, '#novelcontent p')
+      return readContent(ctx, document, '#novelcontent p', { baseUrl: url, imageLayout: 'block' })
     },
 
     async getDiscoveryEntries() {

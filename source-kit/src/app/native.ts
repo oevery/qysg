@@ -2,7 +2,8 @@ import type { TransportOptions, WebViewSession } from '../types/http.ts'
 import type { BrowserStartOptions, SessionTransportResponse, SheetOptions, WebViewOptions } from '../types/runtime.ts'
 import { isStandardBase64 } from '../core/encoding.ts'
 
-// 离线验证只模拟此类会话脚本的 XHR 边界。
+// 离线回放区分会话 GET 的游客回退、POST 的 XHR 和普通阅读脚本。
+export const SESSION_GET_SCRIPT = '/* qysg-session-get */'
 export const SESSION_POST_SCRIPT = '/* qysg-session-post */'
 
 export class BridgeError extends Error {
@@ -46,7 +47,7 @@ export class AppBrowser {
     // WebView 的同步脚本可直接返回字符串。凭据仅在实际加载的同源页面中读取。
     const script = `${method === 'post'
       ? SESSION_POST_SCRIPT
-      : ''}(() => {
+      : SESSION_GET_SCRIPT}(() => {
       if (location.origin !== ${JSON.stringify(origin)}) return '';
       const token = localStorage.getItem(${JSON.stringify(session.tokenKey)});
       if (!token) return '';

@@ -662,6 +662,24 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(badExpected.report.checks.find(check => check.name === 'app').status).toBe('passed')
   }, 60000)
 
+  it('会话 GET 回退到 HTTP 后再读取正文 DOM，Node 与生成 HTML 按相同顺序回放', () => {
+    const { project, verify } = contentSandbox(`async getContent(ctx, { chapterId }) {
+      const session = { page: '/', tokenKey: 'test' }
+      const response = await ctx.http.getWithSession(chapterId + '/meta', session)
+      ctx.require(response.text === '可读', 'reader.meta')
+      return ctx.browser.load({ url: chapterId, script: 'document.querySelector("p").textContent' })
+    }`)
+    const file = verify.at(-1)!
+    const scenario = JSON.parse(readFileSync(file, 'utf8'))
+    scenario.exchanges = [
+      exchange('get', 'https://example.com/read/meta', '可读'),
+      exchange('webview', 'https://example.com/read', '<p>独立确认的正文。</p>'),
+    ]
+    writeFileSync(file, JSON.stringify(scenario))
+    const { report } = run(project, verify)
+    expect(report.status, JSON.stringify(report.checks)).toBe('passed')
+  })
+
   it('会话客户端 POST 在 Node 与 HTML 回放相同的表单和业务头', () => {
     const { project, verify } = contentSandbox(`async getContent(ctx) {
       const api = ctx.http.create({

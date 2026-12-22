@@ -702,6 +702,55 @@ describe('目录完整性与执行预算', () => {
     expect(result.requests.length).toBeLessThanOrEqual(2)
   })
 
+  it('回放 WebView 指纹忽略头名称大小写，仍区分值和缺省头', () => {
+    const url = 'https://example.org/read'
+    const fingerprint = (headers: Record<string, string>) => identifyRequest('webview', url, { headers }).fingerprint
+    expect(fingerprint({ Referer: url })).toBe(fingerprint({ referer: url }))
+    expect(fingerprint({ Referer: url })).not.toBe(fingerprint({ referer: 'https://example.org/' }))
+    expect(fingerprint({})).not.toBe(fingerprint({ Referer: 'https://example.org/' }))
+  })
+
+  it.each(['request', 'operation'] as const)('回放 WebView 同步脚本服从 %s 截止时间，超时后不能继续请求', async (kind) => {
+    const url = 'https://example.org/read'
+    const source = defineSource({
+      id: 'reader',
+      name: '阅读页',
+      url,
+      operations: {
+        async getContent(ctx) {
+          try {
+            await ctx.browser.load({ url, script: '(() => { const end = Date.now() + 150; while (Date.now() < end) {} return "迟到" })()' })
+          }
+          catch {}
+          return (await ctx.http.get(url)).text
+        },
+      },
+    })
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('webview', url, '<p>正文</p>'),
+        exchange('get', url, '迟到'),
+      ],
+    }
+    const result = await runSource(source, 'content', [url], {
+      scenario,
+      requestMs: kind === 'request'
+        ? 20
+        : 1000,
+      operationMs: kind === 'operation'
+        ? 80
+        : 1000,
+    })
+    expect(result.diagnostic).toMatchObject({ code: 'timeout', field: `${kind}.deadline`, requestId: 1 })
+    expect(result.requests).toHaveLength(1)
+    expect(result.data).toBeUndefined()
+  })
+
   it.each(['request', 'operation', 'cancel'] as const)('%s 终止永不返回请求，迟到响应不能再请求或写盘', async (kind) => {
     vi.useFakeTimers()
     const root = mkdtempSync(join(tmpdir(), 'qysg-cancel-'))

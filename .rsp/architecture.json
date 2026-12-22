@@ -22,7 +22,7 @@
       "id": "source-kit",
       "parent": "kit-package",
       "title": "core · 共享核心",
-      "description": "source-kit/src/core：定义工厂、解析组合、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
+      "description": "source-kit/src/core：定义工厂、解析组合、图片格式化、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
     },
     {
       "id": "ui",
@@ -58,7 +58,7 @@
       "id": "app-output",
       "parent": "app",
       "title": "App 展示格式",
-      "description": "source-kit/src/app/output.ts：序列化 HTML 简介与封面引用，提供正文共用的纯图片格式化。"
+      "description": "source-kit/src/app/output.ts：序列化 HTML 简介与封面引用。"
     },
     {
       "id": "bridge",
@@ -88,7 +88,7 @@
       "id": "run",
       "parent": "node",
       "title": "Node 执行入口",
-      "description": "source-kit/src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线严格回放，显式授权后可联网。"
+      "description": "source-kit/src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线回放 HTTP 和 WebView 正文 DOM，显式授权后可联网请求 HTTP。"
     },
     {
       "id": "evidence",
@@ -164,16 +164,16 @@
       "source": "ui",
       "target": "source-kit",
       "type": "代码依赖",
-      "description": "复用文本清理、设置快照与提交。",
+      "description": "复用正文图片格式、文本清理、设置快照与提交。",
       "label": "使用共享核心"
     },
     {
-      "id": "ui-output",
-      "source": "ui",
-      "target": "app-output",
+      "id": "output-core",
+      "source": "app-output",
+      "target": "source-kit",
       "type": "代码依赖",
-      "description": "在正文气泡和章末按钮中复用原生图片格式。",
-      "label": "生成正文标记"
+      "description": "封面和正文共用图片地址格式化。",
+      "label": "格式化图片"
     },
     {
       "id": "sources-types",
