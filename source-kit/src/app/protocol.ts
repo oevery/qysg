@@ -1,8 +1,8 @@
-import type { createRuntime } from '../source-kit/runtime.ts'
+import type { createRuntime } from '../core/runtime.ts'
 import type { DebugType, Find, LoginEntry, SourceDefinition, SourceMethods } from '../types/index.ts'
 import type { PositionalOperation } from '../types/source.ts'
-import { SourceError } from '../source-kit/errors.ts'
-import { validateSettings } from '../source-kit/settings.ts'
+import { SourceError } from '../core/errors.ts'
+import { validateSettings } from '../core/settings.ts'
 import { serializeBook } from './output.ts'
 
 /** 原生 text handler 的数值协议只归 App 适配层持有。 */

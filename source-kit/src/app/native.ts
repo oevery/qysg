@@ -1,6 +1,6 @@
 import type { TransportOptions, WebViewSession } from '../types/http.ts'
 import type { BrowserStartOptions, SessionTransportResponse, SheetOptions, WebViewOptions } from '../types/runtime.ts'
-import { isStandardBase64 } from '../source-kit/encoding.ts'
+import { isStandardBase64 } from '../core/encoding.ts'
 
 // 离线验证只模拟此类会话脚本的 XHR 边界。
 export const SESSION_POST_SCRIPT = '/* qysg-session-post */'

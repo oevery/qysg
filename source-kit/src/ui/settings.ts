@@ -1,12 +1,15 @@
-import type { Settings, SettingsGroup, Values } from '../source-kit/settings.ts'
+import type { Settings, SettingsGroup, SettingsValues } from '../core/settings.ts'
 import type { SourceContext } from '../types/index.ts'
-import type { Fragment, Slot, UiPageOptions } from './page.ts'
-import { SettingsError, SourceError } from '../source-kit/errors.ts'
-import { commitSettings, snapshot } from '../source-kit/settings.ts'
-import { divider, field, form, formStyles, input, notice, toggle } from './form.ts'
-import { button, escape, html, page, row, select } from './page.ts'
+import type { Fragment, Slot } from './fragment.ts'
+import type { UiPageOptions } from './page.ts'
+import { SettingsError, SourceError } from '../core/errors.ts'
+import { commitSettings, snapshot } from '../core/settings.ts'
+import { button, notice, row } from './components.ts'
+import { divider, field, form, input, select, toggle } from './form.ts'
+import { html } from './fragment.ts'
+import { page } from './page.ts'
 
-type Condition<T extends Settings> = { [K in keyof T]: { key: K & string, value: Values<T>[K] } }[keyof T]
+type Condition<T extends Settings> = { [K in keyof T]: { key: K & string, value: SettingsValues<T>[K] } }[keyof T]
 
 type InputControl = {
   required?: boolean
@@ -18,12 +21,12 @@ type Control<F, C> = {
   when?: C
 } & (F extends { kind: 'select' } ? { type?: 'select' | 'switch' } : InputControl)
 
-export interface SettingsPageOptions<T extends Settings> extends UiPageOptions {
-  savedMessage?: (values: Values<T>) => string
+export interface OpenSettingsOptions<T extends Settings> extends UiPageOptions {
+  savedMessage?: (values: SettingsValues<T>) => string
   controls?: { [K in keyof T]?: Control<T[K], Condition<T>> }
   layout?: (fields: { [K in keyof T]: Fragment }) => Slot
   /** 返回可公开显示的业务错误，空值表示通过。 */
-  validate?: (values: Values<T>) => string | undefined
+  validate?: (values: SettingsValues<T>) => string | undefined
 }
 
 const formats = {
@@ -41,7 +44,7 @@ const formats = {
   },
 }
 
-function resolveFields<T extends Settings>(fields: Settings, options: SettingsPageOptions<T>) {
+function resolveFields<T extends Settings>(fields: Settings, options: OpenSettingsOptions<T>) {
   return Object.entries(fields).map(([name, item]) => {
     const control = options.controls?.[name] ?? {}
     const { when, type, hint } = control
@@ -63,6 +66,7 @@ function resolveFields<T extends Settings>(fields: Settings, options: SettingsPa
       placeholder,
       config: {
         name,
+        title: item.title,
         when,
         type,
         required,
@@ -82,18 +86,17 @@ function renderField({ item, hint, placeholder, config }: Field, value: string) 
     if (type === 'switch') {
       if (item.options.length !== 2)
         throw new TypeError('settings.switch')
-      return field('', toggle(name, item.title, value === item.options[1]), hint)
+      return field('', toggle({ name, label: item.title, checked: value === item.options[1] }), { hint })
     }
     const options = Object.fromEntries(item.options.map(option => [option, option]))
-    const picker = item.options.length === 1
-      ? html(`<input type="hidden" name="${escape(name)}" value="${escape(value)}">${escape(value)}`)
-      : select({
-          name,
-          label: item.title,
-          options,
-          value,
-        })
-    return field(item.title, picker, hint)
+    const picker = select({
+      name,
+      label: item.title,
+      options,
+      value,
+      showSingle: true,
+    })
+    return field(item.title, picker, { hint })
   }
   if (type === 'select' || type === 'switch')
     throw new TypeError('settings.input')
@@ -103,7 +106,7 @@ function renderField({ item, hint, placeholder, config }: Field, value: string) 
     value,
     required,
     placeholder,
-  }), hint)
+  }), { hint })
 }
 
 // 只在独立网页内运行。每次修改先清空旧结果，避免无效草稿提交上一次有效值。
@@ -124,8 +127,8 @@ function collect() {
 function update() {
   result.textContent = ''
   const values = collect()
-  let valid = true
-  fields.forEach(({when, name, type, required, rule}, i) => {
+  let firstError = ''
+  fields.forEach(({when, name, title, type, required, rule}, i) => {
     const el = elements[i]
     const box = (el.closest ? el : el[0]).closest('fieldset')
     box.hidden = !!when && values[when.key] !== when.value
@@ -143,10 +146,10 @@ function update() {
     }
     box.querySelector('[role="alert"]').textContent = error
     if (el.setAttribute) el.setAttribute('aria-invalid', String(!!error))
-    if (error) valid = false
+    if (error && !firstError) firstError = '请检查「' + title + '」：' + error
   })
-  status.textContent = valid ? '点右上角 ✓ 保存，关闭则放弃修改' : '请先修正标出的内容'
-  if (valid) result.textContent = (fromDefaults ? 'reset:' : '') + encodeURIComponent(JSON.stringify(values))
+  status.textContent = firstError || '点右上角 ✓ 保存，关闭则放弃修改'
+  if (!firstError) result.textContent = (fromDefaults ? 'reset:' : '') + encodeURIComponent(JSON.stringify(values))
 }
 reset.addEventListener('click', () => {
   fromDefaults = true
@@ -167,7 +170,7 @@ root.addEventListener('change', update)
 update()
 `
 
-function documentHtml<T extends Settings>(fields: Field[], values: Values<T>, options: SettingsPageOptions<T>, marker: string) {
+function documentHtml<T extends Settings>(fields: Field[], values: SettingsValues<T>, options: OpenSettingsOptions<T>, marker: string) {
   const parts = Object.fromEntries(fields.map(field => [
     field.config.name,
     renderField(field, values[field.config.name]),
@@ -182,22 +185,19 @@ function documentHtml<T extends Settings>(fields: Field[], values: Values<T>, op
   return page({
     ...options,
     body: form([
-      ...(Array.isArray(content)
-        ? content
-        : [content]),
+      content,
       divider(),
       html(`<div data-settings-actions>${row([
-        button('恢复默认', 'reset'),
+        button('恢复默认', { action: 'reset' }),
         notice(''),
       ])}</div>`),
       html(`<span hidden id="${marker}"></span>`),
     ]),
-    styles: formStyles + (options.styles ?? ''),
     script: `(({ fields, marker }) => { ${client} })(${config});\n${options.script ?? ''}`,
   })
 }
 
-function parseResult<T extends Settings>(body: string, marker: string, fields: Field[], original: Values<T>) {
+function parseResult<T extends Settings>(body: string, marker: string, fields: Field[], original: SettingsValues<T>) {
   const match = body.match(new RegExp(`<span[^>]* id="${marker}"[^>]*>([^<]*)</span>`))
   if (!match?.[1])
     return
@@ -248,11 +248,11 @@ function parseResult<T extends Settings>(body: string, marker: string, fields: F
       }
     }
   }
-  return values as Values<T>
+  return values as SettingsValues<T>
 }
 
 /** 前台设置页。网页确认后校验并回读本组缓存，刷新失败不重放写入。 */
-export async function settingsPage<T extends Settings>(ctx: SourceContext, group: SettingsGroup<T>, options: SettingsPageOptions<T>) {
+export async function openSettings<T extends Settings>(ctx: SourceContext, group: SettingsGroup<T>, options: OpenSettingsOptions<T>) {
   const marker = `qysg-${Date.now()}-${Math.random().toString(36).slice(2)}`
   let message = '读取设置失败，请重试'
   try {

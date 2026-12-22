@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { defu } from 'defu'
 import { tsImport } from 'tsx/esm/api'
 import * as v from 'valibot'
-import { DEFAULT_UA } from '../source-kit/http.ts'
+import { DEFAULT_UA } from '../core/http.ts'
 import { ROOT } from './paths.ts'
 import { objectInput, sourceDefaultEntries } from './schemas.ts'
 

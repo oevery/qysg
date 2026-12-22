@@ -3,7 +3,7 @@ import type { Exchange, Operation, RunOptions, RunResult, Scenario } from './run
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { SourceError } from '../source-kit/errors.ts'
+import { SourceError } from '../core/errors.ts'
 import { FIXTURES_DIR } from './paths.ts'
 import { runSource } from './run.ts'
 

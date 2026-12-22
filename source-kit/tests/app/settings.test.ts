@@ -1,4 +1,4 @@
-import type { SettingsPageOptions } from '../../src/ui'
+import type { OpenSettingsOptions } from '../../src/ui'
 // @vitest-environment node
 import { Buffer } from 'node:buffer'
 import { runInNewContext } from 'node:vm'
@@ -6,7 +6,7 @@ import { Window } from 'happy-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installApp } from '../../src/app/install'
 import { defineSource, find } from '../../src/index'
-import { action, settingsPage, text } from '../../src/ui'
+import { action, openSettings, tabs, text } from '../../src/ui'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -28,7 +28,7 @@ const settings = find.settings({
   }),
 })
 
-function setup(options: Partial<SettingsPageOptions<typeof settings.fields>> = {}) {
+function setup(options: Partial<OpenSettingsOptions<typeof settings.fields>> = {}) {
   const cache = new Map([
     ['其他', '保留'],
   ])
@@ -67,7 +67,7 @@ function setup(options: Partial<SettingsPageOptions<typeof settings.fields>> = {
         await settings.reset(ctx)
       },
       async open(ctx) {
-        await settingsPage(ctx, settings, {
+        await openSettings(ctx, settings, {
           title: '设置',
           header: text('<img src=x>'),
           controls: {
@@ -140,6 +140,33 @@ it('原生读写与网页共用标题键，条件字段校验、开关、取消�
   expect(cache).toEqual(new Map([
     ['其他', '保留'],
   ]))
+})
+
+it('另一面板中的必填项显示字段名和原因，修正后可正常保存', async () => {
+  const { open, edit, document, change, cache } = setup({
+    controls: {
+      address: { required: true },
+    },
+    layout: fields => tabs([
+      {
+        id: 'main',
+        label: '常规',
+        content: [fields.route, fields.count, fields.tips],
+      },
+      { id: 'network', label: '网络', content: fields.address },
+    ]),
+  })
+  edit.mockImplementationOnce(() => {
+    expect(document.querySelector('[data-tab="network"]')?.hasAttribute('hidden')).toBe(true)
+    const status = document.querySelector('[role=status]')!
+    expect(status.textContent).toContain('请检查「地址」：请填写此项')
+    document.querySelector('nav')!.querySelectorAll('button')[1].click()
+    change('address', 'https://example.org')
+    expect(status.textContent).toContain('保存')
+    return document.body.innerHTML
+  })
+  await open()
+  expect(cache.get('地址')).toBe('https://example.org')
 })
 
 it('连续条件使用同一份草稿，隐藏字段按打开时的值保存', async () => {

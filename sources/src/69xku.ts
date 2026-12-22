@@ -1,5 +1,5 @@
-import type { Book, Find, Q, SourceContext } from '@oevery/qysg-source-kit'
-import { bookList, createBookDetail, decodeBase64Utf8, defineSource, extractChapters, findGroup, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
+import type { Book, Q, SourceContext } from '@oevery/qysg-source-kit'
+import { bookList, createBookDetail, decodeBase64Utf8, defineSource, extractChapters, find, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://www.69xku.com'
 
@@ -86,35 +86,21 @@ export default defineSource({
     },
 
     async getDiscoveryEntries() {
-      const kinds: Find[] = findGroup('分类（全部）', [
-        ['玄幻奇幻', `${baseUrl}/sort/1/{{page}}/`],
-        ['武侠仙侠', `${baseUrl}/sort/2/{{page}}/`],
-        ['都市青春', `${baseUrl}/sort/3/{{page}}/`],
-        ['科幻悬疑', `${baseUrl}/sort/4/{{page}}/`],
-        ['穿越历史', `${baseUrl}/sort/5/{{page}}/`],
-        ['耽美纯情', `${baseUrl}/sort/6/{{page}}/`],
-        ['游戏竞技', `${baseUrl}/sort/7/{{page}}/`],
-        ['精品其他', `${baseUrl}/sort/8/{{page}}/`],
-        ['午夜', `${baseUrl}/sort/9/{{page}}/`],
-      ])
-
-      const kindsWanJie: Find[] = findGroup('分类（完结）', [
-        ['玄幻奇幻', `${baseUrl}/quanben/sort/1/{{page}}/`],
-        ['武侠仙侠', `${baseUrl}/quanben/sort/2/{{page}}/`],
-        ['都市青春', `${baseUrl}/quanben/sort/3/{{page}}/`],
-        ['科幻悬疑', `${baseUrl}/quanben/sort/4/{{page}}/`],
-        ['穿越历史', `${baseUrl}/quanben/sort/5/{{page}}/`],
-        ['耽美纯情', `${baseUrl}/quanben/sort/6/{{page}}/`],
-        ['游戏竞技', `${baseUrl}/quanben/sort/7/{{page}}/`],
-        ['精品其他', `${baseUrl}/quanben/sort/8/{{page}}/`],
-        ['午夜', `${baseUrl}/quanben/sort/9/{{page}}/`],
-      ])
-
-      const finds = [
-        ...kinds,
-        ...kindsWanJie,
+      const categories = [
+        '玄幻奇幻',
+        '武侠仙侠',
+        '都市青春',
+        '科幻悬疑',
+        '穿越历史',
+        '耽美纯情',
+        '游戏竞技',
+        '精品其他',
+        '午夜',
       ]
-      return finds
+      return [
+        ...find.group('分类（全部）', categories.map((label, index) => find.list(label, `${baseUrl}/sort/${index + 1}/{{page}}/`))),
+        ...find.group('分类（完结）', categories.map((label, index) => find.list(label, `${baseUrl}/quanben/sort/${index + 1}/{{page}}/`))),
+      ]
     },
 
     async browse(ctx, { url, page: pageNumber }) {

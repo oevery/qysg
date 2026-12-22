@@ -71,7 +71,7 @@ function fingerprint(dir: string) {
 
 function sharedInputs(project: string) {
   const shared = projects.create()
-  cpSync(join(project, 'kit', 'src', 'source-kit'), join(shared, 'src', 'source-kit'), { recursive: true })
+  cpSync(join(project, 'kit', 'src', 'core'), join(shared, 'src', 'core'), { recursive: true })
   cpSync(join(project, 'kit', 'src', 'types'), join(shared, 'src', 'types'), { recursive: true })
   cpSync(join(project, 'package.json'), join(shared, 'package.json'))
   symlinkSync(join(project, 'node_modules'), join(shared, 'node_modules'), 'dir')
@@ -207,7 +207,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
 
   it('生成的 HTML 接通登录表单、筛选、浏览器、存储、拦截和媒体出口', async () => {
     const { project, output } = sandbox({ previous: false })
-    writeFileSync(join(project, 'src', 'alpha.ts'), `import { contentImage, createBook, defineSource, findGroup } from '@oevery/qysg-source-kit'
+    writeFileSync(join(project, 'src', 'alpha.ts'), `import { contentImage, createBook, defineSource, find } from '@oevery/qysg-source-kit'
       const url = 'https://alpha.example/'
       const image = { url: url + 'cover.jpg', headers: { Referer: url }, imageDecode: true }
       export default defineSource({ id: 'alpha', name: 'alpha', url, enabledLogin: true, operations: {
@@ -238,7 +238,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
         },
         async getDiscoveryEntries() {
           return [
-            ...findGroup('分组', [['榜单', url + 'list']]),
+            ...find.group('分组', [find.list('榜单', url + 'list')]),
             { kind: 'script', title: '操作', js: 'open()', width: 3 },
             { kind: 'webview', title: '网页', url, width: 1, intercept: true },
             { kind: 'webview', title: '默认网页', url },
@@ -883,9 +883,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
   it.each(['same', 'parent', 'child'] as const)('拒绝覆盖链接核心目录的实际 %s 路径', (target) => {
     const { project, output } = sandbox()
     const shared = sharedInputs(project)
-    const actualKit = join(shared, 'src', 'source-kit')
-    rmSync(join(project, 'kit', 'src', 'source-kit'), { recursive: true })
-    symlinkSync(actualKit, join(project, 'kit', 'src', 'source-kit'), 'dir')
+    const actualKit = join(shared, 'src', 'core')
+    rmSync(join(project, 'kit', 'src', 'core'), { recursive: true })
+    symlinkSync(actualKit, join(project, 'kit', 'src', 'core'), 'dir')
     const valid = build(project)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
@@ -907,9 +907,9 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
   it('拒绝覆盖单个链接的核心依赖所在目录', () => {
     const { project, output } = sandbox()
     const shared = sharedInputs(project)
-    const actualHtml = join(shared, 'src', 'source-kit', 'html.ts')
-    rmSync(join(project, 'kit', 'src', 'source-kit', 'html.ts'))
-    symlinkSync(actualHtml, join(project, 'kit', 'src', 'source-kit', 'html.ts'))
+    const actualHtml = join(shared, 'src', 'core', 'html.ts')
+    rmSync(join(project, 'kit', 'src', 'core', 'html.ts'))
+    symlinkSync(actualHtml, join(project, 'kit', 'src', 'core', 'html.ts'))
     const valid = build(project)
     expect(valid.status, valid.log).toBe(0)
     const inputBefore = fingerprint(shared)
@@ -917,7 +917,7 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     const result = build(project, {
       args: [
         '--outdir',
-        join(shared, 'src', 'source-kit'),
+        join(shared, 'src', 'core'),
       ],
     })
     expect(result.status, result.log).not.toBe(0)

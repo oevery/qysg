@@ -3,9 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AppCache, encodeGbkField } from '../../src/app/bridge'
 import { installApp } from '../../src/app/install'
 import { AppBrowser, BridgeError } from '../../src/app/native'
+import { createRuntime } from '../../src/core/runtime'
+import { defineSource } from '../../src/core/source-definition'
 import { EncodingError } from '../../src/index'
-import { createRuntime } from '../../src/source-kit/runtime'
-import { defineSource } from '../../src/source-kit/source-definition'
 
 afterEach(() => vi.unstubAllGlobals())
 

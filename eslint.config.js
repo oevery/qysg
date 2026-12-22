@@ -22,7 +22,7 @@ export default antfu({
     'no-console': 'off',
   },
 }, {
-  files: ['source-kit/src/source-kit/**/*.ts'],
+  files: ['source-kit/src/core/**/*.ts'],
   rules: {
     'no-restricted-imports': [
       'error',
@@ -30,8 +30,8 @@ export default antfu({
         paths: nodeBuiltins,
         patterns: [
           {
-            regex: '^(?:node:|(?:\\.\\.?/)+(?:src/)?(?:app|node|sources)(?:/|$))',
-            message: 'source-kit 只能依赖共享类型与标准 DOM 契约，不能反向依赖 App、Node 工具或站点。',
+            regex: '^(?:node:|(?:\\.\\.?/)+(?:src/)?(?:ui|app|node|sources)(?:/|$))',
+            message: 'core 只能依赖共享类型与标准 DOM 契约，不能反向依赖 UI、App、Node 工具或站点。',
           },
         ],
       },
@@ -55,7 +55,7 @@ export default antfu({
         paths: nodeBuiltins,
         patterns: [
           {
-            regex: '^(?:node:|(?:\\.\\.?/)+(?:src/)?(?:source-kit|app|node|sources)(?:/|$))',
+            regex: '^(?:node:|(?:\\.\\.?/)+(?:src/)?(?:core|ui|app|node|sources)(?:/|$))',
             message: '共享纯类型不能依赖实现模块。',
           },
         ],
@@ -94,7 +94,7 @@ export default antfu({
         paths: nodeBuiltins,
         patterns: [
           {
-            regex: '^(?:node:|@oevery/qysg-source-kit/(?!ui$)|(?:\\.\\.?/)+(?:src/)?(?:node|app|source-kit)(?:/|$))',
+            regex: '^(?:node:|@oevery/qysg-source-kit/(?!ui$)|(?:\\.\\.?/)+(?:src/)?(?:node|app|core|source-kit)(?:/|$))',
             message: '书源只消费 source-kit 与共享类型，不直接导入 App 适配或 Node 工具。',
           },
         ],

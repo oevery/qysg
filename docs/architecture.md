@@ -4,7 +4,7 @@ App 安装器和本地运行器执行同一份书源定义，分别注入原生�
 
 ## App 操作交互
 
-对应 [App 安装器](../source-kit/src/app/install.ts)、[共享运行时](../source-kit/src/source-kit/runtime.ts)、[HTTP 桥接](../source-kit/src/app/bridge.ts)和[原生调用封装](../source-kit/src/app/native.ts)。图示为一次成功的联网操作；源可以发起多次请求，纯本地操作也可以不请求网络。
+对应 [App 安装器](../source-kit/src/app/install.ts)、[共享运行时](../source-kit/src/core/runtime.ts)、[HTTP 桥接](../source-kit/src/app/bridge.ts)和[原生调用封装](../source-kit/src/app/native.ts)。图示为一次成功的联网操作；源可以发起多次请求，纯本地操作也可以不请求网络。
 
 ```mermaid
 sequenceDiagram
@@ -32,7 +32,7 @@ sequenceDiagram
 
 ## 缓存正文与评论半屏
 
-以 [alicesw 章评](../sources/src/alicesw/comments.ts)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/source-kit/runtime.ts)调用当前书源的同名处理器。
+以 [alicesw 章评](../sources/src/alicesw/comments.ts)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/core/runtime.ts)调用当前书源的同名处理器。
 
 ```mermaid
 sequenceDiagram
@@ -54,7 +54,7 @@ sequenceDiagram
     end
 ```
 
-半屏脚本在独立的 WebView 中运行。书源负责构造页面，页面负责后续请求和渲染。静态评论可直接随页面传入。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
+半屏脚本在独立的 WebView 中运行。书源负责构造页面，页面负责后续请求和渲染。[页面容器](../source-kit/src/ui/page.ts)提供主题，统一装配展示组件、表单和导航各自的样式。[评论页](../source-kit/src/ui/community.ts)用通用 `tabs` 组合面板，静态内容随文档生成，评论工具栏随面板生成，动态评论在面板首次展示时加载。嵌套 Tab 随父面板显示，评论页单独记录各主面板的滚动位置。[设置入口](../source-kit/src/ui/settings.ts)用同一套控件生成表单，通过 `startHtml` 等待回传，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
 
 ## Node 离线回放
 

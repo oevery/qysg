@@ -1,5 +1,4 @@
-import type { Find } from '@oevery/qysg-source-kit'
-import { bookList, chapterPages, createBookDetail, defineSource, findGroup, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
+import { bookList, chapterPages, createBookDetail, defineSource, find, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://wap.po18x.vip'
 
@@ -87,40 +86,40 @@ export default defineSource({
     },
 
     async getDiscoveryEntries() {
-      const ranks: Find[] = findGroup('排行', [
-        ['日点击榜', `${baseUrl}/top/dayvisit_{{page}}/`],
-        ['周点击榜', `${baseUrl}/top/weekvisit_{{page}}/`],
-        ['月点击榜', `${baseUrl}/top/monthvisit_{{page}}/`],
-        ['总点击榜', `${baseUrl}/top/allvisit_{{page}}/`],
-        ['总收藏榜', `${baseUrl}/top/goodnum_{{page}}/`],
-        ['字数排行', `${baseUrl}/top/size_{{page}}/`],
-        ['日推荐榜', `${baseUrl}/top/dayvote_{{page}}/`],
-        ['周推荐榜', `${baseUrl}/top/weekvote_{{page}}/`],
-        ['月推荐榜', `${baseUrl}/top/monthvote_{{page}}/`],
-        ['总推荐榜', `${baseUrl}/top/allvote_{{page}}/`],
-        ['最新入库', `${baseUrl}/top/postdate_{{page}}/`],
-        ['最近更新', `${baseUrl}/top/lastupdate_{{page}}/`],
-        ['完本', `${baseUrl}/full/{{page}}/`],
+      const ranks = find.group('排行', [
+        find.list('日点击榜', `${baseUrl}/top/dayvisit_{{page}}/`),
+        find.list('周点击榜', `${baseUrl}/top/weekvisit_{{page}}/`),
+        find.list('月点击榜', `${baseUrl}/top/monthvisit_{{page}}/`),
+        find.list('总点击榜', `${baseUrl}/top/allvisit_{{page}}/`),
+        find.list('总收藏榜', `${baseUrl}/top/goodnum_{{page}}/`),
+        find.list('字数排行', `${baseUrl}/top/size_{{page}}/`),
+        find.list('日推荐榜', `${baseUrl}/top/dayvote_{{page}}/`),
+        find.list('周推荐榜', `${baseUrl}/top/weekvote_{{page}}/`),
+        find.list('月推荐榜', `${baseUrl}/top/monthvote_{{page}}/`),
+        find.list('总推荐榜', `${baseUrl}/top/allvote_{{page}}/`),
+        find.list('最新入库', `${baseUrl}/top/postdate_{{page}}/`),
+        find.list('最近更新', `${baseUrl}/top/lastupdate_{{page}}/`),
+        find.list('完本', `${baseUrl}/full/{{page}}/`),
       ])
-      const kinds: Find[] = findGroup('分类', [
-        ['都市', `${baseUrl}/sort/1_{{page}}/`],
-        ['浓情', `${baseUrl}/sort/2_{{page}}/`],
-        ['言情', `${baseUrl}/sort/3_{{page}}/`],
-        ['校园', `${baseUrl}/sort/4_{{page}}/`],
-        ['武侠', `${baseUrl}/sort/5_{{page}}/`],
-        ['玄幻', `${baseUrl}/sort/6_{{page}}/`],
-        ['穿越', `${baseUrl}/sort/7_{{page}}/`],
-        ['惊悚', `${baseUrl}/sort/8_{{page}}/`],
-        ['悬疑', `${baseUrl}/sort/9_{{page}}/`],
-        ['重生', `${baseUrl}/sort/10_{{page}}/`],
-        ['历史', `${baseUrl}/sort/11_{{page}}/`],
-        ['网游', `${baseUrl}/sort/12_{{page}}/`],
-        ['科幻', `${baseUrl}/sort/13_{{page}}/`],
-        ['耽美', `${baseUrl}/sort/14_{{page}}/`],
-        ['高干', `${baseUrl}/sort/15_{{page}}/`],
-        ['种田', `${baseUrl}/sort/16_{{page}}/`],
-        ['百合', `${baseUrl}/sort/17_{{page}}/`],
-        ['其他', `${baseUrl}/sort/18_{{page}}/`],
+      const kinds = find.group('分类', [
+        find.list('都市', `${baseUrl}/sort/1_{{page}}/`),
+        find.list('浓情', `${baseUrl}/sort/2_{{page}}/`),
+        find.list('言情', `${baseUrl}/sort/3_{{page}}/`),
+        find.list('校园', `${baseUrl}/sort/4_{{page}}/`),
+        find.list('武侠', `${baseUrl}/sort/5_{{page}}/`),
+        find.list('玄幻', `${baseUrl}/sort/6_{{page}}/`),
+        find.list('穿越', `${baseUrl}/sort/7_{{page}}/`),
+        find.list('惊悚', `${baseUrl}/sort/8_{{page}}/`),
+        find.list('悬疑', `${baseUrl}/sort/9_{{page}}/`),
+        find.list('重生', `${baseUrl}/sort/10_{{page}}/`),
+        find.list('历史', `${baseUrl}/sort/11_{{page}}/`),
+        find.list('网游', `${baseUrl}/sort/12_{{page}}/`),
+        find.list('科幻', `${baseUrl}/sort/13_{{page}}/`),
+        find.list('耽美', `${baseUrl}/sort/14_{{page}}/`),
+        find.list('高干', `${baseUrl}/sort/15_{{page}}/`),
+        find.list('种田', `${baseUrl}/sort/16_{{page}}/`),
+        find.list('百合', `${baseUrl}/sort/17_{{page}}/`),
+        find.list('其他', `${baseUrl}/sort/18_{{page}}/`),
       ])
       return [
         ...ranks,

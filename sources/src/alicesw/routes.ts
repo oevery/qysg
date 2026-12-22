@@ -1,6 +1,6 @@
 import type { Find, SourceContext } from '@oevery/qysg-source-kit'
 import { find, SourceError } from '@oevery/qysg-source-kit'
-import { action, settingsPage } from '@oevery/qysg-source-kit/ui'
+import { action, openSettings } from '@oevery/qysg-source-kit/ui'
 
 export const baseUrl = 'https://www.alicesw.com'
 const recommended = 'https://www.alicesw6.homes'
@@ -104,7 +104,7 @@ export const routeActions = {
     await refreshRoute(ctx, current, !current.origin)
   },
   async editRoute(ctx: SourceContext) {
-    await settingsPage(ctx, settings, {
+    await openSettings(ctx, settings, {
       title: '书源设置',
       controls: {
         address: {

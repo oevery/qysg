@@ -82,7 +82,7 @@ App 可能直接显示缓存正文。将处理器注册在 `defineSource.actions
 
 每个入口只传需要的 Tab。`book`、`chapter`、`paragraph` 自带中文名称，只有一个 Tab 时隐藏导航。静态列表传 `comments`，展开回复只显示已有的 `replies`。
 
-动态列表省略 `comments`，在页面的 `script` 中定义 `window.loadComments`。以下示例假设同源接口直接返回 `{ items: CommentItem[], total?: number, more?: boolean }`，实际接入时按站点响应映射字段。
+动态列表省略 `comments` 和 `content`，在页面的 `script` 中定义 `window.loadComments`。以下示例假设同源接口直接返回 `{ items: CommentItem[], total?: number, more?: boolean }`，实际接入时按站点响应映射字段。
 
 ```ts
 import { card, communityPage, text } from '@oevery/qysg-source-kit/ui'
@@ -123,7 +123,43 @@ const html = communityPage({
 
 ## 自定义半屏
 
-在页面或 Tab 的 `header`、`footer` 中插入组件。自定义 Tab 用 `label` 指定名称，`content` 提供内容。独立页面用 `page({ title, body })`，插槽接受单个组件或组件数组。站点文本用 `text` 转义，`html()`、`styles` 和 `script` 仅传入作者可信内容。
+`page` 返回 HTML 字符串，可传给 `ctx.browser.sheet({ url, title, html })`。`header`、`body`、`footer` 和组件插槽接受单个片段、嵌套数组和条件项，自动跳过 `false`、空字符串、`null`、`undefined`。站点文本用 `text` 或 `paragraph` 转义。`html()`、`styles` 和 `script` 仅传入作者可信内容。
+
+```ts
+import { badge, card, empty, meta, page, paragraph, row, stack, tabs, tag, title, user } from '@oevery/qysg-source-kit/ui'
+
+const tags = ['旅行', '成长']
+const html = page({
+  title: '作品信息',
+  body: tabs([
+    {
+      id: 'book',
+      label: '作品',
+      content: card(stack([
+        row([
+          title('春日来信'),
+          badge('连载')
+        ]),
+        tags.length > 0 && row(tags.map(name => tag(name))),
+        paragraph('一封寄往春天的信。'),
+      ])),
+    },
+    {
+      id: 'author',
+      label: '作者',
+      content: [
+        user('青山'),
+        meta('其他作品'),
+        empty('暂无作品')
+      ],
+    },
+  ]),
+})
+```
+
+- `row` 横排，`stack` 纵排。封面用 `image(url, alt)`，头像用 `avatar(url, name)`，组合头像和名字用 `user(name, url)`。图片和链接传完整 HTTP(S) 地址。空列表用 `empty()`，加载和操作提示用 `notice('加载中…')` 或 `notice(message)`。
+- `tabs(items, defaultTab?)` 按唯一的 `id` 选中面板，默认首项，单项隐藏导航。嵌套时只有最外层导航吸顶。`communityPage` 的自定义 Tab 也用 `label` 和 `content`，另可设置每个 Tab 的 `header` 和 `footer`。只要声明了 `content`，即使值为 `null` 或 `undefined` 也会显示自定义空面板。`comments` 用于静态评论，`sorts` 仅用于动态评论。
+- 静态控件在 `script` 执行时已存在，可以直接绑定事件。切换保留控件状态。通用 `tabs` 交由页面控制滚动，`communityPage` 记住每个主面板的滚动位置。要按需初始化，可在 `script` 中使用 `document.querySelector('[data-tab="author"]').addEventListener('qysg:show', init, { once: true })`。嵌套面板随父面板实际显示时才收到事件。动态评论在对应面板首次显示时加载。
 
 实机验证时，分别从新加载和缓存的正文点击按钮，核对打开的章节，再检查排序、翻页和展开回复。
 
@@ -134,7 +170,7 @@ const html = communityPage({
 ```ts
 import type { SourceContext } from '@oevery/qysg-source-kit'
 import { find } from '@oevery/qysg-source-kit'
-import { action, settingsPage } from '@oevery/qysg-source-kit/ui'
+import { action, openSettings, section, stack } from '@oevery/qysg-source-kit/ui'
 
 const preferences = find.settings({
   route: find.select({
@@ -160,8 +196,12 @@ async function getDiscoveryEntries(ctx: SourceContext) {
 }
 
 async function edit(ctx: SourceContext) {
-  await settingsPage(ctx, preferences, {
+  await openSettings(ctx, preferences, {
     title: '书源设置',
+    layout: fields => [
+      section('访问', stack([fields.route, fields.address])),
+      section('阅读', fields.tips),
+    ],
     controls: {
       address: {
         type: 'url',
@@ -178,7 +218,7 @@ async function edit(ctx: SourceContext) {
 
 - 开关按选项顺序对应关、开。文本、网址和数字都按字符串保存，数字支持小数。网址默认允许 HTTP 和 HTTPS，`format: 'https-origin'` 限定 HTTPS 根地址，允许末尾斜杠。
 - `when` 依据当前草稿判断。普通保存时隐藏字段保留打开时的值。恢复后继续编辑则使用默认值作为隐藏字段的基准。字段标题是缓存键，修改标题会切换到新键。
-- 网页就地提示格式错误。右上角 ✓ 确认当前草稿，恢复默认也要确认。源端 `validate` 返回可公开显示的提示。保存、恢复、取消、无效结果和编辑冲突分别返回 `saved`、`reset`、`cancelled`、`invalid` 和 `conflict`。缓存或网页桥接失败会抛出错误，由 App 动作统一提示。保存结果未确认时请重新打开核对，避免自动重试写入。已保存后刷新超时会提示手动刷新。
+- 网页就地提示格式错误，底部同时显示首个错误字段的名称和原因，便于在其他面板中定位。右上角 ✓ 确认当前草稿，恢复默认也要确认。源端 `validate` 返回可公开显示的提示。保存、恢复、取消、无效结果和编辑冲突分别返回 `saved`、`reset`、`cancelled`、`invalid` 和 `conflict`。缓存或网页桥接失败会抛出错误，由 App 动作统一提示。保存结果未确认时请重新打开核对，避免自动重试写入。已保存后刷新超时会提示手动刷新。
 - 在书源模块中创建并复用同一个设置组。字段和选项在建组时固定，动态菜单可复制字段后调整展示。原生恢复可用 `const values = await preferences.reset(ctx)` 取得已验证的设置值。
 - 在每次业务请求前调用 `await preferences.read(ctx)`。原生可直接选择自定义，站点仍需处理地址缺失和业务校验。保存会请求刷新菜单。当前列表可能仍显示缓存数据，实机验收用独立列表地址和实际请求记录核对。
 - `layout` 接收以字段名索引的组件，每个字段放置一次。可传 `header`、`footer`、`styles` 和 `script`。作者脚本修改控件后触发冒泡的 `input` 或 `change` 事件，让草稿同步更新。
@@ -186,21 +226,20 @@ async function edit(ctx: SourceContext) {
 ## 单独组合表单
 
 ```ts
-import { button, divider, field, form, formStyles, input, notice, page, toggle } from '@oevery/qysg-source-kit/ui'
+import { button, divider, field, form, input, notice, page, toggle } from '@oevery/qysg-source-kit/ui'
 
 const html = page({
   title: '显示选项',
-  styles: formStyles,
   body: form([
-    field('每页数量', input({ name: 'count', type: 'number', value: '20' }), '建议 10 到 50'),
-    toggle('tips', '显示更新提示', true),
+    field('每页数量', input({ name: 'count', type: 'number', value: '20' }), { hint: '建议 10 到 50' }),
+    toggle({ name: 'tips', label: '显示更新提示', checked: true }),
     divider(),
-    button('预览', 'preview'),
+    button('预览', { action: 'preview' }),
     notice(''),
   ]),
   script: `
     const form = document.querySelector('form')
-    form.querySelector('button').onclick = () => {
+    form.querySelector('[data-action="preview"]').onclick = () => {
       const count = form.elements.namedItem('count').value
       const tips = form.elements.namedItem('tips').checked
       form.querySelector('[role=status]').textContent = '每页 ' + count + ' 条，提示' + (tips ? '开启' : '关闭')
@@ -209,4 +248,42 @@ const html = page({
 })
 ```
 
-`field` 的第四个参数可显示字段错误，`button` 的第三个参数控制初始禁用状态。独立页面自行处理提交和持久化。
+`page` 自动附带表单样式。`field` 的选项 `hint` 和 `error` 设置提示和错误，`button` 的 `disabled` 控制初始禁用状态。`action` 是页面内的 `data-action` 标识，事件由页面脚本绑定。独立页面自行处理提交和持久化。
+
+`select({ name, label, options, value })` 的 `options` 以值为键、显示文本为值。零项省略，单项生成隐藏字段，设置 `showSingle: true` 可同时显示固定文本。两三项用分段按钮，更多选项显示下拉。用 `new FormData(form).get(name)` 读取选中值。
+
+### 在不同面板中独立排序
+
+分段选择器使用原生单选按钮。共用一个表单或都没有表单时，分别使用 `bookSort`、`commentSort` 等不同的 `name`。如果两个面板都需要提交 `sort` 字段，给每个面板各自创建表单。
+
+```ts
+import { form, page, select, tabs } from '@oevery/qysg-source-kit/ui'
+
+const options = { latest: '最新', hot: '热门' }
+function sortForm(value: string) {
+  return form(select({
+    name: 'sort',
+    label: '排序',
+    options,
+    value
+  }))
+}
+
+const html = page({
+  title: '排序',
+  body: tabs([
+    {
+      id: 'books',
+      label: '书籍',
+      content: sortForm('latest')
+    },
+    {
+      id: 'comments',
+      label: '评论',
+      content: sortForm('hot')
+    },
+  ]),
+})
+```
+
+`openSettings` 已提供表单，`layout` 中直接放置字段即可。

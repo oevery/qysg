@@ -1,45 +1,8 @@
-import { contentImage } from './app/output.ts'
-import { cleanText } from './source-kit/text.ts'
-import { escape, inlineItem } from './ui/page.ts'
-
-export { communityPage } from './ui/community.ts'
-export type { CommentItem, CommentTab, CommunityOptions } from './ui/community.ts'
-export { divider, field, form, formStyles, input, notice, toggle } from './ui/form.ts'
-export { button, card, html, image, link, meta, page, quote, row, section, select, tag, text, title, user } from './ui/page.ts'
-export type { Fragment, Slot, UiPageOptions } from './ui/page.ts'
-export { settingsPage } from './ui/settings.ts'
-export type { SettingsPageOptions } from './ui/settings.ts'
-
-/** 保留站点时间和原始精度，默认显示到分钟。接受 ISO 日期、日期时间。 */
-export function formatDateTime(value?: string | null, precision: 'date' | 'minute' | 'second' = 'minute') {
-  const match = value?.match(/^(\d{4}-\d\d-\d\d)(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?$/)
-  if (!match || !Number.isFinite(Date.parse(match[1])) || new Date(match[1]).toISOString().slice(0, 10) !== match[1])
-    return ''
-  if (!match[2] || precision === 'date')
-    return match[1]
-  const seconds = precision === 'second' && match[4]
-    ? `:${match[4]}`
-    : ''
-  return `${match[1]} ${match[2]}:${match[3]}${seconds}`
-}
-
-function count(value?: number | null): value is number {
-  return value != null && Number.isSafeInteger(value) && value >= 0
-}
-
-/** 仅用于展示，保留有效零值。 */
-export function formatWordCount(value?: number | null, compact = false) {
-  if (!count(value))
-    return ''
-  return compact && value >= 10000
-    ? `${Math.round(value / 1000) / 10} 万字`
-    : `${value.toLocaleString('en-US')} 字`
-}
-
-/** 跳过空项，用间隔号组合单行信息。 */
-export function formatMeta(values: (string | number | undefined | null)[]) {
-  return values.filter(value => value != null && value !== '').join(' · ')
-}
+import { contentImage } from '../app/output.ts'
+import { cleanText } from '../core/text.ts'
+import { inlineItem } from './components.ts'
+import { formatDateTime, formatMeta, formatWordCount, isValidCount } from './format.ts'
+import { escape } from './fragment.ts'
 
 /** 构造 App 原生目录小标题。 */
 export function chapterTag(input: { wordCount?: number, publishedAt?: string, volume?: string, commentCount?: number }) {
@@ -47,7 +10,7 @@ export function chapterTag(input: { wordCount?: number, publishedAt?: string, vo
     input.volume,
     formatWordCount(input.wordCount),
     formatDateTime(input.publishedAt),
-    count(input.commentCount)
+    isValidCount(input.commentCount)
       ? `${input.commentCount} 条章评`
       : '',
   ])
@@ -67,14 +30,14 @@ interface CommentAction {
 
 /** 行内原生气泡。未知数量时省略。 */
 export function commentBubble(options: CommentAction) {
-  return count(options.count)
+  return isValidCount(options.count)
     ? contentImage({ url: `dp:${options.count}`, js: options.action })
     : ''
 }
 
 /** 独占一行的章末按钮。传入 await ctx.screenWidth() 补偿宽屏等比放大。 */
 export function chapterComments(options: CommentAction & { width?: number }) {
-  if (!count(options.count))
+  if (!isValidCount(options.count))
     return ''
   const label = options.count > 9999
     ? '9999+'
@@ -107,7 +70,7 @@ export function bookIntro(input: {
   const date = formatDateTime(input.updatedAt)
   const update = formatMeta([
     date && `<b>更新</b>&ensp;${date}`,
-    count(input.chapterCount)
+    isValidCount(input.chapterCount)
       ? `共 ${input.chapterCount} 章`
       : '',
   ])
@@ -128,7 +91,7 @@ export function bookIntro(input: {
   const buttons = input.actions?.map((item) => {
     const label = formatMeta([
       escape(item.label),
-      count(item.count)
+      isValidCount(item.count)
         ? item.count
         : '',
     ])

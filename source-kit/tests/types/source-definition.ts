@@ -2,7 +2,7 @@
 import type { APP_OPERATIONS } from '../../src/app/protocol'
 import type { SourceDefinition } from '../../src/types/index'
 import { installApp } from '../../src/app/install'
-import { defineSource } from '../../src/source-kit/index'
+import { defineSource } from '../../src/index'
 
 const meta = { id: 'type-contract', name: '类型契约', url: 'https://example.com' }
 const internal = defineSource({

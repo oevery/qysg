@@ -1,9 +1,9 @@
 import type { TransportOptions, TransportResponse } from '../types/index.ts'
 import type { AppCall } from './feedback.ts'
 import type { NativeDebugType } from './protocol.ts'
-import { percentEncode, percentEncodeGBK } from '../source-kit/encoding.ts'
-import { EncodingError, PendingCacheWrite, SourceError } from '../source-kit/errors.ts'
-import { DEFAULT_UA, requestHeaders } from '../source-kit/http.ts'
+import { percentEncode, percentEncodeGBK } from '../core/encoding.ts'
+import { EncodingError, PendingCacheWrite, SourceError } from '../core/errors.ts'
+import { DEFAULT_UA, requestHeaders } from '../core/http.ts'
 import { BridgeError, callNative } from './native.ts'
 
 /** 将原生返回的 URL 字段还原为字节，统一处理未转义的 ASCII 尾字节。 */

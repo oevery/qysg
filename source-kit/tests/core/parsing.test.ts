@@ -1,13 +1,13 @@
 import type { Q } from '../../src/types/html'
 import { Window } from 'happy-dom'
 import { expect, it } from 'vitest'
+import { q } from '../../src/core/html'
+import { bookList, createBookDetail } from '../../src/core/parsing/books'
+import { chapterPages, extractChapters } from '../../src/core/parsing/chapters'
+import { extractContent, readContent } from '../../src/core/parsing/content'
+import { createRuntime } from '../../src/core/runtime'
+import { defineSource } from '../../src/core/source-definition'
 import { contentImage, replacePlaceholders } from '../../src/index'
-import { q } from '../../src/source-kit/html'
-import { bookList, createBookDetail } from '../../src/source-kit/parsing/books'
-import { chapterPages, extractChapters } from '../../src/source-kit/parsing/chapters'
-import { extractContent, readContent } from '../../src/source-kit/parsing/content'
-import { createRuntime } from '../../src/source-kit/runtime'
-import { defineSource } from '../../src/source-kit/source-definition'
 
 const meta = { id: 'composition', name: '组合', url: 'https://example.com' }
 function response(data: string) {

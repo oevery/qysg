@@ -3,7 +3,7 @@ import type { Find } from '../../src/index'
 import { runInNewContext } from 'node:vm'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installApp } from '../../src/app/install'
-import { defineSource, find, findGroup } from '../../src/index'
+import { defineSource, find } from '../../src/index'
 import { action } from '../../src/ui'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -55,8 +55,8 @@ it('混合发现入口按原生协议输出，设置动作读取最新值，恢�
     operations: {
       async getDiscoveryEntries(ctx) {
         return [
-          ...findGroup('旧分组', [
-            ['全部', '/all?page={{page}}'],
+          ...find.group('分类', [
+            find.list('全部', '/all?page={{page}}'),
           ]),
           ...find.group('设置', [
             ...await settings.entries(ctx),
@@ -87,7 +87,7 @@ it('混合发现入口按原生协议输出，设置动作读取最新值，恢�
   }))
   const menu = JSON.parse(await target.getfinds())
   expect(menu).toEqual([
-    { title: '旧分组', url: '' },
+    { title: '分类', url: '' },
     { title: '全部', type: 0, url: '/all?page={{page}}' },
     { title: '设置', url: '' },
     {

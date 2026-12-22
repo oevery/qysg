@@ -6,8 +6,8 @@
 
 | 要查的问题 | 入口 |
 | --- | --- |
-| 作者能导入哪些函数、类型和测试工具？ | [作者 API](source-kit/src/index.ts) · [源定义与操作类型](source-kit/src/types/source.ts) · [展示与交互](source-kit/src/ui.ts) · [测试 API](source-kit/src/testing.ts) |
-| 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/source-kit/runtime.ts) · [书单、目录和正文解析](source-kit/src/source-kit/parsing/) |
+| 作者能导入哪些函数、类型和测试工具？ | [作者 API](source-kit/src/index.ts) · [源定义与操作类型](source-kit/src/types/source.ts) · [展示与交互](source-kit/src/ui/index.ts) · [测试 API](source-kit/src/testing.ts) |
+| 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/core/runtime.ts) · [书单、目录和正文解析](source-kit/src/core/parsing/) |
 | 哪些函数会注册到 App？如何调用原生？ | [安装器](source-kit/src/app/install.ts) · [协议](source-kit/src/app/protocol.ts) · [展示格式](source-kit/src/app/output.ts) · [桥接](source-kit/src/app/bridge.ts) |
 | CLI 如何配置、生成、回放、验证和构建？ | [项目配置](sources/qysg.config.ts) · [配置加载](source-kit/src/node/config.ts) · [命令分派](source-kit/src/node/main.ts) · [构建模板](source-kit/templates/) |
 | 在哪里改某个站点或部署地址？ | [书源开发 Skill](skills/qysg-source-authoring/SKILL.md) · [示例源](sources/src/) · [项目配置](sources/qysg.config.ts) · [示例测试与 fixture](sources/tests/) |

@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { SourceDefinitionError } from '../source-kit/source-definition.ts'
+import { SourceDefinitionError } from '../core/source-definition.ts'
 
 export interface SourceEntry {
   id: string

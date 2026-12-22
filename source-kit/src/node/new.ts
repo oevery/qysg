@@ -109,7 +109,7 @@ export function generateTemplate(opts: TemplateOptions): string {
     enabledFind: hasFind,
   }
   const lines = [
-    `import { bookList, createBookDetail, defineSource, extractChapters, ${hasFind ? 'findGroup, ' : ''}readContent, ${hasFind ? 'resolvePagination, ' : ''}resolveUrl } from '@oevery/qysg-source-kit'`,
+    `import { bookList, createBookDetail, defineSource, extractChapters, ${hasFind ? 'find, ' : ''}readContent, ${hasFind ? 'resolvePagination, ' : ''}resolveUrl } from '@oevery/qysg-source-kit'`,
     '',
     `const baseUrl = ${JSON.stringify(baseUrl)}`,
     '',
@@ -185,9 +185,9 @@ export function generateTemplate(opts: TemplateOptions): string {
     lines.push(
       '',
       '    async getDiscoveryEntries() {',
-      '      return findGroup(\'分类\', [',
-      '        [\'分类一\', baseUrl + \'/list/1/{{page}}/\'],',
-      '        [\'分类二\', baseUrl + \'/list/2/{{page}}/\'],',
+      '      return find.group(\'分类\', [',
+      '        find.list(\'分类一\', baseUrl + \'/list/1/{{page}}/\'),',
+      '        find.list(\'分类二\', baseUrl + \'/list/2/{{page}}/\'),',
       '      ])',
       '    },',
       '',

@@ -2,7 +2,7 @@
 import type { FlutterJSBridge } from '../../src/app/bridge'
 import type { Find, HttpClientOptions, HttpRequestOptions, Q, SourceContext } from '../../src/index'
 import { bookList, contentImage, defineSource, find } from '../../src/index'
-import { settingsPage } from '../../src/ui'
+import { communityPage, openSettings, page, text } from '../../src/ui'
 
 declare const ctx: SourceContext
 declare const document: Q
@@ -140,7 +140,7 @@ void settings.read(ctx).then((values) => {
   const address: string = values.address
   void [route, address]
 })
-void settingsPage(ctx, settings, {
+void openSettings(ctx, settings, {
   title: '设置',
   controls: {
     // @ts-expect-error 输入字段不能用开关。
@@ -185,4 +185,39 @@ defineSource({
     // @ts-expect-error 作者返回 Uint8Array，由适配层转为数值列表。
     decryptImage: () => [0, 255],
   },
+})
+
+const author: string = '读者'
+page({
+  title: '作者',
+  body: [
+    author && text(author),
+    [null, false, undefined],
+  ] as const,
+})
+page({
+  title: '作者',
+  body: [
+    // @ts-expect-error 普通字符串必须先经 text 转义。
+    [author],
+  ],
+})
+
+communityPage({
+  title: '评论',
+  tabs: [
+    { id: 'extra', content: undefined },
+    // @ts-expect-error 自定义面板与静态评论互斥。
+    {
+      id: 'book',
+      content: text('简介'),
+      comments: [],
+    },
+    // @ts-expect-error 只有动态列表支持排序加载。
+    {
+      id: 'chapter',
+      comments: [],
+      sorts: { latest: '最新' },
+    },
+  ],
 })

@@ -3,7 +3,7 @@ import { PendingCacheWrite, SettingsError, SourceError } from './errors.ts'
 
 type Setting = Extract<Find, { kind: 'select' | 'input' }>
 export type Settings = Record<string, Setting>
-export type Values<T extends Settings> = {
+export type SettingsValues<T extends Settings> = {
   [K in keyof T]: T[K] extends { kind: 'select' } ? T[K]['options'][number] : string
 }
 
@@ -11,9 +11,9 @@ type FixedField<F> = F extends Setting ? { readonly [K in keyof F]: Readonly<F[K
 
 export interface SettingsGroup<T extends Settings> {
   readonly fields: { readonly [K in keyof T]: FixedField<T[K]> }
-  read: (ctx: SourceContext) => Promise<Values<T>>
+  read: (ctx: SourceContext) => Promise<SettingsValues<T>>
   entries: (ctx: SourceContext) => Promise<Find[]>
-  reset: (ctx: SourceContext) => Promise<Values<T>>
+  reset: (ctx: SourceContext) => Promise<SettingsValues<T>>
 }
 
 type Raw = Record<string, string | null>
@@ -77,23 +77,23 @@ export async function snapshot<T extends Settings>(ctx: SourceContext, fields: T
     if (!value || (field.kind === 'select' && !field.options.includes(value)))
       return [key, field.default ?? '']
     return [key, value]
-  })) as Values<T>
+  })) as SettingsValues<T>
   return { raw, values }
 }
 
 // 每组独立排队，网页编辑期间不占用队列。失败回滚完成后再放行下一次提交。
 const queues = new WeakMap<Settings, Promise<void>>()
 
-export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: 'reset'): Promise<Values<T>>
-export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: Values<T> | 'reset', original: Raw): Promise<Values<T> | false>
-export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: Values<T> | 'reset', original?: Raw) {
+export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: 'reset'): Promise<SettingsValues<T>>
+export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: SettingsValues<T> | 'reset', original: Raw): Promise<SettingsValues<T> | false>
+export function commitSettings<T extends Settings>(ctx: SourceContext, fields: T, result: SettingsValues<T> | 'reset', original?: Raw) {
   const previous = queues.get(fields) ?? Promise.resolve()
   const pending = previous.then(() => writeSettings(ctx, fields, result, original))
   queues.set(fields, pending.then(() => {}, () => {}))
   return pending
 }
 
-async function writeSettings<T extends Settings>(ctx: SourceContext, fields: T, result: Values<T> | 'reset', original?: Raw) {
+async function writeSettings<T extends Settings>(ctx: SourceContext, fields: T, result: SettingsValues<T> | 'reset', original?: Raw) {
   const entries = Object.entries(fields)
   const current = await snapshot(ctx, fields)
   const { raw } = current

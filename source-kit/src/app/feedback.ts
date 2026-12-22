@@ -1,5 +1,5 @@
 import type { ErrorContext } from '../types/runtime.ts'
-import { SettingsError, SourceError } from '../source-kit/errors.ts'
+import { SettingsError, SourceError } from '../core/errors.ts'
 
 const requestMs = 10_000
 const operationMs = 30_000

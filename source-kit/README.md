@@ -5,7 +5,7 @@
 | 任务 | 导入路径 | 常用 API |
 | --- | --- | --- |
 | 定义书源、请求与解析 | `@oevery/qysg-source-kit` | `defineSource`、`readContent`、`cleanText` |
-| 展示与交互 | `@oevery/qysg-source-kit/ui` | `bookIntro`、`chapterTag`、`action`、`communityPage` |
+| 展示与交互 | `@oevery/qysg-source-kit/ui` | `bookIntro`、`page`、`tabs`、`communityPage`、`openSettings` |
 | 离线测试 | `@oevery/qysg-source-kit/testing` | `createRuntime`、`runSource` |
 
 ## 安装与配置
@@ -31,7 +31,7 @@ npx skills add oevery/qysg --skill qysg-source-authoring
 包内 `skills/qysg-source-authoring/references/` 提供两份专题手册。
 
 - **HTTP 与会话**（`http.md`）介绍 `ctx.http.create`、登录态、请求体和编码。
-- **展示与交互**（`ui.md`）演示简介、目录、正文气泡和章末按钮，以及如何在半屏中按需加载评论。
+- **展示与交互**（`ui.md`）演示简介、目录、正文气泡和章末按钮，以及如何组合自定义页面、按需加载评论和编辑发现设置。
 
 已有项目升级时，按[迁移指南](MIGRATION.md)调整配置、源操作和命令。
 

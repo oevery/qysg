@@ -11,7 +11,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./ui": "./src/ui.ts",
+    "./ui": "./src/ui/index.ts",
     "./testing": "./src/testing.ts",
     "./cli": "./src/node/main.ts"
   },
@@ -38,8 +38,8 @@
         "default": "./dist/index.js"
       },
       "./ui": {
-        "types": "./dist/ui.d.ts",
-        "default": "./dist/ui.js"
+        "types": "./dist/ui/index.d.ts",
+        "default": "./dist/ui/index.js"
       },
       "./testing": {
         "types": "./dist/testing.d.ts",
@@ -52,7 +52,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "prepack": "pnpm run build && mkdir -p skills && rm -rf skills/qysg-source-authoring && cp -R ../skills/qysg-source-authoring skills/",
     "test:pack": "bash scripts/verify-tarball.sh"
   },

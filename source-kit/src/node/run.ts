@@ -4,10 +4,10 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { Window } from 'happy-dom'
 import { APP_OPERATIONS } from '../app/protocol.ts'
-import { EncodingError, SourceError } from '../source-kit/errors.ts'
-import { DEFAULT_UA, requestHeaders } from '../source-kit/http.ts'
-import { createRuntime } from '../source-kit/runtime.ts'
-import { SourceDefinitionError, validateSourceOperations } from '../source-kit/source-definition.ts'
+import { EncodingError, SourceError } from '../core/errors.ts'
+import { DEFAULT_UA, requestHeaders } from '../core/http.ts'
+import { createRuntime } from '../core/runtime.ts'
+import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
 
 export type Operation = PositionalOperation
 export interface RequestIdentity {

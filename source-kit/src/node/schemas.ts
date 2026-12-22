@@ -1,7 +1,7 @@
 import type { SourceDefaults } from '../types/config.ts'
 import type { SourceDefinition } from '../types/source.ts'
 import * as v from 'valibot'
-import { SourceDefinitionError, validateSourceOperations } from '../source-kit/source-definition.ts'
+import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
 
 // Valibot 的 object 和 strictObject 也接受数组。
 export const objectInput = v.custom<Record<string, unknown>>(value => !!value && typeof value === 'object' && !Array.isArray(value))

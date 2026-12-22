@@ -1,5 +1,5 @@
-import type { Book, Find, Q, SourceContext } from '@oevery/qysg-source-kit'
-import { bookList, contentIsFailure, createBookDetail, defineSource, extractChapters, extractContent, findGroup, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
+import type { Book, Q, SourceContext } from '@oevery/qysg-source-kit'
+import { bookList, contentIsFailure, createBookDetail, defineSource, extractChapters, extractContent, find, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://aabook.xyz'
 
@@ -142,28 +142,29 @@ export default defineSource({
     },
 
     async getDiscoveryEntries() {
-      const finds: Find[] = findGroup('分类', [
-        ['穿越', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=chuanyue&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['异能', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=yineng&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['言情', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=yanqing&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['玄幻', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=xuanhuan&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['校园', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=xiaoyuan&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['仙侠', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=xianxia&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['乡土', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=xiangtu&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['武侠', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=wuxia&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['网游', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=wangyou&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['同人', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=tongren&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['女尊', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=nvzun&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['历史', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=lishi&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['惊悚', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=jingsong&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['古典', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=gudian&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['官场', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=guanchang&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['都市', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=dushi&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['单篇', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=danpian&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['耽美', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=danmei&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-        ['职场', `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=zhichang&size=-1&isFinish=-1&updT=-1&orderBy=-1`],
-      ])
-      return finds
+      const categories = {
+        chuanyue: '穿越',
+        yineng: '异能',
+        yanqing: '言情',
+        xuanhuan: '玄幻',
+        xiaoyuan: '校园',
+        xianxia: '仙侠',
+        xiangtu: '乡土',
+        wuxia: '武侠',
+        wangyou: '网游',
+        tongren: '同人',
+        nvzun: '女尊',
+        lishi: '历史',
+        jingsong: '惊悚',
+        gudian: '古典',
+        guanchang: '官场',
+        dushi: '都市',
+        danpian: '单篇',
+        danmei: '耽美',
+        zhichang: '职场',
+      }
+      return find.group('分类', Object.entries(categories).map(([id, label]) =>
+        find.list(label, `${baseUrl}/category.html?pageNum={{page}}&pageSize=30&catId=${id}&size=-1&isFinish=-1&updT=-1&orderBy=-1`)))
     },
 
     async browse(ctx, { url, page: pageNumber }) {

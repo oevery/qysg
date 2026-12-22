@@ -21,8 +21,14 @@
     {
       "id": "source-kit",
       "parent": "kit-package",
-      "title": "source-kit · 共享核心",
-      "description": "source-kit/src/source-kit：定义工厂、解析组合、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
+      "title": "core · 共享核心",
+      "description": "source-kit/src/core：定义工厂、解析组合、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
+    },
+    {
+      "id": "ui",
+      "parent": "kit-package",
+      "title": "ui · 展示与交互",
+      "description": "source-kit/src/ui：原生展示、可组合片段和 WebView 页面。评论与设置复用页面容器和控件。"
     },
     {
       "id": "sources",
@@ -144,6 +150,30 @@
       "type": "代码依赖",
       "description": "书源只通过明确作者入口复用定义与解析能力。",
       "label": "复用作者能力"
+    },
+    {
+      "id": "sources-ui",
+      "source": "sources",
+      "target": "ui",
+      "type": "代码依赖",
+      "description": "通过 /ui 构造简介、动作、评论页并打开设置。",
+      "label": "组合展示"
+    },
+    {
+      "id": "ui-core",
+      "source": "ui",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "复用文本清理、设置快照与提交。",
+      "label": "使用共享核心"
+    },
+    {
+      "id": "ui-output",
+      "source": "ui",
+      "target": "app-output",
+      "type": "代码依赖",
+      "description": "在正文气泡和章末按钮中复用原生图片格式。",
+      "label": "生成正文标记"
     },
     {
       "id": "sources-types",
@@ -439,6 +469,7 @@
       "include": [
         "types",
         "source-kit",
+        "ui",
         "sources",
         "install",
         "bridge",
@@ -804,6 +835,10 @@
       "headings": [
         "Boundaries"
       ]
+    },
+    {
+      "node": "ui",
+      "file": "skills/qysg-source-authoring/references/ui.md"
     },
     {
       "node": "types",

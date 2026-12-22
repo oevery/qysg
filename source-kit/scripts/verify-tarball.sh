@@ -9,13 +9,19 @@ skill=skills/qysg-source-authoring
 diff -r "../$skill" "$unpacked/package/$skill"
 cd "$unpacked/package"
 test -s MIGRATION.md
-for manual in SKILL.md references/getting-started.md references/http.md references/offline-verification.md; do
+for obsolete in dist/source-kit dist/ui.js dist/ui.d.ts; do
+  if test -e "$obsolete"; then
+    echo "Obsolete build output: $obsolete" >&2
+    exit 1
+  fi
+done
+for manual in SKILL.md references/getting-started.md references/http.md references/ui.md references/offline-verification.md; do
   test -s "$skill/$manual" || { echo "Missing packed skill file: $skill/$manual" >&2; exit 1; }
 done
 node --input-type=module -e "
   import { defineConfig, defineSource } from '@oevery/qysg-source-kit'
-  import { chapterTag } from '@oevery/qysg-source-kit/ui'
-  if (chapterTag({ wordCount: 1 }) !== '1 字') process.exit(1)
+  import { chapterTag, openSettings } from '@oevery/qysg-source-kit/ui'
+  if (typeof openSettings !== 'function' || chapterTag({ wordCount: 1 }) !== '1 字') process.exit(1)
   import { runSource } from '@oevery/qysg-source-kit/testing'
   if (typeof defineConfig !== 'function' || typeof defineSource !== 'function' || typeof runSource !== 'function') process.exit(1)
 "
@@ -26,14 +32,21 @@ mkdir -p "$unpacked/consumer/node_modules/@oevery"
 ln -s "$unpacked/package" "$unpacked/consumer/node_modules/@oevery/qysg-source-kit"
 cd "$unpacked/consumer"
 cat > consumer.mts <<'TS'
-import type { PageOptions, SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
-import { page, type UiPageOptions } from '@oevery/qysg-source-kit/ui'
+import type { PageOptions, SettingsValues, SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
+import { find } from '@oevery/qysg-source-kit'
+import { type CommunityPageOptions, type OpenSettingsOptions, page, tabs, text, type UiPageOptions } from '@oevery/qysg-source-kit/ui'
 import { runSource, type RunOptions, type RunResult } from '@oevery/qysg-source-kit/testing'
 
 declare const ctx: SourceContext, source: SourceDefinition, opts: RunOptions
 const baseUrl = 'https://example.org/api'
 const ui: UiPageOptions = { title: '示例' }
-page({ ...ui, body: [] })
+page({ ...ui, body: tabs([{ id: 'info', label: '详情', content: [null, [text('简介')]] }]) })
+const group = find.settings({ address: find.input({ title: '地址' }) })
+const settings: OpenSettingsOptions<typeof group.fields> = {
+  ...ui,
+  savedMessage: (values: SettingsValues<typeof group.fields>) => values.address,
+}
+const community: CommunityPageOptions = { ...ui, tabs: [{ id: 'extra', content: null }] }
 const request: PageOptions = { method: 'GET' }
 ctx.fetchPage(baseUrl, request)
 const api = ctx.http.create({ baseUrl })

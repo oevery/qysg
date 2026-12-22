@@ -183,7 +183,8 @@ export async function buildSources(options: { outdir?: string } = {}) {
       'tsconfig.json',
     ].map(path => join(ROOT, path)),
     ...[
-      'src/source-kit',
+      'src/core',
+      'src/ui',
       'src/app',
       'src/types',
       'src/node',

@@ -84,8 +84,3 @@ export const find = {
   button,
   settings,
 }
-
-/** 保留旧元组写法及省略 width 的列表输出。 */
-export function findGroup(title: string, entries: readonly (readonly [string, string])[]): Find[] {
-  return group(title, entries.map(([name, url]) => list(name, url)))
-}

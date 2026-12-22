@@ -2,8 +2,8 @@
 import type { SourceOperations } from '../../src/types/source'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installApp } from '../../src/app/install'
-import { SourceError } from '../../src/source-kit/errors'
-import { defineSource } from '../../src/source-kit/source-definition'
+import { SourceError } from '../../src/core/errors'
+import { defineSource } from '../../src/core/source-definition'
 
 const url = 'https://example.org'
 function setup(operations: SourceOperations, request = vi.fn()) {
