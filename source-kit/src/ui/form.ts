@@ -72,18 +72,17 @@ fieldset:disabled{opacity:.6}
 .picker{position:relative;display:inline-flex;max-width:100%}
 .picker select{appearance:none;-webkit-appearance:none;padding:5px 28px 5px 12px;min-height:36px;font-weight:600;border-radius:20px;max-width:100%}
 .picker:after{content:"";position:absolute;right:12px;top:39%;width:5px;height:5px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
-.segments{display:flex;padding:3px;background:var(--soft);border-radius:14px;font-size:14px}
+.segments{display:flex;padding:3px;background:var(--soft);border-radius:var(--radius);font-size:14px}
 .segments label{position:relative;cursor:pointer;flex:1;text-align:center}
 .segments input{position:absolute;opacity:0}
 .segments span{display:block;padding:6px 12px;border-radius:11px;color:var(--muted)}
 .segments input:checked+span{background:var(--bg);color:var(--accent);font-weight:600}
 .segments input:focus-visible+span{outline:2px solid var(--accent)}
-.fields{display:grid;gap:18px;margin:12px 0}
+.fields{display:grid;gap:var(--gap);margin:12px 0}
 .fields fieldset{border:0;padding:0;min-width:0;margin:0}
 .fields legend{font-weight:600;padding:0;margin-bottom:6px}
 .fields small{margin-top:5px}
-.fields [role=alert]{color:#ae351e}
-@media(prefers-color-scheme:dark){.fields [role=alert]{color:#ff9981}}
+.fields [role=alert]{color:var(--error)}
 .fields [role=alert]:empty{display:none}
 .fields .entry{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:9px 12px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
 .fields .entry:focus{outline:2px solid var(--accent)}

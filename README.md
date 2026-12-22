@@ -16,6 +16,8 @@ pnpm build
 
 `source-kit/` 是可独立打包的库。`sources/` 通过相同的公共 API 实现四个站点，根目录构建会将示例合集写入 `dist/json/all.json`，每个书源的页面写入 `dist/html/`。
 
+在仓库根目录执行 `mise exec -- node source-kit/playground/build.mjs`，打开 `source-kit/playground/dist/preview.html` 预览组件、查询和页面模板。将同目录的 `qysg-ui-v4.json` 导入轻悦可测试真实桥接。两个产物共用[离线示例](source-kit/playground/pages/uiprobe.ts)，书单来自本地模拟数据。示例的“翻页重试”会在首次加载第二页时模拟失败。
+
 修改库时可从[模块导航](CONTEXT.md)找到实现和契约。新增或修复仓内书源见[示例维护说明](sources/README.md#维护示例)。
 
 [书源开发 Skill 和作者手册](skills/qysg-source-authoring/SKILL.md)在仓库根 `skills/` 维护。`pnpm pack` 从这里复制到 `source-kit/skills/` 随包分发。

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sourceId": "uiprobe",
+  "operation": "getfinds",
+  "args": [],
+  "provenance": "synthetic",
+  "exchanges": []
+}

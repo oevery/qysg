@@ -29,6 +29,14 @@ export async function callNative<T>(handler: string, ...args: unknown[]): Promis
   }
 }
 
+export async function openBook(bookUrl: string) {
+  await callNative('addbook', bookUrl)
+}
+
+export async function searchBooks(keyword: string) {
+  await callNative('searchbook', keyword)
+}
+
 /** 严格 SDK 入口：原生调用失败直接拒绝，不伪装成正常空结果。 */
 export class AppBrowser {
   async sheet({ url, title, html }: SheetOptions) {

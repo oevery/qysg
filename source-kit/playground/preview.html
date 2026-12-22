@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>轻悦 UI · 离线预览</title>
+  <style>
+    :root{color-scheme:light dark;font:15px system-ui;--bg:#e9efed;--ink:#184838;--soft:#fff}
+    @media(prefers-color-scheme:dark){:root{--bg:#0a1211;--ink:#a0dbcb;--soft:#202b29}}
+    body{margin:0;background:var(--bg);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
+    header{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px;gap:8px}
+    select,button{font:inherit;border:0;background:var(--soft);color:inherit;padding:8px;border-radius:10px}
+    iframe{border:0;width:100%;max-width:420px;flex:1;margin:auto;box-shadow:0 1px 24px #0001}
+    dialog{border:0;border-radius:16px;max-width:min(80vw,360px);color:inherit;background:var(--soft)}
+    dialog::backdrop{background:#0006}
+    output{display:block;padding-bottom:16px;white-space:pre-line}
+  </style>
+</head>
+<body>
+<header>
+  <strong>轻悦 UI</strong>
+  <select aria-label="页面" id="screens"></select>
+  <select aria-label="宽度" id="size">
+    <option>420</option><option>320</option><option>768</option><option>1024</option>
+  </select>
+  <button id="save" hidden>确认设置</button>
+</header>
+<iframe title="页面预览"></iframe>
+<dialog><output></output><form method="dialog"><button>返回</button></form></dialog>
+<script>
+  const frame = document.querySelector('iframe')
+  const screens = document.querySelector('#screens')
+  const save = document.querySelector('#save')
+  const cache = new Map()
+  let closePage
+  const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''))
+  const decode = url => new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0)))
+  function show(message) {
+    document.querySelector('output').textContent = message
+    document.querySelector('dialog').showModal()
+  }
+  window.flutter_inappwebview = {
+    async callHandler(name, key, value) {
+      switch (name) {
+        case 'cache.get': return cache.get(key) ?? null
+        case 'cache.set': cache.set(key, value); return null
+        case 'cache.remove': cache.delete(key); return null
+        case 'base64encode': return encode(key)
+        case 'startBrowser':
+          save.hidden = value !== '显示设置'
+          frame.srcdoc = decode(key).replace('<head>', '<head><script>window.flutter_inappwebview=parent.flutter_inappwebview<\/script>')
+          return new Promise(resolve => { closePage = resolve })
+        case 'addbook': {
+          const book = JSON.parse(await window.info(key))
+          const chapters = JSON.parse(await window.chapter(book.tocUrl, key))
+          show([book.name, book.author, ...chapters.map(item => item.name)].join('\n'))
+          return null
+        }
+        case 'searchbook': show(JSON.parse(await window.search(key, 1)).map(book => book.name).join('\n')); return null
+        case 'showToast': show(key); return null
+        case 'CookieJar':
+        case 'refreshExplore': return null
+        default: throw new Error(name)
+      }
+    }
+  }
+</script>
+<!-- source -->
+<script>
+  async function present(commit = false) {
+    closePage?.(commit ? frame.contentDocument.documentElement.outerHTML : 'null')
+    await active
+    await Promise.resolve()
+    active = window.qysgAction(screens.value)
+  }
+  let active
+  document.querySelector('#size').onchange = event => { frame.style.maxWidth = event.target.value + 'px' }
+  screens.onchange = () => present()
+  save.onclick = () => present(true)
+  window.getfinds().then(result => {
+    for (const item of JSON.parse(result)) {
+      if (item.action)
+        screens.add(new Option(item.title, item.action.split('`')[1]))
+    }
+    present()
+  })
+</script>
+</body>
+</html>

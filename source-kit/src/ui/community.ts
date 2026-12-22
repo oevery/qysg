@@ -42,9 +42,9 @@ export interface CommunityPageOptions extends UiPageOptions {
 }
 
 const styles = `
-body{padding:8px 12px 24px;background:color-mix(in srgb,var(--soft) 42%,var(--bg))}
+
 [data-tab]>h2{font-size:15px;line-height:1.45;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-article{--indent:42px;border:1px solid var(--line);background:var(--bg);border-radius:14px;margin:8px 0;padding:10px 12px;font:15px/1.55 system-ui}
+article{--indent:42px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);margin:8px 0;padding:var(--gap);font:15px/1.55 system-ui}
 article p{margin:4px 0 0}
 article button{background:none;padding:6px 0;font-weight:600}
 article .row>div{flex:1;min-width:5em;display:flex;align-items:baseline;gap:0 8px;flex-wrap:wrap}

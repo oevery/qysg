@@ -28,7 +28,7 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui：原生展示、可组合片段和 WebView 页面。评论与设置复用页面容器和控件。"
+      "description": "source-kit/src/ui：原生展示、可组合片段和 WebView 页面。统一书库、评论与设置复用主题和控件，书库管理查询、分页与筛选草稿。"
     },
     {
       "id": "sources",
@@ -40,13 +40,13 @@
       "id": "app",
       "parent": "kit-package",
       "title": "App 适配",
-      "description": "source-kit/src/app：拥有浏览器装配、App 协议与原生桥接，不依赖 Node 工具。"
+      "description": "source-kit/src/app：负责主源与前台页面的独立运行时、App 协议与原生桥接。"
     },
     {
       "id": "install",
       "parent": "app",
       "title": "App 适配入口",
-      "description": "source-kit/src/app/install.ts：校验定义、注册全局函数、创建运行时并通知平台就绪。"
+      "description": "source-kit/src/app/install.ts 装配主源并通知就绪。app/page.ts 为独立 WebView 绑定页面上下文。"
     },
     {
       "id": "app-protocol",
@@ -106,7 +106,7 @@
       "id": "build",
       "parent": "node",
       "title": "build · 构建服务",
-      "description": "使用 esbuild 与 EJS 打包显式 App 入口，校验完整候选后切换专用输出目录。"
+      "description": "使用 esbuild 分别打包主源与可选前台入口，使用 EJS 生成页面，校验完整候选后切换专用输出目录。"
     },
     {
       "id": "config",
@@ -380,7 +380,7 @@
       "source": "build",
       "target": "install",
       "type": "构建输入",
-      "description": "生成显式调用 installApp(source) 的浏览器入口。",
+      "description": "生成调用 installApp 的主源入口，有 pages/<id>.ts 时内嵌独立的 startPage 入口。",
       "label": "装配 App 入口"
     },
     {

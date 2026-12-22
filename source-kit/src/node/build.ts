@@ -67,13 +67,7 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     ? '../app/install.ts'
     : '../app/install.js', import.meta.url))
   const defaults = { author: meta.author, homepage: config.homepage, userAgent: config.defaultUserAgent }
-  const result = await esbuild.build({
-    stdin: {
-      contents: `import source from ${JSON.stringify(sourceFile)}; import { installApp } from ${JSON.stringify(installer)}; installApp(source, ${meta.cookieJar}, ${JSON.stringify(defaults)});`,
-      resolveDir: ROOT,
-      sourcefile: 'app-entry.ts',
-      loader: 'ts',
-    },
+  const options = {
     bundle: true,
     format: 'iife',
     platform: 'browser',
@@ -84,8 +78,45 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     minifyIdentifiers: true,
     minifySyntax: false,
     metafile: true,
-  })
-  const inputs = Object.keys(result.metafile.inputs).filter(input => input !== 'app-entry.ts').map(input => resolve(input))
+  } as const
+  const inputs: string[] = []
+  const definitions: Record<string, string> = {}
+  async function bundle(contents: string) {
+    const result = await esbuild.build({
+      ...options,
+      stdin: {
+        contents,
+        resolveDir: ROOT,
+        sourcefile: 'app-entry.ts',
+        loader: 'ts',
+      },
+      define: definitions,
+    })
+    for (const input of Object.keys(result.metafile.inputs)) {
+      if (input !== 'app-entry.ts')
+        inputs.push(resolve(input))
+    }
+    return result.outputFiles[0].text
+  }
+
+  const entry = join(ROOT, 'pages', `${meta.id}.ts`)
+  if (existsSync(entry)) {
+    const adapter = join(dirname(installer), import.meta.url.endsWith('.ts')
+      ? 'page.ts'
+      : 'page.js')
+    const { id, name, url } = meta
+    const client = await bundle(`
+      import entry from ${JSON.stringify(entry)}
+      import { startPage } from ${JSON.stringify(adapter)}
+      startPage(entry, ${JSON.stringify({ id, name, url })}, ${JSON.stringify(defaults.userAgent)})
+    `)
+    definitions.__QYSG_PAGE__ = JSON.stringify(client)
+  }
+  const sourceCode = await bundle(`
+    import source from ${JSON.stringify(sourceFile)}
+    import { installApp } from ${JSON.stringify(installer)}
+    installApp(source, ${meta.cookieJar}, ${JSON.stringify(defaults)})
+  `)
   const seedDirectory = resolvePhysical(SEEDS_DIR)
   if (inputs.some((input) => {
     const physical = resolvePhysical(input)
@@ -93,7 +124,6 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
   })) {
     throw new Error('App 书源不能导入 tests/seeds 中的录制种子')
   }
-  const sourceCode = result.outputFiles[0].text
   const html = ejs.render(htmlTemplate, {
     ...page,
     meta,
@@ -176,6 +206,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const inputs = [
     ...[
       'src',
+      'pages',
       'scripts',
       'tests',
       'docs',

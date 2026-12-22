@@ -4,6 +4,7 @@
     "strict": true
   },
   "include": [
+    "source-kit/playground/**/*.ts",
     "source-kit/src/types/**/*.ts",
     "source-kit/src/core/**/*.ts",
     "source-kit/src/app/**/*.ts",

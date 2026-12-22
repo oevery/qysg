@@ -25,7 +25,7 @@ export function tabs(items: readonly Tab[], defaultTab?: string) {
 }
 
 export const tabStyles = `
-[data-tabs]>nav{display:flex;gap:4px;position:sticky;top:0;background:var(--bg);overflow:auto;border-radius:15px;z-index:1;padding:4px}
+[data-tabs]>nav{display:flex;gap:4px;position:sticky;top:0;background:var(--bg);overflow:auto;border-radius:var(--radius);z-index:1;padding:4px}
 [data-tabs] [data-tabs]>nav{position:static;z-index:auto}
 [data-tabs]>nav button{flex:1 0 auto;background:none;color:var(--muted);font-size:15px}
 [data-tabs]>nav [aria-pressed=true]{color:var(--accent);background:var(--soft);font-weight:600}
@@ -39,23 +39,29 @@ export const tabScript = `
       if (!panel.closest('[hidden]')) panel.dispatchEvent(new window.Event(event))
     }
   }
-  for (const group of document.querySelectorAll('[data-tabs]')) {
-    const panels = Array.from(group.children).filter(el => el.hasAttribute('data-tab'))
-    const buttons = group.querySelectorAll(':scope > nav > button')
-    let active = panels.findIndex(panel => !panel.hidden)
-    buttons.forEach((button, index) => {
-      button.onclick = () => {
-        if (active === index) return
-        notify(group, 'qysg:hide')
-        panels[active].hidden = true
-        buttons[active].setAttribute('aria-pressed', 'false')
-        active = index
-        panels[active].hidden = false
-        button.setAttribute('aria-pressed', 'true')
-        notify(group, 'qysg:show')
-      }
-    })
+  function mount(root) {
+    for (const group of root.querySelectorAll('[data-tabs]')) {
+      if (group.dataset.boundTabs) continue
+      group.dataset.boundTabs = '1'
+      const panels = Array.from(group.children).filter(el => el.hasAttribute('data-tab'))
+      const buttons = group.querySelectorAll(':scope > nav > button')
+      let active = panels.findIndex(panel => !panel.hidden)
+      buttons.forEach((button, index) => {
+        button.onclick = () => {
+          if (active === index) return
+          notify(group, 'qysg:hide')
+          panels[active].hidden = true
+          buttons[active].setAttribute('aria-pressed', 'false')
+          active = index
+          panels[active].hidden = false
+          button.setAttribute('aria-pressed', 'true')
+          notify(group, 'qysg:show')
+        }
+      })
+    }
+    notify(root, 'qysg:show')
   }
-  notify(document, 'qysg:show')
+  document.addEventListener('qysg:mount', event => mount(event.target))
+  mount(document)
 })()
 `

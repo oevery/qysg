@@ -16,7 +16,7 @@ export function createBook(fields: Pick<Book, 'name' | 'bookUrl'> & Partial<Book
 }
 
 /** 详情必填字段各自报告失败。目录地址的回退由调用者在传入前选择。 */
-export function createBookDetail(ctx: SourceContext, fields: Pick<Book, 'name' | 'bookUrl' | 'tocUrl'> & Partial<Book>): Book {
+export function createBookDetail(ctx: Pick<SourceContext, 'require'>, fields: Pick<Book, 'name' | 'bookUrl' | 'tocUrl'> & Partial<Book>): Book {
   ctx.require(typeof fields.name === 'string' && fields.name.trim(), 'book.name')
   ctx.require(typeof fields.bookUrl === 'string' && fields.bookUrl.trim(), 'book.bookUrl')
   ctx.require(typeof fields.tocUrl === 'string' && fields.tocUrl.trim(), 'book.tocUrl')
@@ -36,7 +36,7 @@ type BookListOptions = {
  * 缺少书名或地址时，invalid 决定跳过条目或按 itemField 报错。
  */
 export function bookList(
-  ctx: SourceContext,
+  ctx: Pick<SourceContext, 'require'>,
   document: Q,
   fields: (item: Q) => Pick<Book, 'name' | 'bookUrl'> & Partial<Book>,
   options: BookListOptions,
