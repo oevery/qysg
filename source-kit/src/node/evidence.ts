@@ -389,6 +389,7 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
     sourceId: scenario.sourceId,
     operation: scenario.operation,
     args: scenario.args,
+    initialCache: scenario.initialCache,
     provenance: scenario.provenance,
     evidence: {
       version: 1,

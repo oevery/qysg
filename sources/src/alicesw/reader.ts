@@ -42,9 +42,14 @@ export async function readPage(ctx: SourceContext, url: string, number: string) 
   catch {
     throw new SourceError('parse', { sourceId: 'alicesw', operation: 'getContent', field: 'content.webview' })
   }
-  ctx.require(typeof result?.text === 'string', 'content.article')
-  const text = cleanText(result.text.replace(/[\u200C\u2063]/gu, ''))
-  ctx.require(text, 'content.text')
+  const hasArticle = typeof result?.text === 'string'
+  const text = hasArticle
+    ? cleanText(result.text.replace(/[\u200C\u2063]/gu, ''))
+    : ''
+  if (!text) {
+    ctx.notify('未获取到正文，请刷新重试，或检查当前线路和登录状态')
+    ctx.require(false, hasArticle ? 'content.text' : 'content.article')
+  }
   // 远端正文不能注入 App 图片脚本。
   const content = text.replace(/\n/g, '\r\n\r\n').replace(/<img\b/gi, '＜img')
   if (!result.count)

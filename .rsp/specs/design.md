@@ -18,17 +18,23 @@
 | 作者操作 | `search`、`getBook`、`getChapters`、`getContent`、`getDiscoveryEntries`、`browse`、`getHelp`、`getLogin`、`login` 及下列可选回调。App 保留默认帮助，并提供返回 false 的默认 `callbackjs`，交由原生处理事件 |
 | 筛选 | `getSearchFilter` → `filter`，`getDiscoveryFilter({ url })` → `findfilter(url)`。返回 URL、Base64 HTML 的 data URL 或空串 |
 | 原生回调 | `shouldAllowNavigation({ url })` → `shouldOverrideUrlLoading`，返回原生布尔值，失败返回 `false`。`decryptImage({ url, imageBase64 })` → `imagedecrypt`，将 `Uint8Array` 转为数值数组，失败返回空数组 |
-| 数据模型 | `Find.kind` 支持 `group`、`list`、`script`、`webview`。映射到 App 的标题行及 `type: 0/1`，宽度原值传输。`LoginField` 支持 `button`、`text`、`password`。`Book` 支持 `downloadUrls`，`type` 为字符串，文档包含视频 `'4'` |
+| 数据模型 | `Find.kind` 支持 `group`、`list`、`script`、`webview`、`select`、`input`、`button`。标题行使用空 URL，列表与脚本为 type 0，网页为 1，设置与按钮为 2–4。`LoginField` 支持 `button`、`text`、`password`。`Book` 支持 `downloadUrls`，`type` 为字符串，文档包含视频 `'4'` |
 | 屏宽 | `ctx.screenWidth()` 调用无参 `getWidth`，原生不可用时返回 `undefined`，章末 SVG 使用默认宽度 |
 | 半屏 | `ctx.browser.sheet({ url, title, html? })` 调用 `startBrowserDp(url, title)` 或 `startBrowserDpwithHtml(url, html, title)`。页面脚本独立运行 |
-| 浏览器 | `ctx.browser.open` 调用 `openurl`，`start` 调用前台浏览器，`load` 调用 `webview`，可选地址或源码捕获。`start({ intercept: true })` 和发现网页的 `intercept: true` 均要求 `shouldAllowNavigation` |
+| 浏览器 | `ctx.browser.open` 调用 `openurl`，`start` 调用前台浏览器，`startHtml({ title, html })` 校验原生 `base64encode` 的返回格式后构造 data 页面并复用 `start` 回传，`load` 调用 `webview`，可选地址或源码捕获。`start({ intercept: true })` 和发现网页的 `intercept: true` 均要求 `shouldAllowNavigation` |
 | 存储 | `ctx.cache` 提供源内字符串存储的读取、写入和删除。`getLoginInfo()` 隐藏 `LoginInfo` 键，将空值转为 `null`，将 JSON 返回为未知值。`ctx.cookie` 支持按 URL 读、写、删除及按名称读写单个 Cookie |
 
-发现控件 `type: 2–4` 的 `chars`、缓存和分页交互，以及 `Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用和阅读上下文尚无作者入口。P3b 实机已验证 `dp:` 气泡、Base64 与 URL SVG 的点击及两种半屏调用。封面选项、图片解密和其他客户端版本仍需实机核对。
+[发现构造](../../source-kit/src/source-kit/find.ts)保留 `findGroup` 元组输出。`find.settings` 按字段名返回值，App 按标题保存选项文本或输入值。改标题会切换缓存键。字段标题在源内应唯一，避开 `LoginInfo` 和其他持久化键。缺失、空值和过期选项回退到声明默认值，桥接拒绝按运行时错误处理。[设置组](../../source-kit/src/source-kit/settings.ts)在创建时固定字段和选项。同一组的网页确认与原生恢复依次提交，编辑期间可正常读取。重置仅删除本组标题键，返回回读验证后的值。下拉项编码为 `chars`，控件使用 `action` 和宽度 0 或 1，省略 url/js。
+
+macOS 轻悦时光 2.2.1213（294）探测确认控件显示及动作即时读取。`ctx.refreshExplore()` 调用无参同名 handler。主发现页重取菜单，独立窗口未观察到同步重取，两者均未自动重新请求当前分类列表。后续请求重新读取设置，需要立即重载列表时提示手动刷新。V9.1 沿用旧列表地址时仍显示旧标签，换用独立地址后观察到新请求。验收以实际请求和缓存回读为准。
+
+`/ui` 的 `settingsPage(ctx, group, options)` 与原生发现共用 `find.settings` 的标题键、选项文本和默认值。网页编辑草稿，使用本次打开的标记传回值。macOS 294 点击 ✓ 返回页面 HTML，点击 × 返回字符串 `"null"`。设置页将空返回和该字符串视为取消。网页与书源共用字段格式约束，书源复核字段、选项、格式和业务条件。条件判断读取同一份草稿。普通保存保留隐藏字段原值，恢复后继续编辑则以默认值为基准。提交前再次核对缓存，检测到变化时放弃覆盖。恢复删除本组键。多键写入或回读失败时，只尝试恢复本次修改且当前值仍匹配的键。原生写入超时提示重新核对，迟到成功仅在同一实例无后续写入且值匹配时尝试补偿。保存成功后单独请求刷新发现菜单。macOS 294 原生输入值可跨 App 重启读取。原生输入框首次未显示默认值，重开未回显已保存原文。网页设置的跨重启回显仍待验证。
+
+`Login.select`、`callbackjs` 启用字段、购买和 TTS 保留待核实。全局缓存、前台专用调用和阅读上下文尚无作者入口。P3b 实机已验证 `dp:` 气泡、Base64 与 URL SVG 的点击及两种半屏调用。封面选项、图片解密和其他客户端版本仍需实机核对。
 
 书源通过 `ctx.http(url, options)` 请求完整地址，默认 GET，支持 HEAD 和 POST。保留 get、head、post 和 getWithSession。操作内可用 `ctx.http.create({ baseUrl, query, headers, session })` 绑定 HTTP(S) 前缀和默认值。请求与 `api.url(path, query)` 共用地址规则，前导斜杠保留前缀，完整地址限同源。先追加本次查询，再补缺失的默认参数。请求头忽略大小写，显式 undefined 移除继承项。
 
-普通客户端和 `ctx.http` 均可按次传入 session，绑定会话的客户端拒绝覆盖。会话请求时，在书源 HTTPS 同源页面内读取指定 localStorage 键，以 Bearer 身份发起 GET 或 POST，仅返回状态码和文本。过滤调用方 Authorization。缺少身份时 GET 回退普通请求，启用 retryUnauthorizedAsGuest 时认证 GET 收到 401 也回退一次。POST 缺少身份报 session.required，禁止自动重发。Node 仅在离线回放时模拟会话 POST。
+普通客户端和 `ctx.http` 均可按次传入 session，绑定会话的客户端拒绝覆盖。会话请求时，默认使用书源原点，线路书源可显式指定 session.origin。页面、请求目标及实际加载页面必须与所选 HTTPS 原点一致。携带请求头的显式线路游客回退禁止跟随重定向。在同源页面内读取指定 localStorage 键，以 Bearer 身份发起 GET 或 POST，仅返回状态码和文本。过滤调用方 Authorization。缺少身份时 GET 回退普通请求，启用 retryUnauthorizedAsGuest 时认证 GET 收到 401 也回退一次。POST 缺少身份报 session.required，禁止自动重发。Node 仅在离线回放时模拟会话 POST。
 
 ## Contracts
 
@@ -39,7 +45,9 @@
 - 有业务输入的作者操作使用 `(ctx, input)`，由适配器把原生位置参数转成具名输入。`search` 的 `env`、`getChapters` 的 `bookUrl`、`getContent` 的 `bookUrl` 与 `index` 保留 App 原值。App 适配器按操作返回 JSON 字符串、文本、布尔值或字节数值数组。`getLogin` 返回网页登录、表单描述或 `null`，分别映射为 URL、表单 JSON 或空串。
 - [展示与交互](../../source-kit/src/ui.ts) 的 `action` 将命名动作和字符串参数写入简介按钮或正文气泡。App 安装时在通知就绪前注册 `qysgAction`，只分派到当前源自己的 `actions`。缓存内容只能携带公开参数，处理器负责校验。半屏通过显式数据或页面自己的加载器获取内容。
 - [展示格式](../../source-kit/src/app/output.ts)将 `{ html }` 简介转成 `@html: ` 前缀，将 `ImageReference` 转成 App 图片地址。`contentImage()` 共用图片格式化，输出双引号 `src` 的正文标签，换行由正文决定。附加的 `headers`、`js`、`imageDecode` 使用标准 JSON。App 导出说明中的单引号示例在 P3b 实机上无法触发点击。保留原始 JSON 双引号，尖括号使用 JSON 转义。支持带选项的 Base64 图片，普通 URL 携带选项时需把逗号编码为 `%2C`。
-- 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断，不承诺 UI 已区分错误。
+- 内部执行区分原生拒绝、无效响应、非 2xx HTTP、解析/编码、分页/预算、请求不匹配、超时、取消、不支持能力和文件错误，保留源、操作、请求关联与可用根因。源检查页面特征及必需字段，正常空搜索仍返回数组。App 失败时保留空数组 JSON、空对象 JSON、空正文或登录 false 等兜底，通过 log 报告不含 URL、请求头、正文或异常消息的安全诊断。
+- App 安装器在每次操作内单独计时，HTTP、会话和后台 WebView 每次原生加载最多等待 10 秒，整个回调最多 30 秒。前台浏览器与半屏交互暂停操作计时，返回后继续剩余预算。超时只结束本地等待。迟到结果不能重新交付、触发后续请求或弹出提示。动作中的单次缓存等待上限为 3 秒，刷新发现菜单上限为 2 秒，两者最多使用剩余预算的一半，为回滚和提示留出时间。同一安装实例复用内存缓存和请求序号。
+- App 对单源搜索（`env === 'searchone'`）、发现菜单、书单、详情、目录、正文、登录入口和交互动作的最终异常使用原生短 Toast。源内 `ctx.notify` 与公共异常共用展示权限，每次操作至多一条，主动提示优先。正常空结果、已恢复错误与取消均无公共失败提示。其他搜索环境静默，登录检查、图片、过滤和导航回调仅记录异常。App 未提供阅读预加载标识，同一书源实例的详情、目录与正文共用 15 秒提示间隔，包含书源主动提示。
 - 原生 handler 名称、参数次序及序列化由 `app/bridge.ts` 和 `app/native.ts` 承担。项目公开方法名与 App 参考 JS 可以不同，调用原生边界时仍须遵守对应契约。
 - 上游提醒 bookUrl/tocUrl/chapterId 地址参数直接携带 JSON 字符串在 iOS 18 以下可能失败，必要时使用 Base64；这是未实机核实的上游限制，不影响返回模型整体 JSON 序列化的 App 契约。
 - 运行时将 `query` 和 POST 的 `body`、`form` 或 `json` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。三种请求体互斥，JSON 默认使用 `application/json; charset=utf-8`。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
@@ -47,7 +55,7 @@
 - App 安装器先建立服务、默认或源级帮助及已实现函数，再执行平台就绪通知；已就绪时立即通知，延迟平台事件只通知一次。
 - 内部调试类别为 list/info/chapter/content，list 覆盖显式选择的搜索或发现列表；App 安装边界映射成 text handler 的 0/1/2/3。省略类别时不输出，也不按操作自动推断。
 - 平台 SDK 隐藏原生位置参数和桥接细节。App 安装器注入严格服务，运行时将服务拒绝关联到操作，App 回调按各自返回协议兜底。Node 上下文缺少对应服务时报告 `unsupported`，测试可通过 `createRuntime` 注入。表单数据形状错误由源校验，缓存中非空文本解析失败报告 `parse`。`ctx.cache.memory` 跨同一运行时的操作复用，每个新运行时独立。
-- `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、发现分组、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
+- `source-kit/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
 - `bookList` 用 `container` 检查页面标记，用可选的 `within` 限定条目查找范围。范围为空列表合法，缺标记或范围报告 `containerField`，缺条目字段按源选择的 skip/error 处理。`createBookDetail` 检查书名、书籍地址和目录地址，回退由源决定。HTML 与 JSON 目录可共用 `createChapter` 的字段缺省值和索引。单页与分页目录保留各自校验、去重、循环及预算规则。
 - 页面入口 `requestPage` 和 `fetchPage` 共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。默认 GET，提交 `json`、`form` 或 `body` 须显式指定 `method: 'POST'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
 
@@ -76,6 +84,7 @@
 
 ### 编码与站点解析
 
+- `encodeUtf8` 和 `decodeUtf8` 在书源缺少 TextEncoder 或 TextDecoder 时使用 URI 内建函数处理 UTF-8。App 缺少 TextDecoder 时，GBK 表单通过原生 `utf8ToGbkUrlEncoded` 转换双字节字符并核验字节结构。同步 GBK 非 ASCII 编码仍需支持 GBK 的 TextDecoder。
 - `decodeBase64` 校验标准 Base64 格式并返回字节，`decodeBase64Utf8` 另做严格 UTF-8 解码。
 - UTF-8/GBK 编码拒绝不可表示字符和非法代理字符，不静默删除；旧编码标签签名保留，其他目标或非 UTF-8 源参数明确拒绝，不承诺全编码支持。网络响应按声明字符集严格解码，已知字符集和原始字节可随响应记录。
 - `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱。正文按容器与启发式过滤，隐藏节点、动态正文识别与独立预期仍由源负责。正文提取默认在图片后换行。显式使用 `imageLayout: 'preserve'` 时由段落和换行标签决定图片位置，App 的段评显示和点击另行实机验证。

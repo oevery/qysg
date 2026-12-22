@@ -1,7 +1,56 @@
 import type { TransportOptions, TransportResponse } from '../types/index.ts'
+import type { AppCall } from './feedback.ts'
 import type { NativeDebugType } from './protocol.ts'
+import { percentEncode, percentEncodeGBK } from '../source-kit/encoding.ts'
+import { EncodingError, PendingCacheWrite, SourceError } from '../source-kit/errors.ts'
 import { DEFAULT_UA, requestHeaders } from '../source-kit/http.ts'
 import { BridgeError, callNative } from './native.ts'
+
+/** 将原生返回的 URL 字段还原为字节，统一处理未转义的 ASCII 尾字节。 */
+function gbkBytes(encoded: string, length: number) {
+  const bytes = new Uint8Array(length * 2)
+  let offset = 0
+  for (let i = 0; i < encoded.length; i++) {
+    if (offset >= bytes.length)
+      throw new EncodingError()
+    let byte = encoded.charCodeAt(i)
+    if (encoded[i] === '%') {
+      const hex = encoded.slice(i + 1, i + 3)
+      if (!/^[a-f0-9]{2}$/i.test(hex))
+        throw new EncodingError()
+      byte = Number.parseInt(hex, 16)
+      i += 2
+    }
+    const min = offset % 2 === 0
+      ? 0x81
+      : 0x40
+    if (byte < min || byte > 0xFE || byte === 0x7F)
+      throw new EncodingError()
+    bytes[offset++] = byte
+  }
+  if (offset !== bytes.length)
+    throw new EncodingError()
+  return bytes
+}
+
+/** ASCII 和欧元符号按单字节处理。原生只处理连续双字节字符。 */
+export async function encodeGbkField(value: string): Promise<string> {
+  if (/[\uD800-\uDFFF]/.test(value))
+    throw new EncodingError()
+  const parts = value.split(/([\u0080-\u20AB\u20AD-\uFFFF]+)/)
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (i % 2 === 0) {
+      parts[i] = part.split('€').map(percentEncodeGBK).join('%80')
+      continue
+    }
+    const result = await callNative<string>('utf8ToGbkUrlEncoded', part)
+    if (typeof result !== 'string')
+      throw new EncodingError()
+    parts[i] = percentEncode(gbkBytes(result, part.length))
+  }
+  return parts.join('')
+}
 
 /**
  * 轻悦时光 WebView 运行时桥接代码
@@ -102,6 +151,10 @@ export class FlutterJSBridge {
     }
   }
 
+  refreshExplore(): Promise<void> {
+    return callNative('refreshExplore')
+  }
+
   /** Toast 弹窗 */
   async showToast(str: string): Promise<boolean> {
     try {
@@ -147,15 +200,63 @@ export class Http {
 
 /** App 源内持久化缓存。原生调用失败时保留拒绝。 */
 export class AppCache {
+  private readonly writes = new Map<string, symbol>()
+
+  forAction(call: AppCall) {
+    const write = async (key: string, value: string | null) => {
+      const pending = value === null
+        ? this.remove(key)
+        : this.set(key, value)
+      const token = Symbol('cache.write')
+      this.writes.set(key, token)
+      let restore: string | null | undefined
+      // 只跟踪尚未落定的写入。另一次写入会使本次清理失效。
+      const release = () => {
+        if (this.writes.get(key) === token)
+          this.writes.delete(key)
+      }
+      const settled = async () => {
+        if (restore === undefined || this.writes.get(key) !== token)
+          return
+        const current = await this.get(key)
+        if (this.writes.get(key) !== token || (current ?? '') !== (value ?? ''))
+          return
+        if (restore === null)
+          await this.remove(key)
+        else
+          await this.set(key, restore)
+      }
+      void pending.then(settled).then(release, release)
+      try {
+        return await call.local(pending, 'cache')
+      }
+      catch (error) {
+        if (!(error instanceof SourceError) || error.code !== 'timeout')
+          throw error
+        throw new PendingCacheWrite(error, (before) => {
+          restore = before
+        })
+      }
+    }
+    return {
+      get: (key: string) => call.local(this.get(key), 'cache'),
+      set: (key: string, value: string) => write(key, value),
+      remove: (key: string) => write(key, null),
+      getLoginInfo: () => call.local(this.getLoginInfo(), 'cache'),
+    }
+  }
+
   get(key: string): Promise<string | null> {
     return callNative('cache.get', key)
   }
 
   set(key: string, value: string): Promise<string | null> {
+    this.writes.delete(key)
     return callNative('cache.set', key, value)
   }
 
   remove(key: string): Promise<string | null> {
+    this.writes.delete(key)
     return callNative('cache.remove', key)
   }
 

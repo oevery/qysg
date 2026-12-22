@@ -33,6 +33,9 @@ export interface RuntimeServices {
     getLoginInfo?: () => Promise<string | null>
   }
   notify?: (message: string) => unknown
+  refreshExplore?: () => Promise<void>
+  /** 仅供缺少 GBK 解码器的 App 编码表单字段。 */
+  encodeGbkField?: (value: string) => Promise<string>
 }
 
 export type SessionTransportResponse = Pick<TransportResponse, 'statusCode' | 'data'>
@@ -75,6 +78,8 @@ export interface BrowserService {
   open: (options: { url: string, mimeType?: string }) => Promise<boolean>
   /** 启动前台浏览器。 */
   start: (options: BrowserStartOptions) => Promise<string>
+  /** 打开内置 HTML，确认后返回页面内容。 */
+  startHtml: (options: { title: string, html: string }) => Promise<string>
   /** 加载 App WebView，可执行脚本或捕获地址/页面源码。 */
   load: (options: WebViewOptions) => Promise<string>
 }
@@ -126,5 +131,7 @@ export interface SourceContext {
   cookie: CookieService
   /** App 源内缓存及运行时内存。Node 仍可使用 `memory`，持久化能力需要注入服务。 */
   cache: CacheService
+  /** 请求 App 刷新发现菜单。当前分类列表可能需要读者手动刷新。 */
+  refreshExplore: () => Promise<void>
   notify: (message: string) => void
 }

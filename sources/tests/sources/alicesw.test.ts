@@ -5,11 +5,12 @@ import { SourceError } from '@oevery/qysg-source-kit'
 import { createRuntime, replayTransport, runSource } from '@oevery/qysg-source-kit/testing'
 import { describe, expect, it, vi } from 'vitest'
 import source from '../../src/alicesw'
+import { recommended } from '../seeds/alicesw'
 import { assertRecordedResult, recordedCases } from './recorded'
 import { exchange } from './scenarios'
 
 const base = source.url
-const api = `${base}/api/v1`
+const api = `${recommended}/api/v1`
 const examples = JSON.parse(fixture('list-examples.json')).data
 function fixture(name: string) {
   return readFileSync(new URL(`../fixtures/alicesw/${name}`, import.meta.url), 'utf8')
@@ -38,7 +39,7 @@ describe('alicesw API', () => {
     assertRecordedResult(input, result.data)
   })
 
-  it('列表书号可直接读取详情和目录，损坏或过期的发现缓存会刷新', async () => {
+  it('列表书号可直接读取详情和目录，重新生成导航无需网络', async () => {
     const store = new Map<string, string>()
     const cache = {
       get: async (key: string) => store.get(key) ?? null,
@@ -46,8 +47,6 @@ describe('alicesw API', () => {
     }
     const row = JSON.parse(fixture('info-live-response-2.json')).data
     const pages = new Map<string, unknown>([
-      ['/api/v1/categories', examples.categories],
-      ['/api/v1/operations/blocks', examples['rank-blocks']],
       [
         '/api/v1/books',
         {
@@ -68,21 +67,14 @@ describe('alicesw API', () => {
     const [book] = await first.execute('browse', { url: category.url!, page: 2 })
     expect(await first.execute('getBook', { bookUrl: book.bookUrl })).toMatchObject({ name: row.title, tocUrl: book.tocUrl })
     expect(await first.execute('getChapters', { tocUrl: book.tocUrl })).toHaveLength(99)
-    for (const [key, value] of store) {
-      const entry = JSON.parse(value)
-      store.set(key, key.endsWith('categories')
-        ? 'invalid json'
-        : JSON.stringify({ ...entry, expires: Date.now() - 1 }))
-    }
     request.mockClear()
     expect(await runtime().execute('getDiscoveryEntries')).toEqual(finds)
-    expect(request.mock.calls.map(([, address]) => new URL(address).pathname).sort()).toEqual(['/api/v1/categories', '/api/v1/operations/blocks'])
+    expect(request).not.toHaveBeenCalled()
+    expect(store.size).toBe(0)
   })
 
   it('两层发现按顺序展示全站榜和全部分类周榜，各入口保留筛选条件翻页', async () => {
     const responses = new Map(Object.entries({
-      '/api/v1/categories': examples.categories,
-      '/api/v1/operations/blocks?placement=ranking': examples['rank-blocks'],
       '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=2&page_size=12': examples.category2,
       '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=36&page_size=12': examples['category-past-end'],
       '/api/v1/books?sort_by=last_chapter_at&sort_order=desc&page=1&page_size=12': examples.latest,
@@ -91,7 +83,7 @@ describe('alicesw API', () => {
       '/api/v1/search/books?q=%E6%98%8E%E6%9C%88&sort=relevance&page=2&page_size=12': examples.search2,
       '/api/v1/search/books?q=missing&sort=relevance&page=1&page_size=12': examples['empty-search'],
     }).map(([path, body]) => {
-      const url = new URL(path, base)
+      const url = new URL(path, recommended)
       url.searchParams.set('zh', 'hans')
       return [
         normalizedUrl(url.href),
@@ -108,9 +100,9 @@ describe('alicesw API', () => {
       transport: { request },
     })
     const finds = await runtime.execute('getDiscoveryEntries')
-    expect(request).toHaveBeenCalledTimes(2)
-    expect(finds.filter(item => item.kind === 'group').map(item => item.title)).toEqual(['排行榜', '分类'])
-    const categoryNames = examples.categories.map((item: { name: string }) => item.name)
+    expect(request).not.toHaveBeenCalled()
+    expect(finds.filter(item => item.kind === 'group').map(item => item.title)).toEqual(['排行榜', '分类周榜', '分类'])
+    const categoryNames = examples.categories.filter((item: { id: number }) => item.id !== 8).map((item: { name: string }) => item.name)
     const titles = finds.map(item => item.title)
     const globalRankings = [
       '热度周榜',
@@ -121,8 +113,9 @@ describe('alicesw API', () => {
       '热度日榜',
       '热度月榜',
     ]
-    expect(titles.slice(1, titles.indexOf('分类'))).toEqual([
-      ...globalRankings,
+    expect(finds.find(item => item.kind === 'list' || item.kind === 'webview')?.title).toBe('热度周榜')
+    expect(titles.slice(titles.indexOf('恢复默认') + 1, titles.indexOf('分类周榜'))).toEqual(globalRankings)
+    expect(titles.slice(titles.indexOf('分类周榜') + 1, titles.indexOf('分类'))).toEqual([
       ...categoryNames.map((name: string) => `${name}周榜`),
     ])
     expect(titles.slice(titles.indexOf('分类') + 1)).toEqual(['全部', ...categoryNames])
@@ -151,39 +144,116 @@ describe('alicesw API', () => {
     expect(await runtime.execute('search', { keyword: 'missing', page: 1 })).toEqual([])
   })
 
-  it.each(['分类', '排行榜'])('%s 接口失败时保留可用分组和固定书单', async (missing) => {
+  it('切线后复用原书和章节标识，按实际原点读取会话与票据，恢复只清除线路', async () => {
+    const stored = new Map([
+      ['LoginInfo', 'keep'],
+    ])
+    const cache = {
+      get: async (key: string) => stored.get(key) ?? null,
+      set: async (key: string, value: string) => stored.set(key, value),
+      remove: async (key: string) => stored.delete(key),
+    }
+    const tickets: string[] = []
+    const sessions: string[] = []
     const runtime = createRuntime(source, {
+      cache,
+      notify: vi.fn(),
+      refreshExplore: async () => {},
+      sessionRequest: async (_, url, session) => {
+        expect(session.origin).toBe(new URL(url).origin)
+        sessions.push(new URL(url).origin)
+        return null
+      },
       transport: {
-        async request(_method, address) {
-          if (new URL(address).pathname.endsWith('/categories')) {
-            return missing === '分类'
-              ? {
-                  ...reply(null),
-                  statusCode: 503,
-                }
-              : reply(examples.categories)
+        async request(method, url, opts) {
+          const { origin, pathname } = new URL(url)
+          if (pathname.endsWith('/reader/ticket')) {
+            tickets.push(origin)
+            return {
+              ...reply({ token: origin, expires_in: 600 }),
+              method,
+            }
           }
-          return missing === '排行榜'
-            ? {
-                ...reply(null),
-                data: '<html></html>',
-              }
-            : reply(examples['rank-blocks'])
+          if (pathname.endsWith('/chapters/71323298')) {
+            expect(opts?.followRedirects).toBe(false)
+            expect(opts?.headers?.['x-reader-token']).toBe(origin)
+            return reply({ can_read: true, content: '测试' })
+          }
+          if (pathname.endsWith('/chapters')) {
+            return reply([
+              { chapter_no: 71323298, title: '测试', is_free: true },
+            ])
+          }
+          return reply({
+            items: [
+              {
+                id: 47802,
+                book_no: 766346,
+                title: '测试',
+                cover_url: `${base}/cover.jpg`,
+              },
+            ],
+          })
         },
       },
     })
-    const titles = (await runtime.execute('getDiscoveryEntries')).map(item => item.title)
-    expect(titles).toEqual(expect.arrayContaining([
-      '分类',
-      '全部',
-      missing === '分类'
-        ? '热度周榜'
-        : '校园',
-    ]))
-    expect(titles).not.toContain('校园周榜')
-    expect(titles).not.toContain(missing === '分类'
-      ? '校园'
-      : '排行榜')
+    const custom = 'https://mirror.example'
+    for (const [route, origin] of [
+      ['推荐', recommended],
+      ['官方', base],
+      ['自定义', custom],
+      ['推荐', recommended],
+    ]) {
+      stored.set('访问线路', route)
+      stored.set('自定义地址', `${custom}/`)
+      const [book] = await runtime.execute('search', { keyword: '测试', page: 1 })
+      expect(book.bookUrl).toBe(`${base}/books/766346`)
+      expect(book.coverUrl).toBe(`${origin}/cover.jpg`)
+      expect(book.tocUrl).toBe(`${base}/api/v1/books/47802/chapters?zh=hans`)
+      const [chapter] = await runtime.execute('getChapters', { tocUrl: book.tocUrl })
+      expect(chapter.chapterId).toBe(`${base}/read/71323298`)
+      expect(await runtime.execute('getContent', { chapterId: chapter.chapterId })).toBe('测试')
+      expect(sessions.slice(-2)).toEqual([origin, origin])
+    }
+    expect(tickets).toEqual([recommended, base, custom])
+    const reads = vi.spyOn(cache, 'get')
+    await runtime.action('resetRoute', '')
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(4)
+    expect(stored.has('访问线路')).toBe(false)
+    expect(stored.has('自定义地址')).toBe(false)
+    expect(stored.get('LoginInfo')).toBe('keep')
+    expect(stored.size).toBe(4)
+  })
+
+  it('非法自定义地址不发请求，发现保留修复入口', async () => {
+    const request = vi.fn()
+    for (const address of [
+      '',
+      'http://a.test',
+      'https://a.test/path',
+      'https://a.test?x',
+      'https://user@a.test',
+      'https://a.test#x',
+    ]) {
+      const runtime = createRuntime(source, {
+        cache: {
+          get: async key => key === '访问线路'
+            ? '自定义'
+            : address,
+        },
+        transport: { request },
+      })
+      await expect(runtime.execute('search', { keyword: '测试', page: 1 })).rejects.toMatchObject({
+        context: { field: 'route.address' },
+      })
+      const entries = await runtime.execute('getDiscoveryEntries')
+      expect(entries[1]).toMatchObject({
+        default: '自定义',
+        options: ['推荐', '官方', '自定义'],
+      })
+      expect(entries[2]).toMatchObject({ kind: 'button', title: '修复自定义地址' })
+    }
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('详情保留简介换行，标签链接去重并安全编码，同一响应提供更新信息', async () => {
@@ -210,16 +280,16 @@ describe('alicesw API', () => {
     const runtime = createRuntime(source, {
       transport: { request },
     })
-    const url = `${api}/books/10`
+    const url = `${base}/api/v1/books/10`
     const book = await runtime.execute('getBook', { bookUrl: url })
     expect(book.kind).toBe('系统')
     const intro = (book.intro as { html: string }).html
     expect(intro).toContain('&lt;正文&gt;<br>下一段')
     expect(intro).toContain('2026-10-29 10:43 · 共 26 章')
     expect(Array.from(intro.matchAll(/href="([^"]+)"[^>]*>([^<]+)<\/a>/g), match => match.slice(1))).toEqual([
-      [`${base}/search?q=A%20B&amp;scope=author`, 'A B'],
-      [`${base}/search?category=18`, '系统'],
-      [`${base}/search?tag=A%26B`, 'A&amp;B'],
+      [`${recommended}/search?q=A%20B&amp;scope=author`, 'A B'],
+      [`${recommended}/search?category=18`, '系统'],
+      [`${recommended}/search?tag=A%26B`, 'A&amp;B'],
     ])
     const plain = await runtime.execute('getBook', { bookUrl: url })
     expect(plain.intro).toEqual({
@@ -244,7 +314,9 @@ describe('alicesw API', () => {
       ],
     })
     const runtime = createRuntime(source, { transport })
-    const chapters = await runtime.execute('getChapters', { tocUrl: url })
+    const chapters = await runtime.execute('getChapters', {
+      tocUrl: url.replace(recommended, base),
+    })
     transport.finish()
     expect(chapters).toHaveLength(16)
     expect(chapters[0]).toMatchObject({
@@ -257,44 +329,12 @@ describe('alicesw API', () => {
   })
 
   it('旧发现地址按周期、分类和实际页码请求 API', async () => {
-    const store = new Map<string, string>()
-    const cache = {
-      get: async (key: string) => store.get(key) ?? null,
-      set: async (key: string, value: string) => store.set(key, value),
-    }
-    const request = vi.fn(async (_method: string, address: string) => {
-      const { pathname } = new URL(address)
-      if (pathname === '/api/v1/operations/blocks') {
-        return reply([
-          {
-            id: 81,
-            title: '热度榜',
-            source: 'hot',
-            periods: ['day', 'week', 'month'],
-            is_active: true,
-            sort_order: 0,
-          },
-        ])
-      }
-      if (pathname === '/api/v1/categories') {
-        return reply([
-          {
-            id: 25,
-            name: '科幻',
-            slug: 'legacy-71',
-            is_active: true,
-            sort_order: 0,
-          },
-        ])
-      }
-      return reply(examples.rank2)
-    })
+    const request = vi.fn(async (_method: string, _address: string) => reply(examples.rank2))
     const runtime = createRuntime(source, {
       transport: { request },
-      cache,
     })
     const cases = [
-      ...['day', 'week', 'month'].map(period => [`/other/rank_hits/order/hits_${period}.html`, `/operations/blocks/81/books?period=${period}`]),
+      ...['day', 'week', 'month'].map(period => [`/other/rank_hits/order/hits_${period}.html`, `/operations/blocks/18/books?period=${period}`]),
       ['/other/rank_hits/order/hits.html', '/books?sort_by=view_count&sort_order=desc'],
       ['/lists/71.html?page={{page}}', '/books?category_id=25'],
     ]
@@ -306,7 +346,32 @@ describe('alicesw API', () => {
     await expect(runtime.execute('browse', { url: 'https://example.org/other/rank_hits/order/hits_day.html', page: 1 })).rejects.toMatchObject({
       context: { field: 'find.url' },
     })
-    expect(request).toHaveBeenCalledTimes(cases.length + 2)
+    expect(request).toHaveBeenCalledTimes(cases.length)
+  })
+
+  it('线路缓存读取失败时保留静态导航和修复入口，书单请求仍需确认线路', async () => {
+    const request = vi.fn()
+    const notify = vi.fn()
+    const runtime = createRuntime(source, {
+      cache: {
+        async get() {
+          throw new Error('read failed')
+        },
+      },
+      notify,
+      transport: { request },
+    })
+    const entries = await runtime.execute('getDiscoveryEntries')
+    const lists = entries.filter(entry => entry.kind === 'list')
+    expect(lists).toHaveLength(62)
+    expect(entries.some(entry => entry.kind === 'select')).toBe(false)
+    expect(entries.filter(entry => entry.kind === 'button').map(entry => entry.title)).toEqual(['书源设置', '官方发布页', '恢复默认'])
+    expect(notify).toHaveBeenCalledExactlyOnceWith('无法读取线路设置，请刷新发现页重试')
+    await expect(runtime.execute('browse', { url: lists[0].url, page: 1 })).rejects.toMatchObject({
+      code: 'transport',
+      context: { field: 'cache' },
+    })
+    expect(request).not.toHaveBeenCalled()
   })
 
   it.each(['cancelled', 'budget', 'timeout'] as const)('缓存读取不能吞掉 %s', async (code) => {
@@ -329,7 +394,7 @@ describe('alicesw API', () => {
     const legacy = `${base}/other/chapters/id/49989.html`
     const target = `${base}/books/766346`
     const entries = [
-      exchange('get', legacy, `<link rel="canonical" href="${target}">`),
+      exchange('get', legacy.replace(base, recommended), `<link rel="canonical" href="${target}">`),
       exchange('get', `${api}/books/by-no/766346?zh=hans`, fixture('info-live-response-1.json')),
       exchange('get', `${api}/books/47802/chapters?zh=hans`, fixture('chapter-live-response-1.json')),
     ]
@@ -364,13 +429,14 @@ describe('alicesw API', () => {
       },
     })
     const entries = [
-      exchange('get', legacy, `<link rel="canonical" href="${target}">`),
+      exchange('get', legacy.replace(base, recommended), `<link rel="canonical" href="${target}">`),
       exchange('post', `${api}/reader/ticket`, ticket, {
         contentType: 'application/json; charset=utf-8',
         headers: { 'X-Reader-Client': 'web-reader-1' },
         dynamicBody: true,
       }),
       exchange('get', `${api}/chapters/71323298?zh=hans`, chapter, {
+        followRedirects: false,
         headers: { 'X-Reader-Token': 'test-ticket', 'X-Reader-Shield': '1' },
       }),
     ]
@@ -387,7 +453,7 @@ describe('alicesw API', () => {
     expect(result.data).toBe('第一段：求仙。\r\n\r\n第二段：长生😀\r\n\r\n第三段 <b>不是标签</b>')
   })
 
-  const ticketKey = 'alicesw:v1:reader-ticket'
+  const ticketKey = `alicesw:v1:reader-ticket:${recommended}`
   const chapterId = `${base}/read/71323298`
   const expectedText = '缓存票据正文。\r\n\r\n第二行。'
 

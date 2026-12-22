@@ -3,7 +3,7 @@ import { EncodingError } from './errors.ts'
 /**
  * 纯 TypeScript 编码转换工具
  *
- * 利用 TextDecoder 反向构建编码映射表，实现字符串在不同编码间的转换，
+ * UTF-8 在缺少编码构造器时使用 URI 内建函数，GBK 同步编码用 TextDecoder 反建字节表。
  * 当前编码只承诺 UTF-8/GBK；旧标签仍可传入，但明确拒绝未支持路径。
  * 无需依赖 Node.js Buffer 或 Flutter 原生调用。
  */
@@ -36,6 +36,8 @@ let gbkTable: Map<string, number[]> | undefined
 function getGbkTable() {
   if (gbkTable)
     return gbkTable
+  if (typeof TextDecoder !== 'function')
+    throw new EncodingError()
   const table = new Map<string, number[]>()
   const decoder = new TextDecoder('gbk', { fatal: true })
   for (let byte = 0x80; byte <= 0xFF; byte++) {
@@ -85,14 +87,8 @@ export function encodeText(str: string, to: EncodingLabel, from: EncodingLabel =
   const toNorm = to.toLowerCase().replace(/[-_]/g, '')
   if (toNorm !== 'utf8' && toNorm !== 'gbk')
     throw new EncodingError()
-  for (const char of str) {
-    const code = char.codePointAt(0)!
-    if (code >= 0xD800 && code <= 0xDFFF)
-      throw new EncodingError()
-  }
-
   if (toNorm === 'utf8')
-    return new TextEncoder().encode(str)
+    return encodeUtf8(str)
 
   const bytes: number[] = []
 
@@ -111,6 +107,40 @@ export function encodeText(str: string, to: EncodingLabel, from: EncodingLabel =
   }
 
   return new Uint8Array(bytes)
+}
+
+/** 严格编码，避免 TextEncoder 静默替换孤立代理字符。 */
+export function encodeUtf8(text: string): Uint8Array {
+  if (/[\uD800-\uDFFF]/u.test(text))
+    throw new EncodingError()
+  if (typeof TextEncoder === 'function')
+    return new TextEncoder().encode(text)
+
+  const escaped = encodeURIComponent(text)
+  const bytes = new Uint8Array(escaped.length)
+  let length = 0
+  for (let i = 0; i < escaped.length; i++) {
+    if (escaped[i] === '%') {
+      bytes[length++] = Number.parseInt(escaped.slice(i + 1, i + 3), 16)
+      i += 2
+    }
+    else {
+      bytes[length++] = escaped.charCodeAt(i)
+    }
+  }
+  return bytes.slice(0, length)
+}
+
+/** 与 fatal UTF-8 解码一致，去掉一个前导 BOM，非法字节报错。 */
+export function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    if (typeof TextDecoder === 'function')
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return decodeURIComponent(percentEncode(bytes)).replace(/^\uFEFF/, '')
+  }
+  catch {
+    throw new EncodingError()
+  }
 }
 
 /**
@@ -157,9 +187,13 @@ export function percentEncodeGBK(str: string): string {
   return percentEncode(encodeText(str, 'gbk'))
 }
 
+export function isStandardBase64(encoded: string): boolean {
+  return !!encoded && /^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded)
+}
+
 /** 校验标准 Base64 的字符、长度与填充，返回原始字节。 */
 export function decodeBase64(encoded: string): Uint8Array {
-  if (!encoded || !/^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded))
+  if (!isStandardBase64(encoded))
     throw new EncodingError()
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
   const bytes = new Uint8Array(encoded.length / 4 * 3 - (encoded.endsWith('==')
@@ -185,9 +219,5 @@ export function decodeBase64(encoded: string): Uint8Array {
 
 /** 从标准 Base64 严格解码 UTF-8。任一格式非法时抛出 EncodingError。 */
 export function decodeBase64Utf8(encoded: string): string {
-  const bytes = decodeBase64(encoded)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  }
-  catch { throw new EncodingError() }
+  return decodeUtf8(decodeBase64(encoded))
 }

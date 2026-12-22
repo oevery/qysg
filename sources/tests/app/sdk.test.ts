@@ -5,35 +5,11 @@ import alicesw from '../../src/alicesw'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('重新安装书源后复用原生发现缓存，存储失败时仍返回在线导航', async () => {
+it('原生发现离线生成，重装后读取当前线路和已保存的自定义地址', async () => {
   const stored = new Map<string, string>()
-  let unavailable = false
-  const callHandler = vi.fn(async (name: string, key: string, value: string) => {
-    if (name === 'http') {
-      const items = value.includes('/categories')
-        ? [
-            { name: '科幻', id: 25 },
-          ]
-        : [
-            { title: '字数榜', periods: [], id: 22 },
-          ]
-      return {
-        data: JSON.stringify({
-          data: items.map(item => ({ ...item, sort_order: 1, is_active: true })),
-        }),
-        statusCode: 200,
-        headers: {},
-        method: 'get',
-        body: '',
-        statusMessage: '',
-      }
-    }
-    if (unavailable && name.startsWith('cache.'))
-      throw new Error('storage unavailable')
+  const callHandler = vi.fn(async (name: string, key: string) => {
     if (name === 'cache.get')
       return stored.get(key) ?? null
-    if (name === 'cache.set')
-      stored.set(key, value)
     return null
   })
   const install = () => {
@@ -47,10 +23,12 @@ it('重新安装书源后复用原生发现缓存，存储失败时仍返回在�
   const cold = await install().getfinds()
   expect(JSON.parse(cold).map((item: { title: string }) => item.title)).toContain('科幻')
   expect(await install().getfinds()).toBe(cold)
-  expect(callHandler.mock.calls.filter(([name]) => name === 'http')).toHaveLength(2)
-  unavailable = true
-  expect(await install().getfinds()).toBe(cold)
-  expect(callHandler.mock.calls.filter(([name]) => name === 'http')).toHaveLength(4)
+  stored.set('访问线路', '自定义')
+  stored.set('自定义地址', 'https://alice.example/')
+  const active = install()
+  expect(JSON.parse(await active.getfinds())[1].default).toBe('自定义')
+  expect(await active.getloginurl()).toBe('https://alice.example/login?redirect=%2F')
+  expect(callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
 })
 
 it('爱丽丝实际装配不降级登录 HTTP 失败，也不写入成功缓存', async () => {

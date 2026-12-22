@@ -2,6 +2,7 @@ import type { createRuntime } from '../source-kit/runtime.ts'
 import type { DebugType, Find, LoginEntry, SourceDefinition, SourceMethods } from '../types/index.ts'
 import type { PositionalOperation } from '../types/source.ts'
 import { SourceError } from '../source-kit/errors.ts'
+import { validateSettings } from '../source-kit/settings.ts'
 import { serializeBook } from './output.ts'
 
 /** 原生 text handler 的数值协议只归 App 适配层持有。 */
@@ -59,6 +60,7 @@ function json(value: unknown) {
 }
 
 function encodeFinds(entries: Find[], source: SourceDefinition) {
+  validateSettings(entries)
   return json(entries.map((entry) => {
     const { title, width } = entry
     switch (entry.kind) {
@@ -73,6 +75,24 @@ function encodeFinds(entries: Find[], source: SourceDefinition) {
         }
       case 'script':
         return { title, js: entry.js, type: 0, width }
+      case 'select':
+      case 'input':
+      case 'button': {
+        if (width !== undefined && width !== 0 && width !== 1)
+          throw new TypeError('find.width')
+        const control = { title, width: width ?? 0, action: entry.action }
+        if (entry.kind === 'select') {
+          return {
+            ...control,
+            type: 2,
+            chars: entry.options,
+            default: entry.default,
+          }
+        }
+        if (entry.kind === 'input')
+          return { ...control, type: 3, default: entry.default ?? '' }
+        return { ...control, type: 4 }
+      }
       case 'webview':
         if (entry.intercept && typeof source.operations.shouldAllowNavigation !== 'function') {
           throw new SourceError('unsupported', {

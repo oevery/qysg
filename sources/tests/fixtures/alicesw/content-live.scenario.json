@@ -1,6 +1,7 @@
 {
   "version": 1,
   "sourceId": "alicesw",
+  "initialCache": { "访问线路": "官方" },
   "operation": "content",
   "args": [
     "https://www.alicesw.com/read/71323298"
@@ -24,6 +25,7 @@
     ],
     "handoff": null,
     "transformations": [
+      "回放正文 GET 指纹按禁止携带阅读票据跟随重定向重新归一。",
       "公开 POST /api/v1/reader/ticket 申请短时阅读票据，再 GET /api/v1/chapters/71323298 读取编码正文；两份响应按原字节保留。票据请求体含时间戳和随机数，离线请求指纹忽略 body；采集时间取本机写盘时间；请求指纹按书源运行时默认头归一，未采集响应头。",
       "独立正文预期沿用 2026-12-01 阅读页可见的 469 行；新响应由站点公开解码模块恢复正文后核对同一语义与段数，忽略可见行中位置不同的 U+200B、U+200C、U+2063。"
     ]
@@ -52,7 +54,7 @@
       "request": {
         "method": "get",
         "address": "https://www.alicesw.com/api/v1/chapters/71323298?zh=[redacted]",
-        "fingerprint": "fc994d6e86f16c15b364e59f73147a8aa967f17283fc00eaed7d3b43c23ef2e2"
+        "fingerprint": "09f56c2aa0681abf1e55b066b7736a3d2760273690e424df8ac33253d4afd187"
       },
       "charset": "utf-8",
       "capturedAt": "2026-12-19T12:58:35.934Z",

@@ -1,4 +1,4 @@
-import type { Book, Find, Q, SourceContext } from '../../types/index.ts'
+import type { Book, Q, SourceContext } from '../../types/index.ts'
 
 /** 必需身份字段由源显式提供，仅统一可选展示字段的默认值。 */
 export function createBook(fields: Pick<Book, 'name' | 'bookUrl'> & Partial<Book>): Book {
@@ -56,11 +56,4 @@ export function bookList(
     result.push(createBook(value))
   }
   return result
-}
-
-export function findGroup(title: string, entries: readonly (readonly [string, string])[]): Find[] {
-  return [
-    { kind: 'group', title },
-    ...entries.map(([title, url]) => ({ kind: 'list' as const, title, url })),
-  ]
 }

@@ -1,5 +1,6 @@
 import type { TransportOptions, WebViewSession } from '../types/http.ts'
 import type { BrowserStartOptions, SessionTransportResponse, SheetOptions, WebViewOptions } from '../types/runtime.ts'
+import { isStandardBase64 } from '../source-kit/encoding.ts'
 
 // 离线验证只模拟此类会话脚本的 XHR 边界。
 export const SESSION_POST_SCRIPT = '/* qysg-session-post */'
@@ -79,6 +80,19 @@ export class AppBrowser {
       options.title,
       JSON.stringify(options.headers ?? {}),
     )
+  }
+
+  async startHtml(
+    { title, html }: { title: string, html: string },
+    open: (page: BrowserStartOptions) => Promise<string> = page => this.start(page),
+  ): Promise<string> {
+    const result = await callNative<unknown>('base64encode', html)
+    const encoded = typeof result === 'string'
+      ? result.replace(/\s/g, '')
+      : ''
+    if (!isStandardBase64(encoded))
+      throw new BridgeError('call', 'base64encode')
+    return open({ title, url: `data:text/html;base64,${encoded}` })
   }
 
   load(options: WebViewOptions): Promise<string> {

@@ -99,6 +99,9 @@ export function readScenario(file: string): ScenarioFile {
   const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file)))
   if (data?.version !== 1 || typeof data.sourceId !== 'string' || !/^[a-z0-9]+$/i.test(data.sourceId) || typeof data.operation !== 'string' || !Array.isArray(data.args) || !['historical', 'synthetic', 'recorded'].includes(data.provenance) || !Array.isArray(data.exchanges))
     throw new Error('无效或不完整的回放场景')
+  const cache = data.initialCache
+  if (cache !== undefined && (!cache || typeof cache !== 'object' || Array.isArray(cache) || Object.values(cache).some(value => typeof value !== 'string')))
+    throw new Error('无效的场景初始缓存')
   for (const exchange of data.exchanges) {
     if (!exchange?.request || !['get', 'head', 'post'].includes(exchange.request.method) || !/^[a-f0-9]{64}$/.test(exchange.request.fingerprint) || !Number.isInteger(exchange.response?.statusCode))
       throw new Error('无效请求或响应元数据')

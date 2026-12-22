@@ -2,7 +2,8 @@ import type { SourceDefinition } from '../types/index.ts'
 import { SourceError } from '../source-kit/errors.ts'
 import { createRuntime } from '../source-kit/runtime.ts'
 import { validateSourceOperations } from '../source-kit/source-definition.ts'
-import { AppCache, AppCookie, FlutterJSBridge, getHelp, Http } from './bridge.ts'
+import { AppCache, AppCookie, encodeGbkField, FlutterJSBridge, getHelp, Http } from './bridge.ts'
+import { AppCall, createFeedback } from './feedback.ts'
 import { AppBrowser } from './native.ts'
 import { APP_OPERATIONS, NATIVE_DEBUG_TYPES } from './protocol.ts'
 
@@ -17,54 +18,85 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
   target.callbackjs ??= async () => false
   target.gethelp = () => getHelp(defaults.author ?? source.author ?? '', defaults.homepage ?? '')
 
-  const runtime = createRuntime(source, {
-    transport: http,
-    screenWidth: () => bridge.screenWidth(),
-    sessionRequest: (method, url, session, options) => browser.sessionRequest(source.url, method, url, session, options),
-    browser: {
-      sheet: options => browser.sheet(options),
-      open: ({ url, mimeType }) => browser.open(url, { mimeType }),
-      start: options => browser.start(options),
-      load: options => browser.load(options),
-    },
-    debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
-    cookie: new AppCookie(),
-    cache: new AppCache(),
-    notify: message => bridge.showToast(message),
-  })
+  const state = {
+    memory: new Map<string, string>(),
+    requestSequence: 0,
+  }
+  const cache = new AppCache()
+  const cookie = new AppCookie()
+  const feedback = createFeedback(message => void bridge.showToast(message))
+  async function invoke<T>(
+    name: string,
+    operation: keyof SourceDefinition['operations'] | 'action',
+    run: (runtime: ReturnType<typeof createRuntime>) => Promise<T>,
+    fallback: T,
+    env?: unknown,
+  ) {
+    const context = { sourceId: source.id, operation }
+    const call = new AppCall(context)
+    const notify = feedback(name, env)
+    const runtime = createRuntime(source, {
+      check: () => call.check(),
+      transport: {
+        request: (method, url, options) => call.request(http.request(method, url, options)),
+      },
+      screenWidth: () => bridge.screenWidth(),
+      sessionRequest: (method, url, session, options) => call.request(browser.sessionRequest(session.origin ?? source.url, method, url, session, options)),
+      browser: {
+        sheet: options => call.interactive(() => browser.sheet(options)),
+        open: ({ url, mimeType }) => browser.open(url, { mimeType }),
+        start: options => call.interactive(() => browser.start(options)),
+        startHtml: options => browser.startHtml(options, (page) => {
+          call.check()
+          return call.interactive(() => browser.start(page))
+        }),
+        load: options => call.request(browser.load(options)),
+      },
+      debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
+      cookie,
+      cache: operation === 'action'
+        ? cache.forAction(call)
+        : cache,
+      encodeGbkField,
+      refreshExplore: () => call.local(bridge.refreshExplore(), 'refreshExplore'),
+      notify(message) {
+        if (call.active)
+          notify(message)
+      },
+    }, state)
+    try {
+      return await call.run(() => run(runtime))
+    }
+    catch (cause) {
+      const error = cause instanceof SourceError
+        ? cause
+        : new SourceError('operation', { ...context, field: 'input' })
+      void bridge.log({
+        ...error.diagnostic(),
+        operation: name,
+      })
+      notify(error)
+      return fallback
+    }
+  }
   for (const [name, mapping] of Object.entries(APP_OPERATIONS)) {
     if (typeof source.operations[mapping.operation] !== 'function')
       continue
-    target[name] = async (...args: unknown[]) => {
-      try {
-        return await mapping.invoke(runtime, args, source)
-      }
-      catch (error) {
-        if (error instanceof SourceError) {
-          void bridge.log(JSON.stringify({
-            ...error.diagnostic(),
-            operation: name,
-          }))
-        }
-        return mapping.fallback
-      }
-    }
+    target[name] = (...args: unknown[]) => invoke(
+      name,
+      mapping.operation,
+      runtime => mapping.invoke(runtime, args, source),
+      mapping.fallback,
+      args[2],
+    )
   }
   if (source.actions) {
-    target.qysgAction = async (payload: string) => {
-      try {
-        const args = JSON.parse(decodeURIComponent(payload))
-        if (!Array.isArray(args) || args.length !== 2 || !args.every(value => typeof value === 'string'))
-          throw new TypeError('action')
-        await runtime.action(args[0], args[1])
-      }
-      catch (error) {
-        void bridge.log(error instanceof SourceError
-          ? error.diagnostic()
-          : { operation: 'action', code: 'input' })
-        await bridge.showToast('打开失败，请重试')
-      }
-    }
+    target.qysgAction = (payload: string) => invoke('action', 'action', async (runtime) => {
+      const args = JSON.parse(decodeURIComponent(payload))
+      if (!Array.isArray(args) || args.length !== 2 || !args.every(value => typeof value === 'string'))
+        throw new TypeError('action')
+      await runtime.action(args[0], args[1])
+    }, undefined)
   }
   bridge.init()
 }

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "sourceId": "alicesw",
+  "initialCache": { "访问线路": "官方" },
   "operation": "chapter",
   "args": [
     "https://www.alicesw.com/api/v1/books/47802/chapters?zh=hans"

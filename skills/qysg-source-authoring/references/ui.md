@@ -126,3 +126,87 @@ const html = communityPage({
 在页面或 Tab 的 `header`、`footer` 中插入组件。自定义 Tab 用 `label` 指定名称，`content` 提供内容。独立页面用 `page({ title, body })`，插槽接受单个组件或组件数组。站点文本用 `text` 转义，`html()`、`styles` 和 `script` 仅传入作者可信内容。
 
 实机验证时，分别从新加载和缓存的正文点击按钮，核对打开的章节，再检查排序、翻页和展开回复。
+
+## 发现设置页
+
+原生下拉和网页复用同一组字段。下例只在发现页露出线路，完整地址保留在网页输入框中。将两个函数分别放入 `operations.getDiscoveryEntries` 和 `actions.edit`。
+
+```ts
+import type { SourceContext } from '@oevery/qysg-source-kit'
+import { find } from '@oevery/qysg-source-kit'
+import { action, settingsPage } from '@oevery/qysg-source-kit/ui'
+
+const preferences = find.settings({
+  route: find.select({
+    title: '线路',
+    options: ['推荐', '自定义'],
+    default: '推荐'
+  }),
+  address: find.input({ title: '访问地址' }),
+  tips: find.select({
+    title: '显示更新提示',
+    options: ['关', '开'],
+    default: '开'
+  }),
+})
+
+async function getDiscoveryEntries(ctx: SourceContext) {
+  const [route] = await preferences.entries(ctx)
+  return find.group('发现', [
+    route,
+    find.button('书源设置', action('edit')),
+    find.list('全部', '/all?page={{page}}')
+  ])
+}
+
+async function edit(ctx: SourceContext) {
+  await settingsPage(ctx, preferences, {
+    title: '书源设置',
+    controls: {
+      address: {
+        type: 'url',
+        format: 'https-origin',
+        required: true,
+        when: { key: 'route', value: '自定义' },
+        placeholder: 'https://example.org',
+      },
+      tips: { type: 'switch' },
+    },
+  })
+}
+```
+
+- 开关按选项顺序对应关、开。文本、网址和数字都按字符串保存，数字支持小数。网址默认允许 HTTP 和 HTTPS，`format: 'https-origin'` 限定 HTTPS 根地址，允许末尾斜杠。
+- `when` 依据当前草稿判断。普通保存时隐藏字段保留打开时的值。恢复后继续编辑则使用默认值作为隐藏字段的基准。字段标题是缓存键，修改标题会切换到新键。
+- 网页就地提示格式错误。右上角 ✓ 确认当前草稿，恢复默认也要确认。源端 `validate` 返回可公开显示的提示。保存、恢复、取消、无效结果和编辑冲突分别返回 `saved`、`reset`、`cancelled`、`invalid` 和 `conflict`。缓存或网页桥接失败会抛出错误，由 App 动作统一提示。保存结果未确认时请重新打开核对，避免自动重试写入。已保存后刷新超时会提示手动刷新。
+- 在书源模块中创建并复用同一个设置组。字段和选项在建组时固定，动态菜单可复制字段后调整展示。原生恢复可用 `const values = await preferences.reset(ctx)` 取得已验证的设置值。
+- 在每次业务请求前调用 `await preferences.read(ctx)`。原生可直接选择自定义，站点仍需处理地址缺失和业务校验。保存会请求刷新菜单。当前列表可能仍显示缓存数据，实机验收用独立列表地址和实际请求记录核对。
+- `layout` 接收以字段名索引的组件，每个字段放置一次。可传 `header`、`footer`、`styles` 和 `script`。作者脚本修改控件后触发冒泡的 `input` 或 `change` 事件，让草稿同步更新。
+
+## 单独组合表单
+
+```ts
+import { button, divider, field, form, formStyles, input, notice, page, toggle } from '@oevery/qysg-source-kit/ui'
+
+const html = page({
+  title: '显示选项',
+  styles: formStyles,
+  body: form([
+    field('每页数量', input({ name: 'count', type: 'number', value: '20' }), '建议 10 到 50'),
+    toggle('tips', '显示更新提示', true),
+    divider(),
+    button('预览', 'preview'),
+    notice(''),
+  ]),
+  script: `
+    const form = document.querySelector('form')
+    form.querySelector('button').onclick = () => {
+      const count = form.elements.namedItem('count').value
+      const tips = form.elements.namedItem('tips').checked
+      form.querySelector('[role=status]').textContent = '每页 ' + count + ' 条，提示' + (tips ? '开启' : '关闭')
+    }
+  `,
+})
+```
+
+`field` 的第四个参数可显示字段错误，`button` 的第三个参数控制初始禁用状态。独立页面自行处理提交和持久化。

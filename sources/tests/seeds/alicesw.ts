@@ -1,5 +1,7 @@
 import type { TestSeeds } from '@oevery/qysg-source-kit'
 
+export const recommended = 'https://www.alicesw6.homes'
+
 export default {
   search: { keyword: '明月', page: 1 },
   getBook: { bookUrl: 'https://www.alicesw.com/books/766346' },

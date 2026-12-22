@@ -6,6 +6,8 @@
 pnpm --silent source import /绝对路径/page.html --outdir /专用候选目录
 ```
 
+离线场景可用 `initialCache` 提供字符串键值对，Node 和正式 HTML 回放各自初始化独立缓存。例如 alicesw 历史录制使用 `{"访问线路":"官方"}`，仅记录公开设置。
+
 导入保留原始字节，未知请求信息留空。完整回放还需要操作输入、请求次序和对应响应。已有实现且获准联网时，`pnpm record <id>` 从 `sources/tests/seeds/<id>.ts` 的默认导出取具名输入，在 `sources/tests/fixtures/<id>/recordings/` 保存新场景或失败候选。
 
 ## Agent 材料清单与 fixture 冻结

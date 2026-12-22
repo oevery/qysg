@@ -90,6 +90,8 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
       Node: dom.Node,
       URL,
       console,
+      setTimeout,
+      clearTimeout,
       flutter_inappwebview: { callHandler: calls },
     }
     scope.window = scope

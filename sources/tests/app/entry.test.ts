@@ -1,17 +1,19 @@
 // @vitest-environment node
 
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createContext, runInContext, runInNewContext } from 'node:vm'
-import { defineSource } from '@oevery/qysg-source-kit'
+import { defineSource, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '../../../source-kit/src/app/bridge'
 import { replayTransport } from '../../../source-kit/src/node/run'
 import { runNode } from '../../../source-kit/tests/node/process'
+import { recommended } from '../seeds/alicesw'
 import { assertRecordedResult, recordedCases } from '../sources/recorded'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -78,6 +80,7 @@ function loadPage(
   id: string,
   request: (...args: unknown[]) => unknown = () => response(''),
   delayed = false,
+  initialCache: Record<string, string> = {},
 ) {
   const dom = new Window()
   pages.push(dom)
@@ -85,15 +88,28 @@ function loadPage(
     document: dom.document,
     Node: dom.Node,
     URL,
+    URLSearchParams,
+    atob,
     btoa,
-    TextDecoder,
-    TextEncoder,
     console,
+    setTimeout: dom.setTimeout.bind(dom),
+    clearTimeout: dom.clearTimeout.bind(dom),
     addEventListener: dom.addEventListener.bind(dom),
   }
   scope.window = scope
   const availableAtReady: boolean[] = []
+  const cache = new Map(Object.entries(initialCache))
   const callHandler = vi.fn(async (name: string, ...args: unknown[]) => {
+    if (name === 'cache.get')
+      return cache.get(String(args[0])) ?? null
+    if (name === 'cache.set')
+      return cache.set(String(args[0]), String(args[1]))
+    if (name === 'cache.remove')
+      return cache.delete(String(args[0]))
+    if (name === 'utf8ToGbkUrlEncoded')
+      return percentEncodeGBK(String(args[0]))
+    if (name === 'base64encode')
+      return Buffer.from(String(args[0])).toString('base64')
     if (name === 'CookieJar') {
       availableAtReady.push([
         'search',
@@ -211,7 +227,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it.each([
-    ['alicesw', 'https://www.alicesw.com/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans', ''],
+    ['alicesw', `${recommended}/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans`, ''],
     ['69xku', 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
     ['po18x', 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
   ])('%s 实际 HTML 的特殊关键词请求没有截断', async (id, url, body) => {
@@ -227,6 +243,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       url,
       body,
     ])
+  })
+
+  it('po18x 缺少编码构造器时仍按 GBK 发送中文和特殊字符', async () => {
+    const page = loadPage('po18x', () => response('<div class="searchresult"></div>'))
+    await page.scope.search('我的 A+B&%', 1)
+    const call = page.callHandler.mock.calls.find(([name]) => name === 'http')
+    expect(call?.[3]).toBe('s=%CE%D2%B5%C4%20A%2BB%26%25&type=articlename')
   })
 
   it('po18x 实际 HTML 拒绝不可表示字符与循环目录，不返回部分成功', async () => {
@@ -325,7 +348,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       const sheet = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
       expect(sheet).toEqual([
         'startBrowserDpwithHtml',
-        site,
+        recommended,
         expect.stringContaining(name),
         label,
       ])
@@ -357,12 +380,31 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('')
     expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('content.article'))
+    expect(page.callHandler).toHaveBeenCalledWith('showToast', '未获取到正文，请刷新重试，或检查当前线路和登录状态')
     document.body.innerHTML = '<section><div><header><h2 data-zh-skip>第一章</h2></header><article>首屏正文</article></div></section>'
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('首屏正文')
   })
 
+  it('原生切线后刷新失败只提示手动刷新，恢复默认后显示推荐线路', async () => {
+    const page = loadPage('alicesw', undefined, false, { 访问线路: '官方' })
+    const menu = JSON.parse(await page.scope.getfinds())
+    const handler = page.callHandler.getMockImplementation()!
+    page.callHandler.mockImplementation(async (name, ...args) => {
+      if (name === 'refreshExplore')
+        throw new Error('refresh')
+      return handler(name, ...args)
+    })
+    await runInContext(menu.find((item: { title: string }) => item.title === '访问线路').action, page.context)
+    expect(page.callHandler.mock.calls.filter(([name]) => name === 'showToast')).toEqual([
+      ['showToast', '当前线路为官方，请手动刷新发现页'],
+    ])
+    page.callHandler.mockImplementation(handler)
+    await runInContext(menu.find((item: { title: string }) => item.title === '恢复默认').action, page.context)
+    expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为推荐，请点右上角刷新列表')
+  })
+
   it('alicesw 身份、目录和正文携带同源令牌，正文附加阅读票据头且过期后可匿名阅读免费章', async () => {
-    const origin = 'https://www.alicesw.com'
+    const origin = recommended
     const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
     let token = 'test-session'
     const page = loadPage('alicesw')
@@ -476,9 +518,9 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         },
       })
     })
-    expect(await page.scope.getloginurl()).toBe('https://www.alicesw.com/login?redirect=%2F')
+    expect(await page.scope.getloginurl()).toBe(`${recommended}/login?redirect=%2F`)
     expect(await page.scope.login()).toBe(true)
-    const [paid, free] = JSON.parse(await page.scope.chapter(`${origin}/api/v1/books/17/chapters`))
+    const [paid, free] = JSON.parse(await page.scope.chapter('https://www.alicesw.com/api/v1/books/17/chapters'))
     expect(paid.isPay).toBe(true)
     expect(await page.scope.content(paid.chapterId)).toBe('已解锁正文')
     await page.scope.search('明月', 1)
@@ -644,7 +686,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       body: args[2],
       headers: JSON.parse(args[3]),
       followRedirects: args[4],
-    }))
+    }), false, scenario.initialCache)
     const text = await page.scope[scenario.operation](...scenario.args)
     replay.finish()
     expect(typeof text).toBe('string')

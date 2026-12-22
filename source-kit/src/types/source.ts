@@ -63,7 +63,7 @@ export interface SourceMethods {
   getChapters: (input: { tocUrl: string, bookUrl?: string }) => Promise<Chapter[]>
   /** `chapterId` 来自目录项，可以是 URL 或书源定义的标识。 */
   getContent: (input: { chapterId: string, bookUrl?: string, index?: number }) => Promise<string>
-  /** 返回发现页分组、列表、脚本和 WebView 入口。 */
+  /** 返回发现页分组、列表、脚本、WebView、设置和按钮。 */
   getDiscoveryEntries: () => Promise<Find[]>
   /** 加载发现列表。页码从 1 开始，无后续数据时返回空数组。 */
   browse: (input: { url: string, page: number }) => Promise<Book[]>

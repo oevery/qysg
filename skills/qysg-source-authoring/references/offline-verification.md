@@ -22,6 +22,8 @@ pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid
 
 ## 准备回归材料
 
+每次场景回放都从独立的空缓存开始。可在场景顶层用 `"initialCache": {"频道":"文学"}` 预置公开设置，键使用控件标题，值使用字符串。
+
 只有页面文件时，可用 `pnpm exec qysg source import ./page.html --outdir ./candidate` 离线留存。输出的 `path` 是候选目录，里面的 `sample.json` 记录素材和已知元数据。回放需要完整场景，其中包含源、操作、输入、请求指纹和按次序排列的响应。可参照[合成正文场景](../examples/offline/tests/fixtures/demo/content.scenario.json)核对字段。仅有渲染 DOM 时，将其标为 DOM，保留未知项，响应材料按实际采集情况补齐。
 
 要用 `fixture` 冻结正文回归，先准备和脱敏证据清单、响应、场景和独立预期。预期来自单独观察的正文范围，场景和预期引用清单内带 SHA-256 的材料。qysg 仓库的[样本指南](https://github.com/oevery/qysg/blob/main/docs/guides/fixtures.md#agent-材料清单与-fixture-冻结)有完整清单示例。运行 `pnpm exec qysg source import ./evidence/sample.json --format evidence`，取实际返回的 `path`，将其中的 `sample.json` 传给 `pnpm exec qysg source fixture <清单路径> --name content-example --preview`。预览通过后去掉 `--preview` 写入正式目录。原始材料和失败记录留在候选目录。

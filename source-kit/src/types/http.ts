@@ -37,7 +37,9 @@ export type HttpHeaders = Record<string, string | undefined>
 
 /** WebView 在书源 HTTPS 同源页面内使用 localStorage Bearer 身份。 */
 export interface WebViewSession {
-  /** 相对书源主页原点的页面路径，或同源 HTTPS 地址。 */
+  /** 显式选择的 HTTPS 线路原点，默认使用书源原点。 */
+  origin?: string
+  /** 相对线路原点的页面路径，或同源 HTTPS 地址。 */
   page: string
   /** localStorage 中保存令牌的键名。 */
   tokenKey: string

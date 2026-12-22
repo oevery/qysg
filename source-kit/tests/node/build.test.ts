@@ -255,6 +255,8 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     const mount = (id: string) => {
       const html = readFileSync(join(output, 'html', `${id}.html`), 'utf8')
       const scope = createContext({
+        setTimeout,
+        clearTimeout,
         window: {
           flutter_inappwebview: {
             async callHandler(name: string, ...args: string[]) {
@@ -376,8 +378,11 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(beta.shouldOverrideUrlLoading).toBeUndefined()
     calls.length = 0
     expect(await beta.login()).toBe(false)
-    expect(await beta.getfinds()).toBe('[]')
     expect(calls).toEqual([])
+    expect(await beta.getfinds()).toBe('[]')
+    expect(calls).toEqual([
+      ['showToast', '发现菜单：加载失败，请重试'],
+    ])
     expect(diagnostics.map(item => JSON.parse(item))).toEqual([
       {
         sourceId: 'alpha',
@@ -768,7 +773,7 @@ assert.equal(entry.bookSourceGroup, 'defaults-after')
 const html = readFileSync('dist/html/alpha.html', 'utf8')
 const dom = new Window()
 try {
-  const scope = { document: dom.document, Node: dom.Node, URL, console, addEventListener: dom.addEventListener.bind(dom), flutter_inappwebview: { callHandler: async () => null } }
+  const scope = { document: dom.document, Node: dom.Node, URL, console, setTimeout, clearTimeout, addEventListener: dom.addEventListener.bind(dom), flutter_inappwebview: { callHandler: async () => null } }
   scope.window = scope
   runInContext(html.split('<script>')[1].split('</script>')[0], createContext(scope))
   assert.equal(JSON.parse(await scope.search('任意', 1))[0].name, 'after')

@@ -26,6 +26,7 @@ export interface Exchange {
 }
 
 export interface Scenario {
+  initialCache?: Record<string, string>
   version: 1
   sourceId: string
   operation: Operation
@@ -301,6 +302,12 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
       },
     }
     if (replay) {
+      const cache = new Map(Object.entries(options.scenario?.initialCache ?? {}))
+      services.cache = {
+        get: async key => cache.get(key) ?? null,
+        set: async (key, value) => cache.set(key, value),
+        remove: async key => cache.delete(key),
+      }
       services.sessionRequest = async (method, url, _session, opts) => method === 'post'
         ? services.transport.request(method, url, opts)
         : null

@@ -17,14 +17,22 @@ export function parameterPairs(parameters: HttpParameters): readonly (readonly [
     : Object.entries(parameters)
 }
 
+function* definedParameters(parameters: HttpParameters) {
+  for (const [key, value] of parameterPairs(parameters)) {
+    if (value !== undefined) {
+      yield [
+        key,
+        String(value),
+      ] as const
+    }
+  }
+}
+
 function encodeParameters(parameters: HttpParameters, encode: (value: string) => string) {
-  const pairs = parameterPairs(parameters)
   const fields: string[] = []
   try {
-    for (const [key, value] of pairs) {
-      if (value !== undefined)
-        fields.push(`${encode(key)}=${encode(String(value))}`)
-    }
+    for (const [key, value] of definedParameters(parameters))
+      fields.push(`${encode(key)}=${encode(value)}`)
     return fields.join('&')
   }
   catch (cause) {
@@ -54,7 +62,14 @@ export function withQuery(url: string, parameters: HttpParameters) {
   return `${base}${separator}${query}${fragment}`
 }
 
-export function prepareRequest(method: HttpMethod, url: string, options: HttpOptions) {
+async function encodeNativeForm(form: HttpParameters, encode: (value: string) => Promise<string>) {
+  const fields: string[] = []
+  for (const [key, value] of definedParameters(form))
+    fields.push(`${await encode(key)}=${await encode(value)}`)
+  return fields.join('&')
+}
+
+export function prepareRequest(method: HttpMethod, url: string, options: HttpOptions, encodeGbkField?: (value: string) => Promise<string>) {
   const { query, form, formEncoding, json, throwOnHttpError, headers, ...rest } = options
   const transport: TransportOptions = rest
   if (headers)
@@ -80,24 +95,31 @@ export function prepareRequest(method: HttpMethod, url: string, options: HttpOpt
   }
   if (formEncoding !== undefined && formEncoding !== 'utf-8' && formEncoding !== 'gbk')
     throw new RequestOptionsError('request.formEncoding')
-  if (form !== undefined) {
-    transport.body = encodeParameters(form, formEncoding === 'gbk'
-      ? percentEncodeGBK
-      : encodeURIComponent)
-  }
   if ((form !== undefined || json !== undefined) && transport.contentType === undefined
     && !Object.keys(transport.headers ?? {}).some(key => key.toLowerCase() === 'content-type')) {
     transport.contentType = form !== undefined
       ? FORM_CONTENT_TYPE
       : 'application/json; charset=utf-8'
   }
-  return {
+  const prepared = {
     url: query
       ? withQuery(url, query)
       : url,
     transport,
     throwOnHttpError,
   }
+  if (form === undefined)
+    return prepared
+  if (formEncoding === 'gbk' && typeof TextDecoder !== 'function' && encodeGbkField) {
+    return encodeNativeForm(form, encodeGbkField).then((body) => {
+      transport.body = body
+      return prepared
+    })
+  }
+  transport.body = encodeParameters(form, formEncoding === 'gbk'
+    ? percentEncodeGBK
+    : encodeURIComponent)
+  return prepared
 }
 
 export function normalizeHeaders(input: HttpHeaders = {}, defaults?: Record<string, string>) {

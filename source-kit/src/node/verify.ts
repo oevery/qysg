@@ -2,6 +2,7 @@ import type { SourceDefinition } from '../types/index.ts'
 import type { ContentExpectation, EvidenceReport } from './evidence.ts'
 import type { RunOptions, RunResult, Scenario } from './run.ts'
 import { deepStrictEqual } from 'node:assert'
+import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -12,6 +13,7 @@ import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { SESSION_POST_SCRIPT } from '../app/native.ts'
 import { APP_OPERATIONS } from '../app/protocol.ts'
+import { percentEncodeGBK } from '../source-kit/encoding.ts'
 import { SourceError } from '../source-kit/errors.ts'
 import { SourceDefinitionError } from '../source-kit/source-definition.ts'
 import { buildSources, SourceBuildError } from './build.ts'
@@ -125,6 +127,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
     const replay = scenario
       ? replayTransport(scenario, options.defaultUA)
       : undefined
+    const cache = new Map(Object.entries(scenario?.initialCache ?? {}))
     let ready = false
     const errors: unknown[] = []
     // 计时器归本次 DOM 管理，关闭时一并清理后台回调。
@@ -132,9 +135,9 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       document: dom.document,
       Node: dom.Node,
       URL,
+      URLSearchParams,
+      atob,
       btoa,
-      TextDecoder,
-      TextEncoder,
       console: {
         log() {},
         warn() {},
@@ -149,6 +152,20 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
     scope.window = scope
     scope.flutter_inappwebview = {
       async callHandler(name: string, ...args: any[]) {
+        if (name === 'cache.get')
+          return cache.get(args[0]) ?? null
+        if (name === 'cache.set') {
+          cache.set(args[0], args[1])
+          return null
+        }
+        if (name === 'cache.remove') {
+          cache.delete(args[0])
+          return null
+        }
+        if (name === 'utf8ToGbkUrlEncoded')
+          return percentEncodeGBK(args[0])
+        if (name === 'base64encode')
+          return Buffer.from(args[0]).toString('base64')
         if (name === 'CookieJar') {
           ready = typeof scope.gethelp === 'function' && Object.entries(APP_OPERATIONS)
             .filter(([, mapping]) => typeof source.operations[mapping.operation] === 'function')

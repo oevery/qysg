@@ -1,12 +1,100 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { AppCache } from '../../src/app/bridge'
+import { AppCache, encodeGbkField } from '../../src/app/bridge'
 import { installApp } from '../../src/app/install'
 import { AppBrowser, BridgeError } from '../../src/app/native'
+import { EncodingError } from '../../src/index'
 import { createRuntime } from '../../src/source-kit/runtime'
 import { defineSource } from '../../src/source-kit/source-definition'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('前台内置页使用原生编码并传回编辑后的 HTML，编码失败时停止启动', async () => {
+  const callHandler = vi.fn().mockResolvedValue(null)
+  const target: Record<string, any> = {
+    flutter_inappwebview: { callHandler },
+  }
+  vi.stubGlobal('window', target)
+  installApp(defineSource({
+    id: 'html',
+    name: '内置页面',
+    url: 'https://example.com',
+    operations: {
+      getHelp: ctx => ctx.browser.startHtml({ title: '设置', html: '中文' }),
+    },
+  }))
+  callHandler.mockResolvedValueOnce('5Lit\n5paH').mockResolvedValueOnce('<p>保存</p>')
+  expect(await target.gethelp()).toBe('<p>保存</p>')
+  expect(callHandler).toHaveBeenCalledWith('base64encode', '中文')
+  expect(callHandler).toHaveBeenCalledWith('startBrowser', 'data:text/html;base64,5Lit5paH', '设置', '{}')
+  for (const invalid of ['', '%%%', 'abc', 'a===']) {
+    callHandler.mockClear().mockResolvedValue(invalid)
+    expect(await target.gethelp()).toBe('')
+    expect(callHandler).not.toHaveBeenCalledWith('startBrowser', expect.anything(), expect.anything(), expect.anything())
+    expect(callHandler).toHaveBeenCalledWith('log', expect.stringContaining('browser.startHtml'))
+  }
+})
+
+it.each(['standard', 'app'])('%s 表单编码失败不会沿用上次成功请求的编号', async (environment) => {
+  if (environment === 'app')
+    vi.stubGlobal('TextDecoder', undefined)
+  const url = 'https://example.com/'
+  const source = defineSource({
+    id: 'form',
+    name: '表单',
+    url,
+    operations: {
+      async getHelp(ctx) {
+        await ctx.http.get(url)
+        await ctx.http.post(url, {
+          form: { s: '🙂' },
+          formEncoding: 'gbk',
+        })
+        return ''
+      },
+    },
+  })
+  const request = vi.fn().mockResolvedValue({
+    statusCode: 200,
+    statusMessage: 'OK',
+    method: 'get',
+    headers: {},
+    data: 'ok',
+    body: '',
+  })
+  const runtime = createRuntime(source, {
+    transport: { request },
+    encodeGbkField,
+  })
+  const result = runtime.execute('getHelp')
+  await expect(result).rejects.toMatchObject({ code: 'encoding' })
+  await expect(result).rejects.toHaveProperty('context', {
+    sourceId: 'form',
+    operation: 'getHelp',
+    field: 'input.encoding',
+  })
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('原生 GBK 规范化尾字节，拒绝丢字、替换字符和错误的百分号序列', async () => {
+  const callHandler = vi.fn().mockResolvedValueOnce('%ce%d2%81A')
+  vi.stubGlobal('window', {
+    flutter_inappwebview: { callHandler },
+  })
+  await expect(encodeGbkField('我丄 +€')).resolves.toBe('%CE%D2%81A%20%2B%80')
+  expect(callHandler).toHaveBeenCalledWith('utf8ToGbkUrlEncoded', '我丄')
+  for (const response of [
+    '',
+    '%3F',
+    '%81%7F',
+    '%81%GG',
+    '%81%40%81%40',
+    null,
+  ]) {
+    callHandler.mockResolvedValueOnce(response)
+    await expect(encodeGbkField('中')).rejects.toThrow(EncodingError)
+  }
+})
 
 it('捕获页面资源时将匹配规则传给原生的资源参数', async () => {
   const callHandler = vi.fn().mockResolvedValue('result')

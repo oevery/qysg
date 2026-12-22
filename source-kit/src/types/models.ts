@@ -59,8 +59,18 @@ export interface Chapter {
 interface FindAction {
   /** 标题 */
   title: string
-  /** App 文档规定 `0` 为三列默认布局，`1` 为两列，`3` 为整行。 */
+  /** 0 为默认布局，1 为半行，3 为整行。实际列数由 App 决定。 */
   width?: 0 | 1 | 3
+}
+
+interface FindControl {
+  title: string
+  width?: 0 | 1
+  /** 使用 /ui 的 action() 关联书源命名动作。 */
+  action?: string
+  url?: never
+  js?: never
+  intercept?: never
 }
 
 /** `getDiscoveryEntries` 返回的分组标题和操作。 */
@@ -75,3 +85,6 @@ export type Find
       /** 需实现 `operations.shouldAllowNavigation`。 */
       intercept?: boolean
     })
+    | (FindControl & { kind: 'select', options: readonly string[], default: string })
+    | (FindControl & { kind: 'input', default?: string })
+    | (FindControl & { kind: 'button', action: string })

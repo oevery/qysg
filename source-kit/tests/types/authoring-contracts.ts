@@ -1,7 +1,8 @@
 // 仅由 pnpm typecheck:runtime 编译检查，不作为运行脚本。
 import type { FlutterJSBridge } from '../../src/app/bridge'
 import type { Find, HttpClientOptions, HttpRequestOptions, Q, SourceContext } from '../../src/index'
-import { bookList, contentImage, defineSource } from '../../src/index'
+import { bookList, contentImage, defineSource, find } from '../../src/index'
+import { settingsPage } from '../../src/ui'
 
 declare const ctx: SourceContext
 declare const document: Q
@@ -125,6 +126,55 @@ const intercept: Find = {
   intercept: true,
 }
 void [webview, mixed, intercept]
+
+const settings = find.settings({
+  route: find.select({
+    title: '线路',
+    options: ['官方', '自定义'],
+    default: '官方',
+  }),
+  address: find.input({ title: '地址' }),
+})
+void settings.read(ctx).then((values) => {
+  const route: '官方' | '自定义' = values.route
+  const address: string = values.address
+  void [route, address]
+})
+void settingsPage(ctx, settings, {
+  title: '设置',
+  controls: {
+    // @ts-expect-error 输入字段不能用开关。
+    address: { type: 'switch' },
+    route: {
+      // @ts-expect-error 依赖项必须是已声明的选项。
+      when: { key: 'route', value: '已下线' },
+    },
+  },
+})
+find.select({
+  title: '线路',
+  options: ['官方'],
+  // @ts-expect-error 默认值必须是选项之一。
+  default: '其他',
+})
+// @ts-expect-error 设置控件只能使用非整行宽度。
+find.input({ title: '地址', width: 'full' })
+// @ts-expect-error 原生按钮同样禁止整行。
+const fullButton: Find = {
+  kind: 'button',
+  title: '恢复',
+  action: 'reset()',
+  width: 3,
+}
+// @ts-expect-error 控件只接受 action，不能同时传入 URL。
+const linkedSelect: Find = {
+  kind: 'select',
+  title: '线路',
+  options: ['官方'],
+  default: '官方',
+  url: '/',
+}
+void [fullButton, linkedSelect]
 
 defineSource({
   id: 'media',

@@ -4,8 +4,11 @@ import { escape, inlineItem } from './ui/page.ts'
 
 export { communityPage } from './ui/community.ts'
 export type { CommentItem, CommentTab, CommunityOptions } from './ui/community.ts'
+export { divider, field, form, formStyles, input, notice, toggle } from './ui/form.ts'
 export { button, card, html, image, link, meta, page, quote, row, section, select, tag, text, title, user } from './ui/page.ts'
 export type { Fragment, Slot, UiPageOptions } from './ui/page.ts'
+export { settingsPage } from './ui/settings.ts'
+export type { SettingsPageOptions } from './ui/settings.ts'
 
 /** 保留站点时间和原始精度，默认显示到分钟。接受 ISO 日期、日期时间。 */
 export function formatDateTime(value?: string | null, precision: 'date' | 'minute' | 'second' = 'minute') {

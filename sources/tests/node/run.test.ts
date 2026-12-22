@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decodeBase64, decodeBase64Utf8, defineSource, encodeText, EncodingError, percentEncodeGBK } from '@oevery/qysg-source-kit'
+import { decodeBase64, decodeBase64Utf8, defineSource, encodeText, EncodingError, find, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { createRuntime } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identifyRequest, runSource, summarizeRun } from '../../../source-kit/src/node/run'
@@ -15,6 +15,7 @@ import xku from '../../src/69xku'
 import alice from '../../src/alicesw'
 import fqsk from '../../src/fqsk'
 import po from '../../src/po18x'
+import { recommended } from '../seeds/alicesw'
 import { exchange, fixture, legacyScenario } from '../sources/scenarios'
 
 afterEach(() => {
@@ -55,7 +56,7 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it.each([
-    [alice, 'https://www.alicesw.com/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans', undefined],
+    [alice, `${recommended}/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans`, undefined],
     [xku, 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
     [po, 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
     [fqsk, 'https://aabook.xyz/search.html?searchword=A%26B%2BC%23D&page=1', undefined],
@@ -141,27 +142,43 @@ describe('操作执行、匹配和诊断', () => {
     expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 2 })
   })
 
-  it('发现页并发请求逆序完成后可按发起顺序回放', async () => {
-    const transport = {
-      async request(_method: string, url: string) {
-        if (url.includes('/operations/blocks'))
-          await new Promise(resolve => setImmediate(resolve))
-        return response('{"data":[]}')
+  it('发现回放默认使用独立空缓存，也可按控件标题预置选项', async () => {
+    const settings = find.settings({
+      channel: find.select({
+        title: '频道',
+        options: ['全部', '文学'],
+        default: '全部',
+      }),
+    })
+    const source = defineSource({
+      id: 'channels',
+      name: '频道',
+      url: 'https://example.org',
+      operations: {
+        getDiscoveryEntries: ctx => settings.entries(ctx),
       },
-    }
-    const recorded = await runSource(alice, 'getfinds', [], { transport })
-    expect(recorded.status).toBe('success')
+    })
     const scenario: Scenario = {
       version: 1,
-      sourceId: alice.id,
+      sourceId: source.id,
       operation: 'getfinds',
       args: [],
       provenance: 'synthetic',
-      exchanges: recorded.exchanges,
+      exchanges: [],
     }
-    const replay = await runSource(alice, 'getfinds', [], { scenario })
-    expect(replay.status).toBe('success')
-    expect(replay.data).toEqual(recorded.data)
+    const seeded = await runSource(source, 'getfinds', [], {
+      scenario: {
+        ...scenario,
+        initialCache: { 频道: '文学' },
+      },
+    })
+    expect(seeded.data).toMatchObject([
+      { default: '文学' },
+    ])
+    const replay = await runSource(source, 'getfinds', [], { scenario })
+    expect(replay.data).toMatchObject([
+      { default: '全部' },
+    ])
   })
 
   it('dynamicBody 请求按忽略 body 的指纹回放，地址和请求头仍参与匹配', async () => {
@@ -374,6 +391,37 @@ describe('操作执行、匹配和诊断', () => {
         context: { field: 'request.origin' },
       })
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [undefined, '/robots.txt', 'https://mirror.example'],
+    ['https://mirror.example', 'https://other.example/', 'https://mirror.example'],
+    ['https://mirror.example', '/robots.txt', 'https://other.example'],
+    ['http://mirror.example', '/robots.txt', 'http://mirror.example'],
+  ])('会话拒绝不匹配的原点、页面或目标 %s %s %s', async (origin, page, target) => {
+    const sessionRequest = vi.fn()
+    const request = vi.fn()
+    const source = defineSource({
+      id: 'route',
+      name: '会话隔离',
+      url: 'https://source.example',
+      operations: {
+        async getContent(ctx) {
+          return (await ctx.http(target, {
+            session: { origin, page, tokenKey: 'test' },
+          })).text
+        },
+      },
+    })
+    const runtime = createRuntime(source, {
+      sessionRequest,
+      transport: { request },
+    })
+    await expect(runtime.execute('getContent', { chapterId: '1' })).rejects.toMatchObject({
+      context: { field: 'session.origin' },
+    })
+    expect(request).not.toHaveBeenCalled()
+    expect(sessionRequest).not.toHaveBeenCalled()
   })
 
   it.each([null, 401])('会话 POST 缺少身份或收到 %s 时禁止重发', async (status) => {

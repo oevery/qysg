@@ -21,7 +21,7 @@ export const card = (items: Slot) => html(`<div class="card">${render(items)}</d
 export const section = (label: string, items: Slot) => html(`<section>${title(label)}${render(items)}</section>`)
 
 /** 半屏按钮由页面 script 根据 data-action 绑定。 */
-export const button = (label: string, id: string) => html(`<button data-action="${escape(id)}">${escape(label)}</button>`)
+export const button = (label: string, id: string, disabled = false) => html(`<button type="button" data-action="${escape(id)}"${disabled ? ' disabled' : ''}>${escape(label)}</button>`)
 export function link(label: string, url: string) {
   return /^https?:\/\//i.test(url)
     ? html(`<a href="${escape(url)}" style="text-decoration:none">${escape(label)}</a>`)

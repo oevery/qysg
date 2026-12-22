@@ -22,9 +22,11 @@ function toSessionResponse({ data, statusCode }: SessionTransportResponse): Sess
 }
 
 /** 每次调用拥有独立上下文；并发操作不共享当前操作或最后请求。 */
-export function createRuntime(source: SourceDefinition, services: RuntimeServices) {
-  const memory = new Map<string, string>()
-  let requestSequence = 0
+export function createRuntime(source: SourceDefinition, services: RuntimeServices, state = {
+  memory: new Map<string, string>(),
+  requestSequence: 0,
+}) {
+  const { memory } = state
   const { browser, cache, cookie } = services
   const runner = {
     async invoke<T>(operation: ErrorContext['operation'], run: (ctx: SourceContext) => T): Promise<Awaited<T>> {
@@ -51,7 +53,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         throwOnHttpError = true,
       ) => {
         services.check?.()
-        const requestContext = { ...context, requestId: ++requestSequence }
+        const requestContext = { ...context, requestId: ++state.requestSequence }
         context.requestId = requestContext.requestId
         let result: T | null
         try {
@@ -79,34 +81,50 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         responseContexts.set(response, requestContext)
         return response
       }
-      const prepare = (method: HttpMethod, url: string, opts: HttpOptions = {}) => {
+      type PreparedRequest = Awaited<ReturnType<typeof prepareRequest>>
+      const withPreparedRequest = async <T>(
+        method: HttpMethod,
+        url: string,
+        opts: HttpOptions = {},
+        send: (prepared: PreparedRequest) => Promise<T>,
+      ) => {
         services.check?.()
-        if (opts.signal?.aborted)
-          throw new SourceError('cancelled', { ...context, field: 'request.signal' })
+        // 准备阶段尚未分配请求编号，不能沿用上一次请求的上下文。
+        const input = { sourceId: source.id, operation }
+        const checkSignal = () => {
+          if (opts.signal?.aborted)
+            throw new SourceError('cancelled', { ...input, field: 'request.signal' })
+        }
+        checkSignal()
+        let prepared: ReturnType<typeof prepareRequest> | undefined
         try {
-          return prepareRequest(method, url, opts)
+          prepared = prepareRequest(method, url, opts, services.encodeGbkField)
+          // 普通请求同步进入传输层，仅原生 GBK 需要等待。
+          if (prepared instanceof Promise)
+            prepared = await prepared
         }
         catch (cause) {
           if (cause instanceof RequestOptionsError)
-            throw new SourceError('operation', { sourceId: source.id, operation, field: cause.field }, cause)
+            throw new SourceError('operation', { ...input, field: cause.field }, cause)
           if (cause instanceof EncodingError)
-            throw new SourceError('encoding', { sourceId: source.id, operation, field: 'input.encoding' }, cause)
+            throw new SourceError('encoding', { ...input, field: 'input.encoding' }, cause)
+          if (prepared)
+            throw new SourceError('transport', { ...input, field: 'request.form' }, cause)
           throw cause
         }
+        checkSignal()
+        return send(prepared)
       }
-      const request = async (method: HttpMethod, url: string, opts?: HttpOptions) => {
-        const prepared = prepare(method, url, opts)
-        return checkedRequest(
+      const request = (method: HttpMethod, url: string, opts?: HttpOptions) =>
+        withPreparedRequest(method, url, opts, prepared => checkedRequest(
           () => services.transport.request(method, prepared.url, prepared.transport),
           toHttpResponse,
           prepared.throwOnHttpError,
-        )
-      }
+        ))
       const ctx: SourceContext = {
-        http: createHttp(request, async (method, url, session, opts) => {
-          const prepared = prepare(method, url, opts)
+        http: createHttp(request, (method, url, session, opts) => withPreparedRequest(method, url, opts, (prepared) => {
           const { transport, url: target } = prepared
-          const origin = new URL(source.url).origin
+          const origin = session.origin ?? new URL(source.url).origin
           const page = new URL(session.page, origin)
           if (page.protocol !== 'https:' || page.origin !== origin || new URL(target).origin !== origin)
             throw new SourceError('operation', { ...context, field: 'session.origin' })
@@ -121,11 +139,14 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             if (method === 'post')
               throw new SourceError('unsupported', { ...context, field: 'session.required' })
             services.check?.()
-            return services.transport.request('get', target, transport.headers
-              ? { headers: transport.headers }
+            const { headers } = transport
+            if (session.origin && headers && Object.keys(headers).length)
+              return services.transport.request('get', target, { headers, followRedirects: false })
+            return services.transport.request('get', target, headers
+              ? { headers }
               : undefined)
           }, toSessionResponse, prepared.throwOnHttpError)
-        }),
+        })),
         parsePage(data, debugType) {
           services.check?.()
           if (debugType !== undefined)
@@ -182,6 +203,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           : Promise.resolve(undefined),
         browser: {
           sheet: options => service('browser.sheet', browser?.sheet?.bind(browser, options)),
+          startHtml: options => service('browser.startHtml', browser?.startHtml?.bind(browser, options)),
           open: options => service('browser.open', browser?.open?.bind(browser, options)),
           start: options => service('browser.start', browser?.start
             ? () => {
@@ -218,6 +240,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             }
           },
         },
+        refreshExplore: () => service('refreshExplore', services.refreshExplore),
         notify(message) { services.notify?.(message) },
       }
       try {
