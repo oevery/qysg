@@ -388,7 +388,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it('原生切线后刷新失败只提示手动刷新，恢复默认后显示推荐线路', async () => {
-    const page = loadPage('alicesw', undefined, false, { 访问线路: '官方' })
+    const page = loadPage('alicesw', undefined, false, { 访问线路: '02 海外永久地址' })
     const menu = JSON.parse(await page.scope.getfinds())
     const handler = page.callHandler.getMockImplementation()!
     page.callHandler.mockImplementation(async (name, ...args) => {
@@ -398,11 +398,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     })
     await runInContext(menu.find((item: { title: string }) => item.title === '访问线路').action, page.context)
     expect(page.callHandler.mock.calls.filter(([name]) => name === 'showToast')).toEqual([
-      ['showToast', '当前线路为官方，请手动刷新发现页'],
+      ['showToast', '当前线路为02 海外永久地址，请手动刷新发现页'],
     ])
     page.callHandler.mockImplementation(handler)
     await runInContext(menu.find((item: { title: string }) => item.title === '恢复默认').action, page.context)
-    expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为推荐，请点右上角刷新列表')
+    expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为01 大陆推荐地址，请点右上角刷新列表')
   })
 
   it('alicesw 身份、目录和正文携带同源令牌，正文附加阅读票据头且过期后可匿名阅读免费章', async () => {

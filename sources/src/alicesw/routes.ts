@@ -1,16 +1,22 @@
 import type { Find, SourceContext } from '@oevery/qysg-source-kit'
 import { find, SourceError } from '@oevery/qysg-source-kit'
-import { action, openSettings } from '@oevery/qysg-source-kit/ui'
+import { action, html, openSettings } from '@oevery/qysg-source-kit/ui'
 
 export const baseUrl = 'https://www.alicesw.com'
-const recommended = 'https://www.alicesw6.homes'
+const origins = {
+  '01 大陆推荐地址': 'https://www.alicesw.homes',
+  '02 海外永久地址': baseUrl,
+  '03 大陆备用地址': 'https://www.alicesw5.homes',
+  '04 大陆备用地址': 'https://www.alicesw8.homes',
+}
+const presets = Object.keys(origins) as (keyof typeof origins)[]
+const recommended = presets[0]
 const invalidAddress = '自定义地址无效，请重新填写或恢复默认'
-const presets = ['推荐', '官方'] as const
 const settings = find.settings({
   route: find.select({
     title: '访问线路',
     options: [...presets, '自定义'],
-    default: '推荐',
+    default: recommended,
     width: 'half',
     action: action('routeChanged'),
   }),
@@ -32,12 +38,14 @@ async function selection(ctx: SourceContext) {
   try {
     const { route, address } = await settings.read(ctx)
     const custom = customOrigin(address)
-    const origin = { 推荐: recommended, 官方: baseUrl, 自定义: custom }[route]
+    const origin = route === '自定义'
+      ? custom
+      : origins[route]
     return { route, origin, custom }
   }
   catch (error) {
     if (error instanceof SourceError && error.code === 'unsupported' && error.context.field === 'cache')
-      return { route: '推荐' as const, origin: recommended, custom: undefined }
+      return { route: recommended, origin: origins[recommended], custom: undefined }
     throw error
   }
 }
@@ -106,13 +114,30 @@ export const routeActions = {
   async editRoute(ctx: SourceContext) {
     await openSettings(ctx, settings, {
       title: '书源设置',
+      layout: ({ route, address }) => [
+        route,
+        html('<small id="route-origin" aria-live="polite"></small>'),
+        address,
+      ],
+      script: `
+        const origins = ${JSON.stringify(origins)}
+        const route = document.querySelector('select[name="route"]')
+        const preview = document.getElementById('route-origin')
+        function showOrigin() {
+          preview.textContent = origins[route.value] || ''
+          preview.hidden = !preview.textContent
+        }
+        route.addEventListener('change', showOrigin)
+        document.querySelector('[data-action="reset"]').addEventListener('click', showOrigin)
+        showOrigin()
+      `,
       controls: {
         address: {
           type: 'url',
           format: 'https-origin',
           required: true,
           when: { key: 'route', value: '自定义' },
-          placeholder: recommended,
+          placeholder: origins[recommended],
           hint: '仅填写可信站点的 HTTPS 根地址，切换后需在该站点单独登录。',
         },
       },

@@ -197,12 +197,16 @@ describe('alicesw API', () => {
         },
       },
     })
+    const backup1 = 'https://www.alicesw5.homes'
+    const backup2 = 'https://www.alicesw8.homes'
     const custom = 'https://mirror.example'
     for (const [route, origin] of [
-      ['推荐', recommended],
-      ['官方', base],
+      ['01 大陆推荐地址', recommended],
+      ['02 海外永久地址', base],
+      ['03 大陆备用地址', backup1],
+      ['04 大陆备用地址', backup2],
       ['自定义', custom],
-      ['推荐', recommended],
+      ['01 大陆推荐地址', recommended],
     ]) {
       stored.set('访问线路', route)
       stored.set('自定义地址', `${custom}/`)
@@ -215,14 +219,30 @@ describe('alicesw API', () => {
       expect(await runtime.execute('getContent', { chapterId: chapter.chapterId })).toBe('测试')
       expect(sessions.slice(-2)).toEqual([origin, origin])
     }
-    expect(tickets).toEqual([recommended, base, custom])
+    expect(tickets).toEqual([
+      recommended,
+      base,
+      backup1,
+      backup2,
+      custom,
+    ])
     const reads = vi.spyOn(cache, 'get')
     await runtime.action('resetRoute', '')
     expect(reads.mock.calls.length).toBeLessThanOrEqual(4)
     expect(stored.has('访问线路')).toBe(false)
     expect(stored.has('自定义地址')).toBe(false)
     expect(stored.get('LoginInfo')).toBe('keep')
-    expect(stored.size).toBe(4)
+    expect(stored.size).toBe(6)
+    const entries = await runtime.execute('getDiscoveryEntries')
+    expect(entries[1]).toMatchObject({
+      default: '01 大陆推荐地址',
+      options: [
+        '01 大陆推荐地址',
+        '02 海外永久地址',
+        '03 大陆备用地址',
+        '04 大陆备用地址',
+      ],
+    })
   })
 
   it('非法自定义地址不发请求，发现保留修复入口', async () => {
@@ -249,7 +269,13 @@ describe('alicesw API', () => {
       const entries = await runtime.execute('getDiscoveryEntries')
       expect(entries[1]).toMatchObject({
         default: '自定义',
-        options: ['推荐', '官方', '自定义'],
+        options: [
+          '01 大陆推荐地址',
+          '02 海外永久地址',
+          '03 大陆备用地址',
+          '04 大陆备用地址',
+          '自定义',
+        ],
       })
       expect(entries[2]).toMatchObject({ kind: 'button', title: '修复自定义地址' })
     }

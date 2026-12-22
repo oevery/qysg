@@ -10,8 +10,8 @@
     {
       "request": {
         "method": "get",
-        "address": "https://www.alicesw6.homes/novel/49989.html",
-        "fingerprint": "1d8e3b04ace904a1cb94ed5b36be84337eced34cafd08d3231bf3c176a260448"
+        "address": "https://www.alicesw.homes/novel/49989.html",
+        "fingerprint": "88c98cc05f7cd3fbde3b00557627c6b07a93e017bc917db273bd4a8546d58512"
       },
       "charset": null,
       "capturedAt": null,
@@ -27,8 +27,8 @@
     {
       "request": {
         "method": "get",
-        "address": "https://www.alicesw6.homes/api/v1/books/by-no/766346?zh=[redacted]",
-        "fingerprint": "3519ab536fc34a63beb0adfaff35fe902bfd400514e7ed1c4552647d3a3cd6e6"
+        "address": "https://www.alicesw.homes/api/v1/books/by-no/766346?zh=[redacted]",
+        "fingerprint": "5e72f199c178a2945c05ba167cb2b38083ad8da9b00f3efb01e8f9692a913c43"
       },
       "charset": "utf-8",
       "capturedAt": "2026-12-01T15:11:44.862Z",
@@ -45,8 +45,8 @@
     {
       "request": {
         "method": "get",
-        "address": "https://www.alicesw6.homes/api/v1/books/47802?zh=[redacted]",
-        "fingerprint": "0d783f9b90faff280220bb67fa82578ea936c23962ec4d1d451ebcb35ac89f1b"
+        "address": "https://www.alicesw.homes/api/v1/books/47802?zh=[redacted]",
+        "fingerprint": "74fb6ac17413dfccefdd6216cfb2ff8ae1428a49638df9f54dd26e3e6b7389b1"
       },
       "charset": "utf-8",
       "capturedAt": "2026-12-01T15:11:46.269Z",

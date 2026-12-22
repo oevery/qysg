@@ -1,6 +1,6 @@
 import type { TestSeeds } from '@oevery/qysg-source-kit'
 
-export const recommended = 'https://www.alicesw6.homes'
+export const recommended = 'https://www.alicesw.homes'
 
 export default {
   search: { keyword: '明月', page: 1 },
