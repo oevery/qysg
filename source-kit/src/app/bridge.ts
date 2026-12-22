@@ -4,6 +4,7 @@ import type { NativeDebugType } from './protocol.ts'
 import { percentEncode, percentEncodeGBK } from '../core/encoding.ts'
 import { EncodingError, PendingCacheWrite, SourceError } from '../core/errors.ts'
 import { DEFAULT_UA, requestHeaders } from '../core/http.ts'
+import { operationMs } from './feedback.ts'
 import { BridgeError, callNative } from './native.ts'
 
 /** 将原生返回的 URL 字段还原为字节，统一处理未转义的 ASCII 尾字节。 */
@@ -168,11 +169,18 @@ export class FlutterJSBridge {
 
 /** 原生 transport 保留拒绝；get/head/post 便捷入口保持既有 null 约定，源操作使用核心的失败检查。 */
 export class Http {
+  private readonly pending = new Map<string, {
+    response: Promise<TransportResponse | null>
+    callers: Set<AppCall>
+    reuseUntil: number
+  }>()
+
   constructor(private readonly defaultUA = DEFAULT_UA) {}
 
-  async request(method: 'get' | 'head' | 'post', url: string, opts: TransportOptions = {}): Promise<TransportResponse | null> {
+  async request(method: 'get' | 'head' | 'post', url: string, opts: TransportOptions = {}, caller?: AppCall): Promise<TransportResponse | null> {
     const { headers, contentType } = requestHeaders(url, opts, method === 'post', this.defaultUA)
-    return await callNative(
+    const follow = opts.followRedirects ?? true
+    const send = () => callNative<TransportResponse | null>(
       'http',
       method,
       url,
@@ -180,9 +188,51 @@ export class Http {
         ? opts.body ?? ''
         : '',
       JSON.stringify(headers),
-      opts.followRedirects ?? true,
+      follow,
       contentType,
     )
+    // 只有关闭原生 CookieJar 的普通读取能从参数确定身份。
+    if (!caller || method === 'post' || opts.signal)
+      return send()
+
+    const key = JSON.stringify([
+      method,
+      url,
+      follow,
+      Object.keys(headers).sort().map(name => [name, headers[name]]),
+    ])
+    const now = Date.now()
+    const current = this.pending.get(key)
+    // 后续等待者不续期，避免连续刷新一直复用挂起的原生请求。
+    if (current && now < current.reuseUntil) {
+      // 单个回调内显式重复的请求按原顺序发出，与 Node 录制和回放一致。
+      if (current.callers.has(caller))
+        return send()
+      current.callers.add(caller)
+      return current.response
+    }
+    const response = send()
+    this.pending.set(key, {
+      response,
+      callers: new Set([caller]),
+      reuseUntil: now + operationMs,
+    })
+    try {
+      return await response
+    }
+    finally {
+      if (this.pending.get(key)?.response === response)
+        this.pending.delete(key)
+    }
+  }
+
+  // 原生可能一直没有回调。最后一个等待者离开后，下一次请求须能重新发出。
+  release(caller: AppCall) {
+    for (const [key, entry] of this.pending) {
+      entry.callers.delete(caller)
+      if (!entry.callers.size)
+        this.pending.delete(key)
+    }
   }
 
   async get(url: string, opts: Pick<TransportOptions, 'headers' | 'followRedirects'> = {}): Promise<TransportResponse | null> {

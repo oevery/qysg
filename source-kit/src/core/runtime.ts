@@ -14,7 +14,17 @@ function toHttpResponse({ data, body, ...metadata }: TransportResponse): HttpRes
     || Object.values(headers).some(values => !Array.isArray(values) || values.some(value => typeof value !== 'string'))) {
     return undefined
   }
-  return { ...metadata, text: data, bodyBase64: body }
+  // 同一个原生响应可交付给多个调用方，响应头也要独立。
+  const ownHeaders = Object.fromEntries(Object.entries(headers).map(([name, values]) => [
+    name,
+    [...values],
+  ]))
+  return {
+    ...metadata,
+    headers: ownHeaders,
+    text: data,
+    bodyBase64: body,
+  }
 }
 
 function toSessionResponse({ data, statusCode }: SessionTransportResponse): SessionResponse {
@@ -55,6 +65,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         services.check?.()
         const requestContext = { ...context, requestId: ++state.requestSequence }
         context.requestId = requestContext.requestId
+        services.pendingRequests?.add(requestContext.requestId)
         let result: T | null
         try {
           result = await send()
@@ -65,6 +76,9 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           if (cause instanceof EncodingError)
             throw new SourceError('encoding', { ...requestContext, field: 'response.charset' }, cause)
           throw new SourceError('transport', requestContext, cause)
+        }
+        finally {
+          services.pendingRequests?.delete(requestContext.requestId)
         }
         services.check?.()
         if (!result)

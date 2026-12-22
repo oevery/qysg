@@ -64,7 +64,7 @@
       "id": "bridge",
       "parent": "app",
       "title": "bridge / native",
-      "description": "封装原生 handler、HTTP、Cookie、Cache 与浏览器能力。"
+      "description": "封装原生 handler、HTTP、Cookie、Cache 与浏览器能力，按安装实例合并可安全复用的并发 HTTP 读取。"
     },
     {
       "id": "node",

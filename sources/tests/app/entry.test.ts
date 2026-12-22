@@ -393,7 +393,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('')
     expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('content.article'))
-    expect(page.callHandler).toHaveBeenCalledWith('showToast', '未获取到正文，请刷新重试，或检查当前线路和登录状态')
+    expect(page.callHandler.mock.calls.some(([name]) => name === 'showToast')).toBe(false)
     document.body.innerHTML = '<section><div><header><h2 data-zh-skip>第一章</h2></header><article>首屏正文</article></div></section>'
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('首屏正文')
   })

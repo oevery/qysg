@@ -39,7 +39,6 @@ export async function readPage(ctx: SourceContext, url: string, number: string) 
     throw new SourceError('parse', { sourceId: 'alicesw', operation: 'getContent', field: 'content.webview' })
   }
   if (typeof result?.html !== 'string' || !result.html.trim()) {
-    ctx.notify('未获取到正文，请刷新重试，或检查当前线路和登录状态')
     ctx.require(false, typeof result?.html === 'string'
       ? 'content.text'
       : 'content.article')

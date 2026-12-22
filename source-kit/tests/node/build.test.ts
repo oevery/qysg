@@ -411,9 +411,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(await beta.login()).toBe(false)
     expect(calls).toEqual([])
     expect(await beta.getfinds()).toBe('[]')
-    expect(calls).toEqual([
-      ['showToast', '发现菜单：加载失败，请重试'],
-    ])
+    expect(calls).toEqual([])
     expect(diagnostics.map(item => JSON.parse(item))).toEqual([
       {
         sourceId: 'alpha',

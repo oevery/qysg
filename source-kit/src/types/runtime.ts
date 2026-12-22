@@ -21,6 +21,8 @@ export interface RuntimeServices {
   sessionGet?: (url: string, session: WebViewSession, headers?: Record<string, string>) => Promise<SessionTransportResponse | null>
   debug?: (type: DebugType, data: string) => unknown
   document?: Document
+  /** 供宿主在操作截止时关联当前回调仍在等待的 HTTP 请求。 */
+  pendingRequests?: Set<number>
   check?: () => void
   maxPages?: number
   screenWidth?: () => Promise<number | undefined>

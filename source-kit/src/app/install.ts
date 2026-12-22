@@ -37,11 +37,12 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const notify = feedback(name, env)
     const runtime = createRuntime(source, {
       check: () => call.check(),
+      pendingRequests: call.pendingRequests,
       transport: {
-        request: (method, url, options) => call.request(http.request(method, url, options)),
+        request: (method, url, options) => http.request(method, url, options, cookieJar ? undefined : call),
       },
       screenWidth: () => bridge.screenWidth(),
-      sessionRequest: (method, url, session, options) => call.request(browser.sessionRequest(session.origin ?? source.url, method, url, session, options)),
+      sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options),
       browser: {
         sheet: options => call.interactive(() => browser.sheet(options)),
         open: ({ url, mimeType }) => browser.open(url, { mimeType }),
@@ -50,7 +51,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
           call.check()
           return call.interactive(() => browser.start(page))
         }),
-        load: options => call.request(browser.load(options)),
+        load: options => browser.load(options),
       },
       debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
       cookie,
@@ -77,6 +78,9 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
       })
       notify(error)
       return fallback
+    }
+    finally {
+      http.release(call)
     }
   }
   for (const [name, mapping] of Object.entries(APP_OPERATIONS)) {
