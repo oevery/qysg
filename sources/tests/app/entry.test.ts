@@ -42,6 +42,7 @@ function distFingerprint() {
 }
 
 beforeAll(() => {
+  vi.stubEnv('QYSG_BASE_URL', undefined)
   distBefore = distFingerprint()
   outputDir = mkdtempSync(join(tmpdir(), 'qysg-app-runtime-'))
   const result = runNode([
@@ -61,6 +62,7 @@ afterEach(async () => {
 })
 
 afterAll(() => {
+  vi.unstubAllEnvs()
   if (outputDir)
     rmSync(outputDir, { recursive: true, force: true })
 })
@@ -164,7 +166,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     for (const id of ids) {
       const single = JSON.parse(readFileSync(join(outputDir, 'json', `${id}.json`), 'utf8'))
       expect(single).toHaveLength(1)
-      expect(single[0].html.endsWith(`/html/${id}.html`)).toBe(true)
+      expect(single[0].html).toBe(`https://qysg.pages.dev/html/${id}`)
       expect(all.find(item => item.html === single[0].html)).toEqual(single[0])
     }
   })

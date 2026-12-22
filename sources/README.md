@@ -51,4 +51,6 @@ pnpm --silent source verify fqsk
 
 `replay` 默认输出摘要，可用 `--details` 查看解析结果。失败时从 `diagnostic.code`、`field` 和 `requestId` 找到对应响应。`verify` 汇总类型检查、目标测试、回放和隔离构建后的 App 检查。结果和退出码见[验证契约](../.rsp/specs/design.md#开发命令与验证)。各站点的独立断言和采集范围见[正式回归清单](../docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
 
-构建运行 `pnpm build`。本机测试可用 `QYSG_BASE_URL=http://127.0.0.1:8787 pnpm build`，并从该地址提供 `dist/`。自行托管时，在[示例项目配置](qysg.config.ts)设置 `baseUrl`，再部署生成的根目录 `dist/`。
+运行 `pnpm build` 后，可直接打开 `dist/index.html` 预览。示例在 `qysg.pages.dev` 启用 `cleanUrls`，让 App 直接加载 `/html/69xku` 等无后缀地址。
+
+本机静态服务器可用 `QYSG_BASE_URL=http://127.0.0.1:8787 pnpm build` 构建，并从该地址提供 `dist/`。指定其他站点时默认使用 `.html` 路径。自行托管时，在[示例项目配置](qysg.config.ts)中按托管服务设置 `baseUrl` 和 `cleanUrls`。

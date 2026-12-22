@@ -27,7 +27,7 @@
         <article>
           <span class="initial" aria-hidden="true"><%= meta.name.trim().match(/^[a-z0-9]{2}|^./iu)?.[0] %></span>
           <div class="source">
-            <h3><a href="html/<%= meta.id %>.html"><%= meta.name %></a></h3>
+            <h3><a href="<%= sourcePath(meta.id, cleanUrls) %>" data-file="html/<%= meta.id %>.html"><%= meta.name %></a></h3>
             <p><%= meta.author %></p>
           </div>
           <%- include('import-link.ejs', { label: meta.name, action: '复制', url: baseUrl + '/json/' + meta.id + '.json' }) %>

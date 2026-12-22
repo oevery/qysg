@@ -40,6 +40,8 @@ pnpm exec qysg build
 
 在项目根目录创建 `qysg.config.ts`。`baseUrl` 是部署后提供 HTML 和 JSON 的地址，`homepage` 用于 App 帮助。可按需设置 `defaultUserAgent`，构建和回放会使用同一默认 UA。
 
+默认使用 `html/demo.html` 这样的文件路径。若托管服务可直接用 `html/demo` 访问同一页面，可设置 `cleanUrls: true`。订阅 JSON 和首页链接会省略 HTML 后缀，详情页通过上级目录返回首页。直接在浏览器打开 `dist/index.html` 时，页面脚本会切换到本地文件路径。
+
 ```ts
 import { defineConfig } from '@oevery/qysg-source-kit'
 

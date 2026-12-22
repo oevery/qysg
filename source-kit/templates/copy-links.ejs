@@ -1,5 +1,10 @@
 <script type="text/javascript">
 (() => {
+  if (document.location.protocol === 'file:') {
+    document.querySelectorAll('a[data-file]').forEach(link => {
+      link.href = link.dataset.file;
+    });
+  }
   const status = document.querySelector('.copy-status');
   let timer;
   let activeButton;

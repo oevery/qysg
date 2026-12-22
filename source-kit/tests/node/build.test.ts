@@ -452,6 +452,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     expect(initial.status, initial.log).toBe(0)
     const [entry] = JSON.parse(readFileSync(join(output, 'json', 'alpha.json'), 'utf8'))
     expect(entry.html).toBe('https://reader.example/library/html/alpha.html')
+    expect(readFileSync(join(output, 'html/alpha.html'), 'utf8')).toContain('href="../index.html"')
     const dom = new Window({
       settings: { enableJavaScriptEvaluation: false },
     })
@@ -511,6 +512,11 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
 
   it('元数据安全展示并逐字往返，完整替换旧输出且不发布 testSeeds', async () => {
     const { project, output } = sandbox()
+    writeFileSync(join(project, 'qysg.config.ts'), `export default {
+      baseUrl: 'https://reader.example/library/',
+      homepage: 'https://reader.example',
+      cleanUrls: true,
+    }`)
     const special = `中文 & 双引号" 单引号'\n反斜杠\\ <img src=x onerror=alert(1)>`
     const metadata = {
       name: special,
@@ -537,7 +543,7 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       enabledExplore: false,
       help: false,
       login: true,
-      html: 'https://qysg.pages.dev/html/alpha.html',
+      html: 'https://reader.example/library/html/alpha',
     }
     expect(single).toEqual([expected])
     const all = JSON.parse(readFileSync(join(output, 'json', 'all.json'), 'utf8'))
@@ -562,15 +568,16 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
         const nav = dom.document.querySelector('nav a')!
         if (file === 'index.html') {
           expect(nav.getAttribute('target')).toBe('_blank')
+          expect(dom.document.querySelector('article a')?.getAttribute('href')).toBe('html/alpha')
         }
         else {
-          expect(nav.getAttribute('href')).toBe('../index.html')
+          expect(nav.getAttribute('href')).toBe('../')
         }
         const inputs = [
           ...dom.document.querySelectorAll('input'),
         ]
-        expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/alpha.json')
-        expect(inputs.map(input => input.value)).toContain('https://qysg.pages.dev/json/all.json')
+        expect(inputs.map(input => input.value)).toContain('https://reader.example/library/json/alpha.json')
+        expect(inputs.map(input => input.value)).toContain('https://reader.example/library/json/all.json')
         const links = [
           ...dom.document.querySelectorAll('a[href$=".json"]'),
         ]
@@ -584,8 +591,9 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
     }
   })
 
-  it.each(['index.html', 'html/alpha.html'])('%s 复制完整链接、更新提示计时，失败时支持手动复制', async (file) => {
+  it.each(['index.html', 'html/alpha.html'])('%s 本地预览按文件名导航，复制发布地址并支持手动复制', async (file) => {
     const dom = new Window({
+      url: `file:///preview/${file}`,
       settings: { enableJavaScriptEvaluation: false },
     })
     vi.useFakeTimers()
@@ -613,6 +621,10 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
         setTimeout,
         clearTimeout,
       }))
+      const home = file === 'index.html'
+      const link = dom.document.querySelector(home ? 'article a' : 'nav a')!
+      expect(link.getAttribute('href')).toBe(home ? 'html/alpha.html' : '../index.html')
+      expect(dom.document.querySelector('header a')?.getAttribute('href')).toBe(inputs[0].value)
       for (const button of buttons) {
         button.click()
         await vi.advanceTimersByTimeAsync(0)

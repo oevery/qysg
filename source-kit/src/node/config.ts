@@ -51,6 +51,7 @@ function isTimezone(timezone: string) {
 
 const configSchema = v.pipe(objectInput, v.strictObject({
   baseUrl: v.pipe(v.string(), v.transform(parseBaseUrl), v.string()),
+  cleanUrls: v.optional(v.boolean(), false),
   homepage: v.optional(v.string()),
   defaultUserAgent: v.optional(v.string()),
   timezone: v.optional(v.pipe(v.string(), v.check(isTimezone))),
@@ -66,6 +67,7 @@ function normalizeConfig(config: unknown): ResolvedConfig {
   const { baseUrl, homepage = '', defaultUserAgent = DEFAULT_UA, timezone = 'Asia/Shanghai', sourceDefaults } = result.output
   return {
     baseUrl,
+    cleanUrls: result.output.cleanUrls,
     homepage,
     defaultUserAgent,
     timezone,

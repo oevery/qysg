@@ -42,7 +42,13 @@ async function importMeta(sourceFile: string, load: ScopedImport, defaults: Reso
   return defu(meta, defaults)
 }
 
-function indexEntry(meta: ResolvedMeta, baseUrl: string) {
+function sourcePath(id: string, cleanUrls: boolean) {
+  return cleanUrls
+    ? `html/${id}`
+    : `html/${id}.html`
+}
+
+function indexEntry(meta: ResolvedMeta, { baseUrl, cleanUrls }: ResolvedConfig) {
   return {
     bookSourceUrl: meta.url,
     bookSourceName: meta.name,
@@ -52,7 +58,7 @@ function indexEntry(meta: ResolvedMeta, baseUrl: string) {
     help: meta.enabledHelp,
     login: meta.enabledLogin,
     author: meta.author,
-    html: `${baseUrl}/html/${meta.id}.html`,
+    html: `${baseUrl}/${sourcePath(meta.id, cleanUrls)}`,
   }
 }
 
@@ -92,21 +98,22 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate:
     ...page,
     meta,
     sourceCode,
+    cleanUrls: config.cleanUrls,
     baseUrl: config.baseUrl,
   }, {
     filename: join(TEMPLATES_DIR, 'html.ejs'),
   })
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
   writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([
-    indexEntry(meta, config.baseUrl),
+    indexEntry(meta, config),
   ], null, 2)}\n`)
   return { code: sourceCode, inputs }
 }
 
-function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: string[], baseUrl: string) {
+function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: string[], config: ResolvedConfig) {
   deepStrictEqual(readdirSync(candidate).sort(), ['html', 'index.html', 'json'])
   const homepage = readFileSync(join(candidate, 'index.html'), 'utf8')
-  if (!homepage.includes('</html>') || metas.some(meta => !homepage.includes(`html/${meta.id}.html`)))
+  if (!homepage.includes('</html>') || metas.some(meta => !homepage.includes(`href="${sourcePath(meta.id, config.cleanUrls)}"`)))
     throw new Error('首页未包含完整书源列表')
   deepStrictEqual(readdirSync(join(candidate, 'html')).sort(), metas.map(meta => `${meta.id}.html`).sort())
   deepStrictEqual(readdirSync(join(candidate, 'json')).sort(), [
@@ -114,10 +121,10 @@ function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: st
     'all.json',
   ].sort())
   const all = JSON.parse(readFileSync(join(candidate, 'json', 'all.json'), 'utf8'))
-  deepStrictEqual(all, metas.map(meta => indexEntry(meta, baseUrl)))
+  deepStrictEqual(all, metas.map(meta => indexEntry(meta, config)))
   for (const [i, meta] of metas.entries()) {
     deepStrictEqual(JSON.parse(readFileSync(join(candidate, 'json', `${meta.id}.json`), 'utf8')), [
-      indexEntry(meta, baseUrl),
+      indexEntry(meta, config),
     ])
     const html = readFileSync(join(candidate, 'html', `${meta.id}.html`), 'utf8')
     // 按当前 HTML 模板的无属性内联入口核对；注释中的标签不能充当入口。
@@ -283,17 +290,19 @@ export async function buildSources(options: { outdir?: string } = {}) {
       ...compiled.flatMap(result => result.inputs),
     ])
     const bundles = compiled.map(result => result.code)
-    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config.baseUrl)), null, 2)}\n`)
+    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config)), null, 2)}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
       ...page,
       metas,
+      sourcePath,
+      cleanUrls: config.cleanUrls,
       homepage: config.homepage,
       baseUrl: config.baseUrl,
     }, {
       filename: join(TEMPLATES_DIR, 'index.ejs'),
     }))
     try {
-      validateArtifacts(candidate, metas, bundles, config.baseUrl)
+      validateArtifacts(candidate, metas, bundles, config)
     }
     catch (cause) {
       throw new Error('候选产物校验失败，不替换旧产物', { cause })
