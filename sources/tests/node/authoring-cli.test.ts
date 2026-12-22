@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runSource } from '@oevery/qysg-source-kit/testing'
@@ -270,12 +270,19 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     const created = run(project, ['new', 'demo', ...options])
     expect(created.exit).toBe(0)
     const before = readFileSync(created.report.path, 'utf8')
-    for (const id of ['demo', 'DEMO']) {
-      const duplicate = run(project, ['new', id, ...options])
-      expect(duplicate.exit).toBe(1)
-      expect(duplicate.report.diagnostic.field).toBe('source.exists')
-      expect(readFileSync(created.report.path, 'utf8')).toBe(before)
-    }
+    const duplicate = run(project, ['new', 'demo', ...options])
+    expect(duplicate.exit).toBe(1)
+    expect(duplicate.report.diagnostic.field).toBe('source.exists')
+    expect(readFileSync(created.report.path, 'utf8')).toBe(before)
+
+    const entry = join(project, 'src/demo/index.ts')
+    mkdirSync(join(project, 'src/demo'))
+    renameSync(created.report.path, entry)
+    const conflict = run(project, ['new', 'DEMO', ...options])
+    expect(conflict.exit).toBe(1)
+    expect(conflict.report.diagnostic.field).toBe('source.exists')
+    expect(readFileSync(entry, 'utf8')).toBe(before)
+    expect(existsSync(join(project, 'src/DEMO.ts'))).toBe(false)
   })
 
   it.each([

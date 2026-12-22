@@ -1,10 +1,10 @@
 import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
 import { createBook, createBookDetail, createChapter, decodeBase64, decodeUtf8, defineSource, encodeUtf8, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
 import { action, bookIntro, chapterTag } from '@oevery/qysg-source-kit/ui'
-import { openComments } from './alicesw/comments.ts'
-import { discoveryEntries, findTarget, pageSize } from './alicesw/discovery.ts'
-import { readPage } from './alicesw/reader.ts'
-import { baseUrl, originFor, routeActions } from './alicesw/routes.ts'
+import { openComments } from './comments.ts'
+import { discoveryEntries, findTarget, pageSize } from './discovery.ts'
+import { readPage } from './reader.ts'
+import { baseUrl, originFor, routeActions } from './routes.ts'
 
 function apiDefaults(origin: string) {
   return {

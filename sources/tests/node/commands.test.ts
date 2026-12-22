@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
@@ -179,6 +179,8 @@ process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
 
   it('批量录制跳过未配置的源并写入各操作响应', () => {
     const project = recordingProject(validSeeds)
+    mkdirSync(join(project, 'src/demo'))
+    renameSync(join(project, 'src/demo.ts'), join(project, 'src/demo/index.ts'))
     writeFileSync(join(project, 'src/optional.ts'), `export default { id: 'optional', name: '未配置种子', url: 'https://example.com', operations: {} }`)
     const result = run(project, 'record')
     expect(result.status, result.log).toBe(0)

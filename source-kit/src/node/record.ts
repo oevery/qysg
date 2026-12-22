@@ -1,6 +1,7 @@
 import type { SourceDefinition, TestSeeds } from '../types/index.ts'
 import type { Operation, RunOptions } from './run.ts'
-import { existsSync, readdirSync } from 'node:fs'
+import type { SourceEntry } from './source-entries.ts'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { safeParse } from 'valibot'
@@ -10,6 +11,7 @@ import { FIXTURES_DIR, SEEDS_DIR, SOURCES_DIR } from './paths.ts'
 import { summarizeRun } from './run.ts'
 import { recordOperation } from './samples.ts'
 import { objectInput, validateNodeSource } from './schemas.ts'
+import { sourceEntries } from './source-entries.ts'
 
 const seedOperations = {
   search: 'search',
@@ -20,9 +22,16 @@ const seedOperations = {
 } as const satisfies Record<keyof TestSeeds, Operation>
 
 export async function loadSource(id: string): Promise<SourceDefinition> {
+  const [entry] = sourceEntries(SOURCES_DIR, id)
+  if (entry?.id !== id)
+    throw new Error('没有找到指定书源')
+  return loadEntry(entry)
+}
+
+async function loadEntry({ id, file }: SourceEntry): Promise<SourceDefinition> {
   if (!/^[a-z0-9]+$/i.test(id))
     throw new Error('非法源 ID')
-  const source = (await import(pathToFileURL(join(SOURCES_DIR, `${id}.ts`)).href)).default
+  const source = (await import(pathToFileURL(join(SOURCES_DIR, file)).href)).default
   if (source?.id !== id)
     throw new Error('源身份或内部操作无效')
   validateNodeSource(source)
@@ -61,17 +70,15 @@ async function seedInputs(id: string, required: boolean): Promise<[Operation, un
 
 /** 默认不授权网络；命令入口显式传 network:true。失败返回非成功报告。 */
 export async function recordSources(targetId?: string, options: RunOptions & { outputDir?: string } = {}) {
-  const files = readdirSync(SOURCES_DIR).filter(file => file.endsWith('.ts')).sort()
-  if (targetId && !files.includes(`${targetId}.ts`))
+  const entries = sourceEntries(SOURCES_DIR, targetId)
+  if (targetId && entries[0]?.id !== targetId)
     throw new Error('没有找到指定书源')
   const records = []
-  for (const file of files) {
+  for (const entry of entries) {
     if (options.signal?.aborted)
       break
-    const id = file.slice(0, -3)
-    if (targetId && id !== targetId)
-      continue
-    const source = await loadSource(id)
+    const { id } = entry
+    const source = await loadEntry(entry)
     for (const [operation, args] of await seedInputs(id, targetId === id)) {
       if (options.signal?.aborted)
         break

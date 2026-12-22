@@ -132,6 +132,32 @@ describe('真实构建入口的产物完整性', { timeout: buildTimeout + 5000 
     previousOutput = output
   }, buildTimeout + 5000)
 
+  it('混合发现单文件和目录入口，忽略辅助模块与更深层入口', () => {
+    const { project, output } = sandbox()
+    const src = join(project, 'src')
+    mkdirSync(join(src, 'alpha'))
+    renameSync(join(src, 'alpha.ts'), join(src, 'alpha/index.ts'))
+    mkdirSync(join(src, 'shared/nested'), { recursive: true })
+    for (const file of ['alpha/reader.ts', 'shared/nested/index.ts'])
+      writeFileSync(join(src, file), 'throw new Error(\'误加载辅助模块\')')
+    const result = build(project)
+    expect(result.status, result.log).toBe(0)
+    expect(readdirSync(join(output, 'html')).sort()).toEqual(['alpha.html', 'beta.html'])
+  })
+
+  it('文件和目录入口按 ID 忽略大小写判重，冲突时保留旧产物', () => {
+    const { project, output } = sandbox()
+    const previous = fingerprint(output)
+    mkdirSync(join(project, 'src/Alpha'))
+    writeFileSync(join(project, 'src/Alpha/index.ts'), source('Alpha'))
+    const result = build(project)
+    expect(result.status).toBe(1)
+    expect(result.log).toContain('source.entry.conflict')
+    expect(result.log).toContain('alpha.ts')
+    expect(result.log).toContain('Alpha/index.ts')
+    expect(fingerprint(output)).toBe(previous)
+  })
+
   it.each([
     ['旧版发现操作', 'getfinds: async () => []', 'operations.getfinds，请使用 operations.getDiscoveryEntries'],
     ['原生保留导航函数', 'shouldOverrideUrlLoading: async () => false', 'operations.shouldOverrideUrlLoading，请使用 operations.shouldAllowNavigation'],
@@ -164,10 +190,15 @@ export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', oper
       const shared = join(project, 'recording.ts')
       renameSync(seeds, shared)
       symlinkSync(shared, seeds)
+      mkdirSync(join(project, 'src/alpha'))
+      rmSync(join(project, 'src/alpha.ts'))
+      writeFileSync(join(project, 'src/alpha/index.ts'), usesSeed.replace('../tests/', '../../tests/'))
     }
-    writeFileSync(join(project, 'src', 'alpha.ts'), kind === '内嵌种子'
-      ? source('alpha', { testSeeds: {} })
-      : usesSeed)
+    else {
+      writeFileSync(join(project, 'src', 'alpha.ts'), kind === '内嵌种子'
+        ? source('alpha', { testSeeds: {} })
+        : usesSeed)
+    }
     const result = build(project)
     expect(result.status, result.log).toBe(1)
     expect(result.log).toContain(diagnostic)

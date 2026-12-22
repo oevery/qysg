@@ -1,6 +1,6 @@
 # 示例书源
 
-四个示例直接放在 `sources/src/<id>.ts`，均通过 `@oevery/qysg-source-kit` 定义。想在自己的仓库开发书源，可从[核心包快速开始](../source-kit/README.md)入手。
+四个示例分别使用单文件入口 `sources/src/<id>.ts` 或目录入口 `sources/src/<id>/index.ts`，均通过 `@oevery/qysg-source-kit` 定义。想在自己的仓库开发书源，可从[核心包快速开始](../source-kit/README.md)入手。
 
 ## 订阅与实现
 
@@ -8,7 +8,7 @@
 
 | 站点 | 实现中的例子 | 单源订阅 |
 | --- | --- | --- |
-| [爱丽丝书屋](https://www.alicesw.com) | [JSON API、WebView 正文与评论](src/alicesw.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
+| [爱丽丝书屋](https://www.alicesw.com) | [JSON API、WebView 正文与评论](src/alicesw/index.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
 | [PO18脸红心跳](https://wap.po18x.vip) | [目录分页、去重与循环检查](src/po18x.ts) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
 | [疯情书库](https://aabook.xyz) | [静态正文和两次请求的动态正文](src/fqsk.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |

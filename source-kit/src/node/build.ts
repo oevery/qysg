@@ -15,6 +15,7 @@ import * as v from 'valibot'
 import { loadProjectConfig } from './config.ts'
 import { KIT_ROOT, ROOT, SEEDS_DIR, SOURCES_DIR, TEMPLATES_DIR } from './paths.ts'
 import { sourceMetaSchema, validateNodeSource } from './schemas.ts'
+import { sourceEntries } from './source-entries.ts'
 
 const ID_PATTERN = /^[a-z\d]+$/i
 
@@ -160,7 +161,7 @@ function protectInputs(outdir: string, inputs: string[]) {
 /** 完整构建后替换输出。调用者负责同一目标串行执行；不执行源操作或退出进程。 */
 export async function buildSources(options: { outdir?: string } = {}) {
   const outdir = resolveOutput(options.outdir ?? join(ROOT, 'dist'))
-  const entries = readdirSync(SOURCES_DIR).filter(file => file.endsWith('.ts')).sort()
+  const entries = sourceEntries(SOURCES_DIR)
   const parent = dirname(ROOT)
   const workspaceRoot = existsSync(join(parent, 'pnpm-workspace.yaml'))
     ? parent
@@ -201,12 +202,12 @@ export async function buildSources(options: { outdir?: string } = {}) {
     ].map(path => join(workspaceRoot, path)),
     SOURCES_DIR,
     TEMPLATES_DIR,
-    ...entries.map(file => join(SOURCES_DIR, file)),
+    ...entries.map(({ file }) => join(SOURCES_DIR, file)),
   ]
   // --outdir 原先只追加文件；整目录替换后必须保护项目输入。
   protectInputs(outdir, inputs)
   if (!entries.length)
-    throw new Error('发现阶段：未找到书源文件 (src/*.ts)')
+    throw new Error('发现阶段：未找到书源文件 (src/*.ts 或 src/*/index.ts)')
 
   const metas: ResolvedMeta[] = []
   const identities = new Set<string>()
@@ -217,7 +218,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
   let config: ResolvedConfig
   try {
     config = await loadProjectConfig(scope.import)
-    for (const file of entries) {
+    for (const { file } of entries) {
       try {
         const meta = await importMeta(join(SOURCES_DIR, file), scope.import, config.sourceDefaults)
         const identity = meta.id.toLowerCase()
@@ -235,9 +236,9 @@ export async function buildSources(options: { outdir?: string } = {}) {
     await scope.unregister()
   }
   for (let i = 0; i < entries.length; i++) {
-    const file = entries[i]
-    if (file !== `${metas[i].id}.ts`)
-      throw new SourceBuildError(`src/${file}`, 'identity', `身份校验 ${file} 失败：id 必须与文件名一致`)
+    const { file, id } = entries[i]
+    if (id !== metas[i].id)
+      throw new SourceBuildError(`src/${file}`, 'identity', `身份校验 ${file} 失败：id 必须与入口的文件名或目录名一致`)
   }
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
@@ -253,7 +254,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
     pageCss: css.trim(),
   }
   // esbuild 记录符号链接的目标，种子入口可能指向目录外。
-  const seedFiles = new Set(entries.map(file => resolvePhysical(join(SEEDS_DIR, file))))
+  const seedFiles = new Set(entries.map(({ id }) => resolvePhysical(join(SEEDS_DIR, `${id}.ts`))))
   mkdirSync(dirname(outdir), { recursive: true })
   const workspace = mkdtempSync(join(dirname(outdir), `.${basename(outdir)}-build-`))
   const candidate = join(workspace, 'candidate')
@@ -263,7 +264,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
   try {
     mkdirSync(join(candidate, 'html'), { recursive: true })
     mkdirSync(join(candidate, 'json'))
-    const results = await Promise.allSettled(entries.map(async (file, i) => {
+    const results = await Promise.allSettled(entries.map(async ({ file }, i) => {
       try {
         return await buildSource(join(SOURCES_DIR, file), metas[i], htmlTemplate, candidate, config, page, seedFiles)
       }

@@ -1,18 +1,24 @@
 /** 纯骨架与独占写入共用；交互只属于兼容入口。 */
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import { SOURCES_DIR } from './paths.ts'
+import { sourceEntries } from './source-entries.ts'
+
+function existingSource(directory: string, id: string) {
+  if (existsSync(directory))
+    return sourceEntries(directory, id)[0]
+}
 
 export async function newSource(id?: string) {
   if (!id)
     throw new Error('用法: pnpm new <id>')
   if (!/^[a-z\d]+$/i.test(id))
     throw new Error('id 只能包含字母和数字')
-  const targetPath = join(SOURCES_DIR, `${id}.ts`)
-  if (existsSync(targetPath))
-    throw new Error(`src/${id}.ts 已存在`)
+  const existing = existingSource(SOURCES_DIR, id)
+  if (existing)
+    throw new Error(`src/${existing.file} 已存在`)
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   try {
     async function ask(question: string, defaultValue = ''): Promise<string> {
@@ -74,7 +80,7 @@ export class GenerationError extends Error {
 
 export function writeSource(options: TemplateOptions, outputDir = SOURCES_DIR) {
   const content = generateTemplate(options)
-  if (existsSync(outputDir) && readdirSync(outputDir).some(file => file.toLowerCase() === `${options.id}.ts`.toLowerCase()))
+  if (existingSource(outputDir, options.id))
     throw new GenerationError('source.exists')
   mkdirSync(outputDir, { recursive: true })
   const path = resolve(outputDir, `${options.id}.ts`)
