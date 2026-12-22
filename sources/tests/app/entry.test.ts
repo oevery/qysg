@@ -55,6 +55,18 @@ beforeAll(() => {
     outputDir,
   ], root, 20000)
   expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
+  // 旧站仅用于离线验证 GBK 表单和分页目录的实际 App 封装。
+  const legacy = runNode([
+    '--import',
+    'tsx',
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    '--project',
+    'tests/fixtures/po18x/legacy',
+    'build',
+    '--outdir',
+    join(outputDir, 'legacy'),
+  ], root, 20000)
+  expect(legacy.status, `${legacy.stdout}${legacy.stderr}`).toBe(0)
 }, 25000)
 
 afterEach(async () => {
@@ -143,7 +155,9 @@ function loadPage(
   if (!delayed)
     scope.flutter_inappwebview = { callHandler }
 
-  const html = readFileSync(join(outputDir, 'html', `${id}.html`), 'utf8')
+  const html = readFileSync(id === 'legacy-po18x'
+    ? join(outputDir, 'legacy/html/po18x.html')
+    : join(outputDir, 'html', `${id}.html`), 'utf8')
   const context = createContext(scope)
   for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
     runInContext(script[1], context)
@@ -200,7 +214,9 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it.each(['fqsk', 'alicesw', '69xku', 'po18x'])('%s 在完整入口安装后才通知原生', async (id) => {
     const page = loadPage(id)
     expect(page.availableAtReady).toEqual([true])
-    expect(page.scope.gethelp()).toContain('作者:')
+    expect(await page.scope.gethelp()).toContain(id === 'po18x'
+      ? '作者：笔名'
+      : '作者:')
     expect(await page.scope.callbackjs('saveRead', '{}')).toBe(false)
   })
 
@@ -215,11 +231,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it.each([
     ['alicesw', 'https://www.alicesw.com/api/v1/books/47802', '明月传'],
     ['69xku', 'https://www.69xku.com/book/3571/', '我有墙头千千万'],
-    ['po18x', 'https://wap.po18x.vip/book/123027/', '赌 （校园，1V1）'],
+    ['po18x', 'https://www.po18dd.com/info/75125.html', '赌 （校园，1V1）'],
   ])('%s 迁移后详情通过实际 HTML，失败保持 App 兜底及诊断', async (id, url, name) => {
     const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
       ? 'info-live-response-2.json'
-      : 'info.html'}`, import.meta.url), 'utf8')
+      : id === 'po18x'
+        ? 'info-live-response-1.html'
+        : 'info.html'}`, import.meta.url), 'utf8')
     const success = loadPage(id, () => response(fixture))
     expect(JSON.parse(await success.scope.info(url)).name).toBe(name)
     expect(success.scope.http).toBeUndefined()
@@ -242,12 +260,16 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it.each([
     ['alicesw', `${recommended}/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans`, ''],
     ['69xku', 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
-    ['po18x', 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
+    ['po18x', 'https://www.po18dd.com/modules/article/search.php', 'searchtype=articlename&searchkey=A%26B%2BC%23D'],
   ])('%s 实际 HTML 的特殊关键词请求没有截断', async (id, url, body) => {
     const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
       ? 'search-live-response-1.json'
-      : 'search.html'}`, import.meta.url), 'utf8')
-    const page = loadPage(id, () => response(fixture))
+      : id === 'po18x'
+        ? 'search-live-response-1.html'
+        : 'search.html'}`, import.meta.url), 'utf8')
+    const page = loadPage(id, () => response(id === 'po18x'
+      ? fixture.replace('>我的</b>', '>A&amp;B+C#D</b>')
+      : fixture))
     expect(JSON.parse(await page.scope.search('A&B+C#D', 1)).length).toBeGreaterThan(0)
     const call = page.callHandler.mock.calls.find(([name]) => name === 'http')!
     expect(call.slice(0, 4)).toEqual([
@@ -259,20 +281,20 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it('po18x 缺少编码构造器时仍按 GBK 发送中文和特殊字符', async () => {
-    const page = loadPage('po18x', () => response('<div class="searchresult"></div>'))
+    const page = loadPage('legacy-po18x', () => response('<div class="searchresult"></div>'))
     await page.scope.search('我的 A+B&%', 1)
     const call = page.callHandler.mock.calls.find(([name]) => name === 'http')
     expect(call?.[3]).toBe('s=%CE%D2%B5%C4%20A%2BB%26%25&type=articlename')
   })
 
   it('po18x 实际 HTML 拒绝不可表示字符与循环目录，不返回部分成功', async () => {
-    const encoding = loadPage('po18x')
+    const encoding = loadPage('legacy-po18x')
     expect(await encoding.scope.search('A🙂B', 1)).toBe('[]')
     const log = encoding.callHandler.mock.calls.find(([name]) => name === 'log')!
     expect(JSON.parse(log[1] as string).code).toBe('encoding')
     expect(encoding.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
     let requests = 0
-    const cycle = loadPage('po18x', () => {
+    const cycle = loadPage('legacy-po18x', () => {
       requests++
       return response(`<ul class="chapters"><li><a href="/read/1">第一章</a></li></ul><div class="page"><a href="/catalog/${requests === 1
         ? 'b'
@@ -292,7 +314,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       '<div class="page"><a href="/wrong">下一页</a><a>下一页</a></div>',
     ]) {
       const urls: unknown[] = []
-      const page = loadPage('po18x', (_method, url) => {
+      const page = loadPage('legacy-po18x', (_method, url) => {
         urls.push(url)
         return response(urls.length === 1
           ? chapter + pagination
@@ -530,7 +552,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
   it.each(['sort/1_1/', 'top/dayvisit_1/'])('po18x %s 实际 HTML 区分无效发现页与有效空列表', async (path) => {
     const url = `https://wap.po18x.vip/${path}`
-    const invalid = loadPage('po18x', () => response('<h1>请完成验证</h1><p>访问受限</p>'))
+    const invalid = loadPage('legacy-po18x', () => response('<h1>请完成验证</h1><p>访问受限</p>'))
     expect(await invalid.scope.find(url, 1)).toBe('[]')
     const log = invalid.callHandler.mock.calls.find(([name]) => name === 'log')
     expect(log).toBeDefined()
@@ -541,7 +563,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       requestId: 1,
       field: 'find.list',
     })
-    const empty = loadPage('po18x', () => response('<div class="branch_menu"><h3>小说列表</h3><p>没有相关书籍</p></div>'))
+    const empty = loadPage('legacy-po18x', () => response('<div class="branch_menu"><h3>小说列表</h3><p>没有相关书籍</p></div>'))
     expect(await empty.scope.find(url, 1)).toBe('[]')
     expect(empty.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
   })
@@ -658,10 +680,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(page.scope.http).toBeUndefined()
   })
 
-  it.each(['fqsk', '69xku', 'po18x', 'alicesw'].flatMap(id => recordedCases(id)))('$scenario.sourceId/$name：真实场景经正式 HTML 核对独立事实', async (input) => {
+  it.each([
+    ...['fqsk', '69xku', 'po18x', 'alicesw'].flatMap(id => recordedCases(id)),
+    ...recordedCases('po18x', 'legacy'),
+  ])('$scenario.sourceId/$name：真实场景经正式 HTML 核对独立事实', async (input) => {
     const { scenario } = input
     const replay = replayTransport(scenario)
-    const page = loadPage(scenario.sourceId, (...args: any[]) => replay.request(args[0], args[1], {
+    const page = loadPage(input.subdirectory ? 'legacy-po18x' : scenario.sourceId, (...args: any[]) => replay.request(args[0], args[1], {
       body: args[2],
       headers: JSON.parse(args[3]),
       followRedirects: args[4],

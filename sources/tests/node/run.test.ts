@@ -14,7 +14,7 @@ import { loadScenario, recordOperation } from '../../../source-kit/src/node/samp
 import xku from '../../src/69xku'
 import alice from '../../src/alicesw'
 import fqsk from '../../src/fqsk'
-import po from '../../src/po18x'
+import po from '../fixtures/po18x/legacy/src/po18x'
 import { recommended } from '../seeds/alicesw'
 import { exchange, fixture, legacyScenario } from '../sources/scenarios'
 
@@ -36,7 +36,9 @@ function response(data: string, statusCode = 200): TransportResponse {
 
 describe('操作执行、匹配和诊断', () => {
   it.each([alice, xku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
-    const file = new URL(`../fixtures/${source.id}/info.scenario.json`, import.meta.url)
+    const file = new URL(`../fixtures/${source === po
+      ? 'po18x/legacy'
+      : source.id}/info.scenario.json`, import.meta.url)
     const scenario = loadScenario(fileURLToPath(file))
     expect(scenario.provenance).toBe('synthetic')
     expect(scenario.exchanges[0].capturedAt).toBeNull()

@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { identifyRequest } from '@oevery/qysg-source-kit/testing'
 
 export function fixture(id: string, name: string) {
-  return readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', id, `${name}.html`), 'utf8')
+  return readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', id === 'po18x'
+    ? 'po18x/legacy'
+    : id, `${name}.html`), 'utf8')
 }
 
 export function exchange(method: string, url: string, data: string, opts?: HttpOptions, statusCode = 200) {

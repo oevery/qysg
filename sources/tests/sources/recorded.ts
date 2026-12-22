@@ -15,8 +15,8 @@ interface Observations {
   chapter: { complete: boolean, items: { href: string, text: string }[] }
 }
 
-export function recordedCases(id: string) {
-  const directory = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', id)
+export function recordedCases(id: string, subdirectory = '') {
+  const directory = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', id, subdirectory)
   // 显式清单防止文件缺失后自动减少用例，或把历史适配升级为真实采集。
   const names = id === 'fqsk'
     ? ['content-live', 'content-live-462751']
@@ -45,6 +45,7 @@ export function recordedCases(id: string) {
     }
     return {
       name,
+      subdirectory,
       scenario,
       evidence,
       observations,

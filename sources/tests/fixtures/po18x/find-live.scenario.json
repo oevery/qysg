@@ -3,7 +3,7 @@
   "sourceId": "po18x",
   "operation": "find",
   "args": [
-    "https://wap.po18x.vip/sort/1_{{page}}/",
+    "https://www.po18dd.com/sort/9_0_0_lastupdate_{{page}}.html",
     1
   ],
   "provenance": "recorded",
@@ -11,25 +11,25 @@
     {
       "request": {
         "method": "get",
-        "address": "https://wap.po18x.vip/sort/1_1/",
-        "fingerprint": "5c95c7d6e72f7748e27701f4beea7088f87a195688d3cf3a67b3d0f20d48baa5"
+        "address": "https://www.po18dd.com/sort/9_0_0_lastupdate_1.html",
+        "fingerprint": "41f59a3cb521f8ca3ec7b9f150e016f5fb7bc1ba0a0c323cf744ba42827a45d4"
       },
       "response": {
         "method": "get",
+        "charset": "UTF-8",
         "body": "",
         "statusCode": 200,
-        "statusMessage": "",
+        "statusMessage": "OK",
         "headers": {
           "content-type": [
-            "text/html; charset=gbk"
+            "text/html; charset=UTF-8"
           ]
         },
         "file": "find-live-response-1.html",
-        "fileEncoding": "utf-8",
-        "charset": "gbk"
+        "fileEncoding": "utf-8"
       },
-      "charset": "gbk",
-      "capturedAt": "2026-10-26T15:24:23.333914+00:00"
+      "charset": "UTF-8",
+      "capturedAt": "2026-12-22T12:21:22.060Z"
     }
   ],
   "evidence": {
@@ -39,24 +39,19 @@
         "file": "find-live-response-1.html",
         "kind": "response",
         "provenance": "recorded",
-        "sha256": "d19908d24be5e92bba8a73c293021be2fc61eac31865913546cd80cd4ee2361f",
+        "sha256": "e80d17bcac8a3ddc50ff633ccbee4f62a2f7386fd03d3e426011be69427a9a58",
         "origin": {
-          "file": "imports/playwright/three-source-20261026/po18x/prepared/find/response-1.html",
-          "sha256": "d19908d24be5e92bba8a73c293021be2fc61eac31865913546cd80cd4ee2361f"
+          "file": "imports/po18dd-1222/browse/recording-12bb8eba-883d-4843-98f0-eb3b17592fd4/response-1.html",
+          "sha256": "e80d17bcac8a3ddc50ff633ccbee4f62a2f7386fd03d3e426011be69427a9a58"
         }
       }
     ],
     "transformations": [
-      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
-      "capturedAt is MCP response-body export completion time, not network arrival time.",
-      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
-      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
-      "Public pages were sampled using an isolated browser without personal login state.",
-      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+      "保留 CLI 录制的 UTF-8 页面，省略重复的 Base64 和 content-type 以外的响应头。"
     ],
     "observation": {
       "file": "live.observations.json",
-      "sha256": "048106daa99a376a0d26eaf77eee83a8aee33a08f2c53ce8c1d9d1d51edb68b4"
+      "sha256": "30de8c8aae35e171a1cb0296d1e1310224f11105836bd9470a5b34336e668f19"
     }
   }
 }

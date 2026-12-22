@@ -2,7 +2,8 @@
 
 import { runSource } from '@oevery/qysg-source-kit/testing'
 import { describe, expect, it } from 'vitest'
-import source from '../../src/po18x'
+import current from '../../src/po18x'
+import source from '../fixtures/po18x/legacy/src/po18x'
 import { assertRecordedResult, recordedCases } from './recorded'
 import { exchange, legacyScenario } from './scenarios'
 
@@ -13,8 +14,8 @@ const expectedFirst = {
   chapter: { name: 'Loser', chapterId: 'https://wap.po18x.vip/123/123027/24648456.html', index: 0 },
 }
 
-describe('po18x 真实操作的请求感知回放', () => {
-  it.each(recordedCases(source.id))('$name：正式实录与独立预期', async (input) => {
+describe('po18x 旧站离线回归', () => {
+  it.each(recordedCases(source.id, 'legacy'))('$name：正式实录与独立预期', async (input) => {
     const { scenario } = input
     const result = await runSource(source, scenario.operation, scenario.args, { scenario })
     expect(result.diagnostic).toBeUndefined()
@@ -80,6 +81,80 @@ describe('po18x 真实操作的请求感知回放', () => {
         author: '示例作者',
         kind: '玄幻',
         bookUrl: 'https://wap.po18x.vip/book/1/',
+      },
+    ])
+  })
+})
+
+describe('po18x 新站 PO18文学', () => {
+  it.each(recordedCases(current.id))('$name：新站真实响应和独立预期', async (input) => {
+    const { scenario } = input
+    const result = await runSource(current, scenario.operation, scenario.args, { scenario })
+    expect(result.status).toBe('success')
+    assertRecordedResult(input, result.data)
+  })
+
+  it('作者唯一命中时从详情恢复可访问的书籍和目录地址', async () => {
+    const info = recordedCases(current.id).find(input => input.name === 'info-live')!
+    const result = await runSource(current, 'search', ['作者：木口银', 1], {
+      transport: {
+        async request(method, url, options) {
+          expect(method).toBe('post')
+          expect(url).toBe('https://www.po18dd.com/modules/article/search.php')
+          expect(options?.body).toBe('searchtype=author&searchkey=%E6%9C%A8%E5%8F%A3%E9%93%B6')
+          return info.scenario.exchanges[0].response
+        },
+      },
+    })
+    expect(result.data).toMatchObject([
+      { ...info.observations!.info, author: '木口银' },
+    ])
+  })
+
+  it('搜索翻页拒绝串词和重复首页，保留正确的第二页', async () => {
+    for (const [keyword, page] of [
+      ['其他', 2],
+      ['我的', 1],
+      ['我的', 2],
+    ] as const) {
+      const html = `<div class="c_nav"><b class="hot">${keyword}</b></div>
+        <div id="jieqi_page_contents"><div class="c_row"><span class="c_subject"><a href="/info/1.html">我的书</a></span></div></div>
+        <div id="pagelink"><strong>${page}/3</strong></div>`
+      const result = await runSource(current, 'search', ['我的', 2], {
+        transport: {
+          async request(method, url) {
+            expect(method).toBe('get')
+            expect(url).toBe('https://www.po18dd.com/modules/article/search.php?searchkey=%E6%88%91%E7%9A%84&searchtype=articlename&page=2')
+            return exchange(method, url, html).response
+          },
+        },
+      })
+      expect(result.data).toHaveLength(keyword === '我的' && page === 2
+        ? 1
+        : 0)
+    }
+  })
+
+  it('排行跳过表头并保留最新章节与作者', async () => {
+    const url = 'https://www.po18dd.com/top/allvisit/2.html'
+    const html = `<div id="topcontent"><div class="right"><ul>
+      <li class="li_header">文章名称</li>
+      <li><span class="s1"><a href="/info/1.html">示例</a></span><span class="s2"><a>第二章</a></span><span class="s3">作者</span></li>
+      </ul></div></div><div id="pagelink"><strong>2/3</strong></div>`
+    const result = await runSource(current, 'find', ['https://www.po18dd.com/top/allvisit/{{page}}.html', 2], {
+      transport: {
+        async request(method, address) {
+          expect(address).toBe(url)
+          return exchange(method, url, html).response
+        },
+      },
+    })
+    expect(result.data).toMatchObject([
+      {
+        name: '示例',
+        author: '作者',
+        latestChapterTitle: '第二章',
+        bookUrl: 'https://www.po18dd.com/info/1.html',
       },
     ])
   })

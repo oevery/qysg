@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runSource } from '../../../source-kit/src/node/run'
 import { importSample, loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
 import fqsk from '../../src/fqsk'
-import po from '../../src/po18x'
+import po from '../fixtures/po18x/legacy/src/po18x'
 import { exchange, fixture } from '../sources/scenarios'
 
 const dirs: string[] = []

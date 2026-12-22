@@ -106,6 +106,8 @@ verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 
 
 场景名对应同名 `.scenario.json`，正文另有 `.expected.json`；三源非正文的独立事实保存在 `live.observations.json`。[显式场景清单与事实检查](../../sources/tests/sources/recorded.ts)由四源测试和[正式 HTML 入口测试](../../sources/tests/app/entry.test.ts)共用，缺文件直接失败，不根据目录里剩余文件减少回归。超时、503、循环目录、错误编码、验证页等合成反例继续保留，测试失败契约，不冒充真实采集。
 
+`po18x` 顶层场景使用 PO18文学的 UTF-8 页面，目录按「全部章节列表」核对。旧站的 GBK 表单、分页目录和历史样本保留在 [legacy](../../sources/tests/fixtures/po18x/legacy/)，仅参与离线回归。
+
 alicesw 顶层场景的搜索、详情、目录和发现使用 2026-12-01 的 API 响应；`content-live` 和 `content-illustrated` 使用 2026-12-22 采集的阅读器 DOM，分别覆盖 469 段纯文字和 282 段文字加两张插图，`info.scenario.json` 另覆盖旧书籍地址迁移。改版前的完整场景与 HTML 保留在 [legacy-202610](../../sources/tests/fixtures/alicesw/legacy-202610/)。JSON 响应可直接保存为 `.json`。
 
 2026 年 10 月真实回归范围、完整目录数量及独立观察的审计边界，见 [source-live-acceptance](../../.rsp/archives/2026-10-31_source-live-acceptance.md#默认真实回归)；fqsk 首个真实正文的隐藏字符修复见 [operation-replay](../../.rsp/archives/source-devloop/2026-10-31_operation-replay.md#真实正文验收)。原始观察与后续审计版本必须区分，不把修正后的预期统称为源首次执行前完成，也不补造未知时间。

@@ -2,15 +2,15 @@
   "version": 1,
   "sourceId": "po18x",
   "operation": "content",
-  "semanticLength": 3112,
-  "semanticSha256": "d24fedf4946fbd5d094cd1b0d5c876a44f41059554c92fd009408d4538c9e13b",
+  "semanticLength": 2585,
+  "semanticSha256": "7b0ba97f77d8e0221d5c4efb9db0d5f4ee09e6c798718a6efa164fd1177150e4",
   "paragraphCount": 1,
   "oracle": {
-    "method": "browser-accessibility-tree",
-    "observedAt": "2026-10-26T15:24:10.132Z",
-    "normalization": "trim-lines-preserve-whitespace"
+    "method": "reader-dom-lines",
+    "observedAt": "2026-12-22T12:22:14.861Z",
+    "normalization": "visible-reader-lines"
   },
   "responseSha256": {
-    "content-live-response-1.html": "c374528a7c57a8887b7289429bc15c7243017b9ab7a7cd96a64860db7fc72e10"
+    "content-live-response-1.html": "6ae1bd4d51f178bebb388a3317296560494087468165d362d66cac5aa9812c42"
   }
 }

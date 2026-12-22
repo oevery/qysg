@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "sourceId": "po18x",
+  "operation": "info",
+  "args": [
+    "https://wap.po18x.vip/book/123027/"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://wap.po18x.vip/book/123027/",
+        "fingerprint": "5fca865822807168345ad08239da49c8b9ba3c4911d30330bce728942b523c9d"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {
+          "content-type": [
+            "text/html; charset=gbk"
+          ]
+        },
+        "file": "info-live-response-1.html",
+        "fileEncoding": "utf-8",
+        "charset": "gbk"
+      },
+      "charset": "gbk",
+      "capturedAt": "2026-10-26T15:14:01.422653+00:00"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "info-live-response-1.html",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "e022bea15ef475b81183afe90cb9b1407600e4f49da9922e1c5c26b0c304b7cf",
+        "origin": {
+          "file": "imports/playwright/three-source-20261026/po18x/prepared/info/response-1.html",
+          "sha256": "e022bea15ef475b81183afe90cb9b1407600e4f49da9922e1c5c26b0c304b7cf"
+        }
+      }
+    ],
+    "transformations": [
+      "MCP response-body exported bytes retained; fileEncoding strictly checked separately from HTTP charset.",
+      "capturedAt is MCP response-body export completion time, not network arrival time.",
+      "Observed methods, URLs and POST bodies are retained. Request identity normalizes transport headers to known App/core defaults; these do not claim native wire equivalence.",
+      "Independent expected text and boundaries prepared before source execution; source has not supplied the oracle.",
+      "Public pages were sampled using an isolated browser without personal login state.",
+      "正式响应文件逐字节复制原材料；场景省略冗余 response.body Base64，仅保留 content-type 响应头。其他原始元数据仍在本机采样目录。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "048106daa99a376a0d26eaf77eee83a8aee33a08f2c53ce8c1d9d1d51edb68b4"
+    }
+  }
+}
