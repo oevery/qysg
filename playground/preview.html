@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>轻悦 UI · 离线预览</title>
+  <!-- styles -->
+</head>
+<body class="preview">
+<header>
+
+  <select class="qysg-select" aria-label="页面" id="screens"></select>
+  <select class="qysg-select" aria-label="宽度" id="size">
+    <option>420</option><option>320</option><option>375</option><option>390</option><option>768</option><option>1024</option>
+  </select>
+  <select class="qysg-select" id="theme" aria-label="模拟主题">
+    <option value="">页面主题</option><option value="light">浅色</option><option value="dark">深色</option><option value="auto">跟随系统</option>
+  </select>
+  <select class="qysg-select" id="response" hidden aria-label="评论响应">
+    <option value="normal">正常响应</option>
+    <option value="empty">空列表</option>
+    <option value="failed">请求失败</option>
+  </select>
+  <button class="qysg-button" id="input" hidden>页面输入</button>
+  <button class="qysg-button" id="inspect">调用记录</button>
+  <button class="qysg-button" id="save" hidden>确认设置</button>
+</header>
+<dialog id="editor">
+  <form method="dialog">
+    <label>页面输入 JSON<textarea class="qysg-input" rows="9" cols="36"></textarea></label>
+    <button class="qysg-button">取消</button><button class="qysg-button" type="button" id="apply">应用</button>
+  </form>
+</dialog>
+<iframe title="页面预览"></iframe>
+<dialog id="message"><output></output><form method="dialog"><button class="qysg-button">返回</button></form></dialog>
+<script>
+  const frame = document.querySelector('iframe')
+  const screens = document.querySelector('#screens')
+  const save = document.querySelector('#save')
+  const theme = document.querySelector('#theme')
+  let pageTheme
+  theme.onchange = () => {
+    frame.contentDocument.documentElement.dataset.theme = theme.value || pageTheme
+  }
+  const cache = new Map()
+  const calls = []
+  window.recordCall = message => calls.push(message)
+  document.querySelector('#inspect').onclick = () => show(calls.slice(-30).join('\n') || '尚无调用')
+  const response = document.querySelector('#response')
+  const input = document.querySelector('#input')
+  const editor = document.querySelector('#editor')
+  const draft = editor.querySelector('textarea')
+  const dev = new URLSearchParams(location.search).get('mode') === 'dev'
+  let opened
+  let closePage
+  let current
+  function display(html, sheet = false) {
+    current = html
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const root = doc.getElementById('qysg-page')
+    pageTheme = doc.documentElement.dataset.theme || 'auto'
+    if (theme.value) doc.documentElement.dataset.theme = theme.value
+    response.hidden = window.preview?.id !== 'alicesw' || root.dataset.page !== 'comments'
+    response.onchange = () => display(current, sheet)
+    input.hidden = !window.preview
+    save.hidden = sheet || !JSON.parse(root.dataset.input)?.marker
+    frame.style.maxHeight = sheet ? '54dvh' : ''
+    frame.style.marginBottom = sheet ? '0' : ''
+    if (dev && window.preview) {
+      doc.querySelector('style')?.remove()
+      const script = doc.querySelector('script')
+      script.textContent = ''
+      script.type = 'module'
+      script.src = '/qysg-page/' + window.preview.entryId + '.js?rev=' + window.preview.revision
+    }
+    const bridge = doc.createElement('script')
+    bridge.textContent = 'window.flutter_inappwebview = parent.flutter_inappwebview; if (parent.offlineFetch) window.fetch = parent.offlineFetch'
+    doc.head.prepend(bridge)
+    frame.onload = () => opened?.()
+    frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML
+  }
+  input.onclick = () => {
+    const raw = frame.contentDocument.getElementById('qysg-page').dataset.input
+    draft.value = JSON.stringify(JSON.parse(raw), null, 2)
+    editor.showModal()
+  }
+  document.querySelector('#apply').onclick = () => {
+    try {
+      const doc = new DOMParser().parseFromString(current, 'text/html')
+      doc.getElementById('qysg-page').dataset.input = JSON.stringify(JSON.parse(draft.value))
+      display(doc.documentElement.outerHTML, !!frame.style.maxHeight)
+      editor.close()
+    }
+    catch {
+      draft.setCustomValidity('请填写有效的 JSON')
+      draft.reportValidity()
+    }
+  }
+  draft.oninput = () => draft.setCustomValidity('')
+  const encode = text => btoa(Array.from(new TextEncoder().encode(text), n => String.fromCharCode(n)).join(''))
+  const decode = url => new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0)))
+  function show(message) {
+    document.querySelector('output').textContent = message
+    document.querySelector('#message').showModal()
+  }
+  window.flutter_inappwebview = {
+    async callHandler(name, key, value) {
+      calls.push(name)
+      switch (name) {
+        case 'cache.get': return cache.get(key) ?? ''
+        case 'cache.set': cache.set(key, value); return null
+        case 'cache.remove': cache.delete(key); return null
+        case 'base64encode': return encode(key)
+        case 'startBrowser':
+          display(decode(key))
+          return new Promise(resolve => { closePage = resolve })
+        case 'startBrowserDpwithHtml':
+          display(value, true)
+          return null
+        case 'http': {
+          if (!window.offlineFetch || key !== 'get') throw new Error('未匹配离线请求')
+          const response = await window.offlineFetch(value)
+          return { data: await response.text(), body: '', headers: {}, method: key, statusCode: response.status, statusMessage: response.statusText }
+        }
+        case 'log':
+          window.recordCall(String(key).slice(0, 240))
+          return null
+        case 'addbook': {
+          const book = JSON.parse(await window.info(key))
+          const chapters = JSON.parse(await window.chapter(book.tocUrl, key))
+          show([book.name, book.author, ...chapters.map(item => item.name)].join('\n'))
+          return null
+        }
+        case 'searchbook': show(JSON.parse(await window.search(key, 1)).map(book => book.name).join('\n')); return null
+        case 'showToast': show(key); return null
+        case 'CookieJar':
+        case 'refreshExplore': return null
+        default: throw new Error(name)
+      }
+    }
+  }
+</script>
+<!-- source -->
+<script>
+  async function present(commit = false) {
+    if (screens.disabled) return
+    screens.disabled = save.disabled = true
+    try {
+      await openScreen(commit)
+    }
+    catch {
+      show('页面打开失败，请检查调用记录')
+    }
+    finally {
+      screens.disabled = save.disabled = false
+    }
+  }
+  async function openScreen(commit) {
+    closePage?.(commit ? frame.contentDocument.documentElement.outerHTML : 'null')
+    await active
+    await Promise.resolve()
+    closePage = undefined
+    const ready = new Promise(resolve => { opened = resolve })
+    if (screens.value.startsWith('page:')) {
+      const doc = new DOMParser().parseFromString(window.preview.document, 'text/html')
+      doc.getElementById('qysg-page').dataset.page = screens.value.slice(5)
+      display(doc.documentElement.outerHTML)
+      return ready
+    }
+    active = window.qysgAction(screens.value)
+    // 全屏动作等待关闭才结束，半屏动作在桥接返回时结束。
+    await Promise.race([ready, active])
+  }
+  let active
+  document.querySelector('#size').onchange = event => { frame.style.maxWidth = event.target.value + 'px' }
+  screens.onchange = () => present()
+  save.onclick = () => present(true)
+  async function setup() {
+    if (!window.preview || window.preview.id === 'uiprobe') {
+      const result = await window.getfinds()
+      for (const item of JSON.parse(result)) {
+        if (item.action)
+          screens.add(new Option(item.title, item.action.split('`')[1]))
+      }
+    }
+    for (const action of window.preview?.actions ?? []) {
+      const payload = [action.name, JSON.stringify(action.input) ?? '']
+      screens.add(new Option(action.label, encodeURIComponent(JSON.stringify(payload))))
+    }
+    for (const page of window.preview?.pages ?? [])
+      screens.add(new Option('直接挂载 · ' + page, 'page:' + page))
+    const previous = new URLSearchParams(location.search).get('screen')
+    const selected = Array.from(screens.options).find(option => option.text === previous)
+    if (selected)
+      screens.value = selected.value
+    present()
+  }
+  setup()
+</script>
+</body>
+</html>

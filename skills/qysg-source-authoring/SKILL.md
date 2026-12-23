@@ -13,7 +13,7 @@ description: 使用 @oevery/qysg-source-kit 开发、修复和验证轻悦时光
 | --- | --- |
 | 配置项目、生成骨架、跑通示例 | [作者入门](references/getting-started.md) |
 | 请求、登录态、表单、编码 | [HTTP 与会话](references/http.md) |
-| 简介、目录副标题、正文点击、评论、自定义页面与设置 | [展示与交互](references/ui.md) |
+| 简介、目录副标题、正文点击、Preact 书库、评论、半屏与设置 | [展示与交互](references/ui.md) |
 | 回放请求、导入页面、冻结样本、排查验证失败 | [离线验证](references/offline-verification.md) |
 
 ## 实现与验证

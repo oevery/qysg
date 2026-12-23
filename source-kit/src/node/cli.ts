@@ -11,12 +11,14 @@ import { SOURCES_DIR } from './paths.ts'
 import { loadSource, recordSources } from './record.ts'
 import { runSource, summarizeRun } from './run.ts'
 import { importSample, loadScenario, recordOperation } from './samples.ts'
+import { sourceEntries } from './source-entries.ts'
 import { verifySource } from './verify.ts'
 
 const help = {
   version: 1,
   status: 'help',
   commands: {
+    inspect: 'source inspect <id> [--json]',
     new: 'source new <id> --name <名称> --url <站点URL> [--method GET|POST] [--find|--no-find] [--login|--no-login] [--preview] [--outdir 目录]',
     import: 'source import <文件> [--format html|evidence] [--outdir 目录] [--source-id id] [--url 已知来源] [--status HTTP状态] [--charset 编码] [--captured-at 时间]',
     fixture: 'source fixture <候选sample.json> --name <场景名> [--preview] [--outdir 目录]',
@@ -117,6 +119,7 @@ export async function operationMain(argv: string[], recording = false) {
             'captured-at',
           ],
           fixture: ['name', 'preview', 'outdir'],
+          inspect: [],
           run: executionFlags,
           replay: ['details', ...budgetFlags],
           record: executionFlags,
@@ -235,6 +238,23 @@ export async function operationMain(argv: string[], recording = false) {
       process.stdout.write(`${JSON.stringify(result)}\n`)
       if (result.status === 'incomplete')
         process.exitCode = 1
+      return
+    }
+    if (command === 'inspect') {
+      field = 'source'
+      if (!id)
+        throw new Error('缺少源 ID')
+      const source = await loadSource(id)
+      const [entry] = sourceEntries(SOURCES_DIR, id)
+      process.stdout.write(`${JSON.stringify({
+        version: 1,
+        status: 'passed',
+        id,
+        entry: `src/${entry.file}`,
+        pages: source.pages ?? {},
+        actions: Object.keys(source.actions ?? {}),
+        operations: Object.keys(source.operations),
+      })}\n`)
       return
     }
     if (command === 'verify') {

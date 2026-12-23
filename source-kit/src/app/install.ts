@@ -1,4 +1,4 @@
-import type { SourceDefinition } from '../types/index.ts'
+import type { RuntimeServices, SourceDefinition } from '../types/index.ts'
 import { SourceError } from '../core/errors.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { validateSourceOperations } from '../core/source-definition.ts'
@@ -8,7 +8,7 @@ import { AppBrowser } from './native.ts'
 import { APP_OPERATIONS, NATIVE_DEBUG_TYPES } from './protocol.ts'
 
 /** 唯一的浏览器装配点；服务、函数全部安装后才通知原生就绪。 */
-export function installApp(source: SourceDefinition, cookieJar = source.cookieJar ?? true, defaults: { author?: string, homepage?: string, userAgent?: string } = {}) {
+export function installApp(source: SourceDefinition, cookieJar = source.cookieJar ?? true, defaults: { author?: string, homepage?: string, userAgent?: string, renderPage?: RuntimeServices['renderPage'] } = {}) {
   validateSourceOperations(source)
   const bridge = new FlutterJSBridge(cookieJar)
   const http = new Http(defaults.userAgent)
@@ -36,6 +36,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const call = new AppCall(context)
     const notify = feedback(name, env)
     const runtime = createRuntime(source, {
+      renderPage: defaults.renderPage,
       check: () => call.check(),
       pendingRequests: call.pendingRequests,
       transport: {

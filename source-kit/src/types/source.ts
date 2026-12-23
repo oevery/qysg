@@ -82,17 +82,18 @@ export interface SourceMethods {
   decryptImage: (input: { url: string, imageBase64: string }) => Promise<Uint8Array> | Uint8Array
 }
 
-export type SourceOperations = {
+export type SourceOperations<PageName extends string = string> = {
   [K in keyof SourceMethods]?: (
-    context: SourceContext,
+    context: SourceContext<NoInfer<PageName>>,
     ...args: Parameters<SourceMethods[K]>
   ) => ReturnType<SourceMethods[K]>
 }
 
-export type SourceDefinition = SourceMeta & {
-  operations: SourceOperations
+export type SourceDefinition<PageName extends string = string> = SourceMeta & {
+  pages?: Record<PageName, string>
+  operations: SourceOperations<PageName>
   /** App 就绪前注册。点击可来自缓存正文，使用前请校验输入。 */
-  actions?: Record<string, (ctx: SourceContext, input: string) => void | Promise<void>>
+  actions?: Record<string, (ctx: SourceContext<NoInfer<PageName>>, input: string) => void | Promise<void>>
   /** 批量录制种子在 `tests/seeds/<id>.ts` 中定义。 */
   testSeeds?: never
 } & {

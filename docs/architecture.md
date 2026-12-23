@@ -32,7 +32,7 @@ sequenceDiagram
 
 ## 缓存正文与评论半屏
 
-以 [alicesw 章评](../sources/src/alicesw/comments.ts)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/core/runtime.ts)调用当前书源的同名处理器。
+以 [alicesw 章评](../sources/src/alicesw/pages/comments.tsx)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/core/runtime.ts)调用当前书源的同名处理器。
 
 ```mermaid
 sequenceDiagram
@@ -45,7 +45,7 @@ sequenceDiagram
         S-->>R: 正文和带动作的章末按钮
     end
     R->>S: 点击按钮，调用 qysgAction
-    S->>W: 校验参数后调用 browser.sheet
+    S->>W: 校验参数后调用 ctx.page.sheet
     W->>A: 请求章评第一页
     A-->>W: 评论列表
     opt 展开尚未加载的回复
@@ -54,7 +54,9 @@ sequenceDiagram
     end
 ```
 
-半屏脚本在独立的 WebView 中运行。书源负责构造页面，页面负责后续请求和渲染。[页面容器](../source-kit/src/ui/page.ts)提供主题，统一装配展示组件、表单和导航各自的样式。[评论页](../source-kit/src/ui/community.ts)用通用 `tabs` 组合面板，静态内容随文档生成，评论工具栏随面板生成，动态评论在面板首次展示时加载。嵌套 Tab 随父面板显示，评论页单独记录各主面板的滚动位置。[设置入口](../source-kit/src/ui/settings.ts)用同一套控件生成表单，通过 `startHtml` 等待回传，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
+[页面清单](../source-kit/src/vite/pages.ts)从主源入口解析 `pages`。开发模式按页面名生成导入和热更新回调。[工作台](../playground/vite.config.ts)通过公开的 `/vite` 入口读取两个消费项目，按需编译选中书源。预览目录按书源报告入口错误，构建仍严格校验。回放从对应项目的 fixture 清单选取场景，在所属项目执行。模拟器调用主源动作，在浏览器边界替代原生 handler 和站点响应。
+
+[编译器](../source-kit/src/vite/compile.ts)按源把声明的 TSX 页面编译为一份独立脚本并内联样式。每次打开全屏或半屏时，[页面入口](../source-kit/src/ui/mount.tsx)将当前页面和独立运行时绑定。通过 `useSource()` 访问解析、缓存、请求和原生详情。主源持有操作注册和设置提交权。[评论页](../source-kit/src/ui/community.tsx)按需加载列表和回复。[设置入口](../source-kit/src/presentation/settings.ts)校验本次页面返回的草稿，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
 
 ## Node 离线回放
 

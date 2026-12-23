@@ -1,6 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "include": [
+    "playground/vite.config.ts",
+    "vitest.browser.ts",
+    "source-kit/tsdown.config.ts",
     "source-kit/src/node/**/*.ts",
     "source-kit/tests/node/**/*.ts",
     "sources/tests/node/**/*.ts",

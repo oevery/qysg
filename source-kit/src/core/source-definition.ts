@@ -82,7 +82,7 @@ export function validateSourceOperations(source: SourceDefinition) {
  * })
  * ```
  */
-export function defineSource(config: SourceDefinition): SourceDefinition {
+export function defineSource<PageName extends string = never>(config: SourceDefinition<PageName>): SourceDefinition<PageName> {
   validateSourceOperations(config)
   return config
 }

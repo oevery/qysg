@@ -1,0 +1,12 @@
+{
+  "name": "qysg-playground",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@oevery/qysg-source-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "preact": "catalog:runtime",
+    "vite": "catalog:runtime"
+  }
+}

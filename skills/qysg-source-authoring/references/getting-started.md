@@ -92,7 +92,7 @@ export default defineSource({
 
 ## 使用 App 能力
 
-用 `bookIntro` 构造简介，`chapterTag` 生成目录副标题。要让读者点击章末按钮打开评论半屏，参照[展示与交互](ui.md)中的 `ctx.browser.sheet` 示例。
+用 `bookIntro` 构造简介，`chapterTag` 生成目录副标题。要让读者点击章末按钮打开评论半屏，参照[展示与交互](ui.md)中的 `ctx.page.sheet` 示例。
 
 - 用 `const result = await ctx.browser.startHtml({ title, html })` 打开内置中文页面，确认后从返回的 HTML 读取页面标记。书源和页面脚本独立运行，持久化交给书源侧的 `ctx.cache`。
 - `ctx.browser.open({ url, mimeType? })` 交给系统打开。`start({ url, title, headers?, intercept? })` 启动前台浏览器。`load({ url, script?, html?, body?, headers?, capture? })` 加载 WebView，可按地址或源码捕获。启用拦截时，在 `operations.shouldAllowNavigation(ctx, { url })` 返回是否放行。
@@ -108,8 +108,7 @@ export default defineSource({
 
 ```ts
 import type { SourceContext } from '@oevery/qysg-source-kit'
-import { defineSource, find } from '@oevery/qysg-source-kit'
-import { action } from '@oevery/qysg-source-kit/ui'
+import { action, defineSource, find } from '@oevery/qysg-source-kit'
 
 async function refresh(ctx: SourceContext, message: string) {
   try {

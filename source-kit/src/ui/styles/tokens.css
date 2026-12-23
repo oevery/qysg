@@ -1,0 +1,61 @@
+:where(:root) {
+  color-scheme: light;
+  --qysg-bg: #fff;
+  --qysg-surface: #fff;
+  --qysg-fill: #f2f5f4;
+  --qysg-text: #1e2725;
+  --qysg-text-secondary: #515e5a;
+  --qysg-text-muted: #66736f;
+  --qysg-accent: #14654e;
+  --qysg-rating: #b7791f;
+  --qysg-accent-soft: #e2f3ec;
+  --qysg-on-accent: #fff;
+  --qysg-border: #e0e7e4;
+  --qysg-error: #ab3636;
+  --qysg-font-title: 1.25rem;
+  --qysg-font-body: 1rem;
+  --qysg-font-secondary: .875rem;
+  --qysg-font-caption: .8125rem;
+  --qysg-page-padding: 12px;
+  --qysg-section-gap: 12px;
+  --qysg-item-gap: 8px;
+  --qysg-inline-gap: 6px;
+  --qysg-control-height: 36px;
+  --qysg-control-radius: 8px;
+  --qysg-cover-width: 64px;
+  --qysg-cover-radius: 5px;
+  --qysg-book-gap: 10px;
+  --qysg-book-padding: 9px;
+}
+:where(:root[data-theme=dark]) {
+  color-scheme: dark;
+  --qysg-bg: #131817;
+  --qysg-surface: #1b2321;
+  --qysg-fill: #232e2b;
+  --qysg-text: #eef5f2;
+  --qysg-text-secondary: #cad4d0;
+  --qysg-text-muted: #a4b4ae;
+  --qysg-accent: #8fdbbe;
+  --qysg-rating: #f5bd58;
+  --qysg-accent-soft: #24453b;
+  --qysg-on-accent: #10291f;
+  --qysg-border: #35443f;
+  --qysg-error: #ffa29e;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme=light])) {
+    color-scheme: dark;
+    --qysg-bg: #131817;
+    --qysg-surface: #1b2321;
+    --qysg-fill: #232e2b;
+    --qysg-text: #eef5f2;
+    --qysg-text-secondary: #cad4d0;
+    --qysg-text-muted: #a4b4ae;
+    --qysg-accent: #8fdbbe;
+    --qysg-rating: #f5bd58;
+    --qysg-accent-soft: #24453b;
+    --qysg-on-accent: #10291f;
+    --qysg-border: #35443f;
+    --qysg-error: #ffa29e;
+  }
+}

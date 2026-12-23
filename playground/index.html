@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>QYSG · 书源调试</title>
+  <!-- styles -->
+</head>
+<body class="index">
+  <aside>
+    <h1 class="qysg-title">QYSG · 书源调试</h1>
+    <label>预览书源<select class="qysg-select" id="source"></select></label>
+    <label>预览模式<select class="qysg-select" id="mode"><option value="dev">组件开发</option><option value="artifact">最终产物</option></select></label>
+    <button class="qysg-button" id="reload">重新编译</button>
+    <label>离线场景<select class="qysg-select" id="scenes"></select></label>
+    <button class="qysg-button" id="run">回放场景</button>
+    <pre aria-live="polite"></pre>
+  </aside>
+  <iframe title="轻悦模拟器"></iframe>
+  <script type="module">
+    const frame = document.querySelector('iframe')
+    const mode = document.querySelector('#mode')
+    const scenes = document.querySelector('#scenes')
+    const output = document.querySelector('pre')
+    const run = document.querySelector('#run')
+    const source = document.querySelector('#source')
+    let catalog = []
+    let available = []
+    let revision = 0
+    function resetReplay() {
+      revision++
+      output.textContent = ''
+      run.disabled = !scenes.value
+    }
+    function preview() {
+      const item = catalog[source.selectedIndex]
+      scenes.replaceChildren()
+      if (item && !item.error) {
+        const prefix = item.project + '/' + item.id + '/'
+        for (const scene of available) {
+          if (scene.startsWith(prefix))
+            scenes.add(new Option(scene.slice(prefix.length).replace('.scenario.json', ''), scene))
+        }
+      }
+      scenes.disabled = !scenes.length
+      if (!scenes.length)
+        scenes.add(new Option('暂无离线场景', ''))
+      resetReplay()
+      if (!item || item.error) {
+        frame.src = 'about:blank'
+        output.textContent = item?.error || '未发现可预览的页面'
+        return
+      }
+      const previous = frame.contentWindow.preview
+      const screen = previous?.id === item.id && previous.project === item.project
+        ? frame.contentDocument.querySelector('#screens')?.selectedOptions[0]?.text
+        : ''
+      frame.src = '/preview?' + new URLSearchParams({ project: item.project, id: item.id, mode: mode.value, screen: screen || '' })
+    }
+    async function reload() {
+      const previous = catalog[source.selectedIndex]
+      try {
+        const [projects, fixtures] = await Promise.all([fetch('/preview'), fetch('/scenarios')])
+        if (!projects.ok || !fixtures.ok) throw new Error('读取项目失败，请检查开发服务')
+        available = await fixtures.json()
+        catalog = await projects.json()
+        source.replaceChildren(...catalog.map(item => new Option(item.name, item.id)))
+        const index = catalog.findIndex(item => item.id === previous?.id && item.project === previous.project)
+        if (index >= 0) source.selectedIndex = index
+        preview()
+      }
+      catch (error) {
+        output.textContent = error.message
+      }
+    }
+    scenes.onchange = resetReplay
+    source.onchange = mode.onchange = preview
+    document.querySelector('#reload').onclick = reload
+    await reload()
+    run.onclick = async () => {
+      const request = revision
+      run.disabled = true
+      output.textContent = '正在回放…'
+      try {
+        const response = await fetch('/scenarios?scene=' + encodeURIComponent(scenes.value), { method: 'POST' })
+        const result = await response.json()
+        if (request === revision) output.textContent = JSON.stringify(result, null, 2)
+      }
+      catch {
+        if (request === revision) output.textContent = '回放失败，请检查开发服务'
+      }
+      finally {
+        if (request === revision) run.disabled = false
+      }
+    }
+  </script>
+</body>
+</html>

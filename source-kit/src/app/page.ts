@@ -1,9 +1,15 @@
 import type { SourceContext } from '../types/runtime.ts'
 import type { SourceMeta } from '../types/source.ts'
-import type { PageEntry } from '../ui/entry.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { AppCache, encodeGbkField, Http } from './bridge.ts'
 import { AppBrowser, openBook, searchBooks } from './native.ts'
+
+export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'parsePage' | 'requestPage' | 'fetchPage' | 'parseJson' | 'require'> {
+  input: unknown
+  notify: (message: string) => () => void
+  app: { openBook: typeof openBook, searchBooks: typeof searchBooks }
+}
+type PageEntry = (ctx: PageContext & { root: HTMLElement }) => void | Promise<void>
 
 /** 前台等待桥接注入，只有主书源会向 App 发送 CookieJar。 */
 export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: string) {
@@ -19,13 +25,30 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
       window.addEventListener('flutterInAppWebViewPlatformReady', ready)
     })
   }
+  let dismiss: (() => void) | undefined
+  function notify(message: string) {
+    dismiss?.()
+    const toast = document.createElement('div')
+    toast.className = 'qysg-toast'
+    toast.setAttribute('role', 'status')
+    toast.textContent = message
+    document.body.append(toast)
+    const timer = setTimeout(close, 2600)
+    function close() {
+      clearTimeout(timer)
+      toast.remove()
+    }
+    dismiss = close
+    return close
+  }
   const source = {
     ...meta,
     operations: {},
     actions: {
       mount: (ctx: SourceContext) => entry({
         root,
-        input: root.dataset.input ?? '',
+        notify,
+        input: JSON.parse(root.dataset.input ?? 'null'),
         http: ctx.http,
         cache: ctx.cache,
         parsePage: ctx.parsePage,
@@ -33,8 +56,7 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
         requestPage: ctx.requestPage,
         parseJson: ctx.parseJson,
         require: ctx.require,
-        openBook,
-        searchBooks,
+        app: { openBook, searchBooks },
       }),
     },
   }

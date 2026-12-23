@@ -1,0 +1,25 @@
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: var(--qysg-section-gap);
+  top: 0;
+  z-index: 3;
+  background: var(--qysg-bg);
+  border-bottom: 1px solid var(--qysg-border);
+  margin-bottom: var(--qysg-item-gap);
+}
+.tabs button {
+  flex: none;
+  appearance: none;
+  background: transparent;
+  font: 500 var(--qysg-font-secondary)/1.4 system-ui;
+  color: var(--qysg-text-muted);
+  min-height: var(--qysg-control-height);
+  cursor: pointer;
+  padding: 6px 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+.tabs button:focus-visible { outline: 2px solid var(--qysg-accent); outline-offset: -2px }
+.tabs button[aria-pressed=true] { color: var(--qysg-accent); border-bottom-color: currentColor }
+.tabs button[data-invalid]::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 4px; vertical-align: super; background: var(--qysg-error); border-radius: 50% }

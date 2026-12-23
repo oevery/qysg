@@ -28,7 +28,7 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui：原生展示、可组合片段和 WebView 页面。统一书库、评论与设置复用主题和控件，书库管理查询、分页与筛选草稿。"
+      "description": "source-kit/src/ui 提供 Preact 组件和独立 WebView 页面。统一书库、评论与设置复用主题和控件，书库管理查询、历史读写、分页、筛选草稿与详情互斥，Select 复用 Sheet 的弹层和滚动区，评论和自定义页面共享只读 Rating。"
     },
     {
       "id": "sources",
@@ -106,7 +106,7 @@
       "id": "build",
       "parent": "node",
       "title": "build · 构建服务",
-      "description": "使用 esbuild 分别打包主源与可选前台入口，使用 EJS 生成页面，校验完整候选后切换专用输出目录。"
+      "description": "由 QYSG 编排 Vite 内存编译主源及可选 TSX 页面，使用 EJS 生成页面，校验完整候选后切换专用输出目录。"
     },
     {
       "id": "config",
@@ -140,6 +140,24 @@
       "id": "hosting",
       "title": "静态托管",
       "description": "外部部署边界：独立发布 HTML / JSON 后，由配置的部署 URL 提供访问。"
+    },
+    {
+      "id": "presentation",
+      "parent": "kit-package",
+      "title": "presentation · 原生展示",
+      "description": "纯展示格式、可缓存动作和主源设置提交，供普通书源使用。"
+    },
+    {
+      "id": "vite",
+      "parent": "kit-package",
+      "title": "Vite 页面编译",
+      "description": "解析主源页面声明，生成开发热更新入口和交付内联脚本，收集构建输入。"
+    },
+    {
+      "id": "playground",
+      "parent": "qysg",
+      "title": "Playground · 书源工作台",
+      "description": "工作台和离线预览共用 UI 变量及控件样式，按宽度和主题预览真实书源或探测源，隔离异常书源，按项目和书源回放场景，模拟原生调用和离线响应。"
     }
   ],
   "relations": [
@@ -156,12 +174,12 @@
       "source": "sources",
       "target": "ui",
       "type": "代码依赖",
-      "description": "通过 /ui 构造简介、动作、评论页并打开设置。",
+      "description": "通过 /ui 使用设置与评论组件。",
       "label": "组合展示"
     },
     {
-      "id": "ui-core",
-      "source": "ui",
+      "id": "presentation-core",
+      "source": "presentation",
       "target": "source-kit",
       "type": "代码依赖",
       "description": "复用正文图片格式、文本清理、设置快照与提交。",
@@ -376,11 +394,11 @@
       "label": "打包源定义"
     },
     {
-      "id": "build-install",
-      "source": "build",
+      "id": "vite-install",
+      "source": "vite",
       "target": "install",
       "type": "构建输入",
-      "description": "生成调用 installApp 的主源入口，有 pages/<id>.ts 时内嵌独立的 startPage 入口。",
+      "description": "生成调用 installApp 的主源入口，按源定义的 pages 表内嵌独立的 Preact 挂载入口和样式。",
       "label": "装配 App 入口"
     },
     {
@@ -446,6 +464,54 @@
       "type": "代码依赖",
       "label": "使用公共包",
       "description": "通过工作区依赖使用同一作者 API 和开发命令。"
+    },
+    {
+      "id": "sources-presentation",
+      "source": "sources",
+      "target": "presentation",
+      "type": "代码依赖",
+      "description": "根入口提供简介、正文按钮和主源设置提交。",
+      "label": "构造展示"
+    },
+    {
+      "id": "ui-presentation",
+      "source": "ui",
+      "target": "presentation",
+      "type": "代码依赖",
+      "description": "书库和设置页复用展示格式和字段校验。",
+      "label": "复用规则"
+    },
+    {
+      "id": "build-vite",
+      "source": "build",
+      "target": "vite",
+      "type": "代码依赖",
+      "description": "构建服务编排主源和页面编译。",
+      "label": "编译入口"
+    },
+    {
+      "id": "playground-vite",
+      "source": "playground",
+      "target": "vite",
+      "type": "代码依赖",
+      "description": "通过 /vite 发现页面并生成开发与内联入口。",
+      "label": "预览书源"
+    },
+    {
+      "id": "playground-cli",
+      "source": "playground",
+      "target": "cli",
+      "type": "代码依赖",
+      "description": "通过公开 qysg 命令回放已有书源场景。",
+      "label": "回放场景"
+    },
+    {
+      "id": "playground-kit-package",
+      "source": "playground",
+      "target": "kit-package",
+      "type": "代码依赖",
+      "description": "通过公开子路径使用组件、预览服务和命令。",
+      "label": "消费 SDK"
     }
   ],
   "views": [
@@ -455,10 +521,12 @@
       "node": "qysg",
       "include": [
         "kit-package",
-        "sources"
+        "sources",
+        "playground"
       ],
       "relationIds": [
-        "examples-consume-kit"
+        "examples-consume-kit",
+        "playground-kit-package"
       ],
       "boundary": "exclude"
     },
@@ -473,7 +541,8 @@
         "sources",
         "install",
         "bridge",
-        "run"
+        "run",
+        "presentation"
       ],
       "boundary": "exclude",
       "relationTypes": [
@@ -492,7 +561,9 @@
         "evidence",
         "verify",
         "build",
-        "fixtures"
+        "fixtures",
+        "playground",
+        "vite"
       ],
       "relationIds": [
         "cli-run",
@@ -503,7 +574,10 @@
         "cli-verify",
         "verify-run",
         "verify-evidence",
-        "verify-build"
+        "verify-build",
+        "playground-vite",
+        "playground-cli",
+        "build-vite"
       ],
       "boundary": "exclude"
     },
@@ -520,7 +594,8 @@
         "build",
         "artifacts",
         "hosting",
-        "native-app"
+        "native-app",
+        "vite"
       ],
       "boundary": "exclude",
       "relationTypes": [
@@ -981,6 +1056,26 @@
     {
       "node": "sources",
       "file": "sources/README.md"
+    },
+    {
+      "node": "playground",
+      "file": "README.md",
+      "headings": [
+        "开发本仓库",
+        "调试页面"
+      ]
+    },
+    {
+      "node": "vite",
+      "file": ".rsp/specs/design.md",
+      "headings": [
+        "Contracts",
+        "构建与输出"
+      ]
+    },
+    {
+      "node": "presentation",
+      "file": "skills/qysg-source-authoring/references/ui.md"
     }
   ]
 }

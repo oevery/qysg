@@ -1,0 +1,27 @@
+body:has(.sheet[open]) { overflow: hidden }
+.sheet {
+  padding: 0;
+  margin: auto auto 0;
+  max-width: min(100%, 640px);
+  width: 100%;
+  max-height: 88vh;
+  max-height: 88dvh;
+  background: var(--qysg-surface);
+  color: var(--qysg-text);
+  border: none;
+  border-radius: 16px 16px 0 0;
+}
+.sheet[open] { display: flex; flex-direction: column }
+.sheet::backdrop { background: #10272166 }
+.sheet > header, .sheet > footer, .content {
+  padding-inline: max(var(--qysg-page-padding), env(safe-area-inset-left)) max(var(--qysg-page-padding), env(safe-area-inset-right));
+}
+.sheet > header, .sheet > footer { flex: none; padding-block: var(--qysg-item-gap) }
+.sheet > header { display: flex; align-items: center; justify-content: space-between }
+.content { overflow: auto; overscroll-behavior: contain }
+.sheet > footer { border-top: 1px solid var(--qysg-border); padding-bottom: calc(var(--qysg-item-gap) + env(safe-area-inset-bottom)) }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open] { animation: rise .16s ease-out }
+  @keyframes rise { from { transform: translateY(24px); opacity: 0 } }
+}
+.content:last-child { padding-bottom: calc(var(--qysg-item-gap) + env(safe-area-inset-bottom)) }

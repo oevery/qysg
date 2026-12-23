@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /source-kit/skills/qysg-source-authoring/
+/.vitest/
 *.log
 .DS_Store
 **/tests/fixtures/*/recordings/

@@ -1,0 +1,11 @@
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--qysg-section-gap); padding-block: var(--qysg-item-gap) }
+.stack label, .stack details { font-size: var(--qysg-font-secondary) }
+.stack textarea, .stack input[type=text] { display: block; margin-top: var(--qysg-inline-gap) }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--qysg-item-gap) }
+label.row { justify-content: space-between }
+.dialog { border: none; border-radius: var(--qysg-control-radius); background: var(--qysg-surface); color: var(--qysg-text) }
+.dialog::backdrop { background: #0006 }
+
+small.reading { pointer-events: none; display: flex; justify-content: space-between; gap: var(--qysg-item-gap) }
+.reading > :first-child { overflow: hidden; text-overflow: ellipsis }
+.reading > :last-child { flex: none; color: var(--qysg-text-secondary); font-variant-numeric: tabular-nums }

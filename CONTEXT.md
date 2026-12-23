@@ -6,10 +6,11 @@
 
 | 要查的问题 | 入口 |
 | --- | --- |
-| 作者能导入哪些函数、类型和测试工具？ | [作者 API](source-kit/src/index.ts) · [源定义与操作类型](source-kit/src/types/source.ts) · [展示与交互](source-kit/src/ui/index.ts) · [测试 API](source-kit/src/testing.ts) |
+| 作者能导入哪些函数、类型和测试工具？ | [作者 API](source-kit/src/index.ts) · [源定义与操作类型](source-kit/src/types/source.ts) · [原生展示](source-kit/src/presentation/actions.ts) · [Preact 页面](source-kit/src/ui/index.ts) · [测试 API](source-kit/src/testing.ts) |
 | 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/core/runtime.ts) · [书单、目录和正文解析](source-kit/src/core/parsing/) |
 | 哪些函数会注册到 App？如何调用原生？ | [安装器](source-kit/src/app/install.ts) · [协议](source-kit/src/app/protocol.ts) · [展示格式](source-kit/src/app/output.ts) · [桥接](source-kit/src/app/bridge.ts) |
-| CLI 如何配置、生成、回放、验证和构建？ | [项目配置](sources/qysg.config.ts) · [配置加载](source-kit/src/node/config.ts) · [命令分派](source-kit/src/node/main.ts) · [构建模板](source-kit/templates/) |
+| CLI 如何配置、生成、回放、验证和构建？ | [项目配置](sources/qysg.config.ts) · [配置加载](source-kit/src/node/config.ts) · [命令分派](source-kit/src/node/main.ts) · [Vite 编译](source-kit/src/vite/compile.ts) · [构建模板](source-kit/templates/) |
+| 页面怎样注册、预览和热更新？ | [页面清单](source-kit/src/vite/pages.ts) · [开发服务](playground/vite.config.ts) · [模拟器](playground/preview.html) · [离线响应](playground/offline.js) |
 | 在哪里改某个站点或部署地址？ | [书源开发 Skill](skills/qysg-source-authoring/SKILL.md) · [示例源](sources/src/) · [项目配置](sources/qysg.config.ts) · [示例测试与 fixture](sources/tests/) |
 
 公共行为与失败语义以 [RSP 设计契约](.rsp/specs/design.md)为准。查组件依赖可读 [RSP 架构模型](.rsp/architecture.json)，追踪 App 调用、Node 回放或平台就绪事件可读[交互图](docs/architecture.md)。

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
+import { previewSources } from '@oevery/qysg-source-kit/vite'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runNode } from './process'
@@ -174,6 +175,7 @@ describe('真实构建入口的产物完整性', { timeout: buildTimeout + 5000 
 
   it.each([
     ['内嵌种子', 'testSeeds，请使用 tests/seeds/alpha.ts'],
+    ['前台页面导入种子', 'App 书源不能导入 tests/seeds'],
     ['直接导入种子', 'App 书源不能导入 tests/seeds'],
     ['通过符号链接导入种子', 'App 书源不能导入 tests/seeds'],
   ])('拒绝%s，保留旧产物', (kind, diagnostic) => {
@@ -186,7 +188,14 @@ describe('真实构建入口的产物完整性', { timeout: buildTimeout + 5000 
 export default { id: 'alpha', name: 'alpha', url: 'https://alpha.example/', operations: {
   async getHelp() { return seeds.getBook.bookUrl },
 } }`
-    if (kind === '通过符号链接导入种子') {
+    if (kind === '前台页面导入种子') {
+      writeFileSync(join(project, 'src/alpha.ts'), source('alpha', {
+        pages: { library: './library.tsx' },
+      }))
+      writeFileSync(join(project, 'src/library.tsx'), `import seeds from '../tests/seeds/alpha.ts'
+export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
+    }
+    else if (kind === '通过符号链接导入种子') {
       const shared = join(project, 'recording.ts')
       renameSync(seeds, shared)
       symlinkSync(shared, seeds)
@@ -962,6 +971,63 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(fingerprint(output)).toBe(outputBefore)
   }, 2 * buildTimeout + 5000)
 
+  function workspaceProject() {
+    const workspace = projects.create()
+    writeFileSync(join(workspace, 'pnpm-workspace.yaml'), 'packages: [sources, playground]')
+    const sources = join(workspace, 'sources')
+    mkdirSync(sources)
+    copyTestProject(sources, ['qysg.config.ts', 'package.json'])
+    mkdirSync(join(sources, 'src'))
+    writeFileSync(join(sources, 'src/alpha.ts'), source('alpha'))
+    return { workspace, sources }
+  }
+
+  it.each(['skills', '.github/workflows'])('构建拒绝覆盖工作区的 %s', (directory) => {
+    const { workspace, sources } = workspaceProject()
+    const outdir = join(workspace, directory)
+    mkdirSync(outdir, { recursive: true })
+    const original = join(outdir, 'original')
+    writeFileSync(original, 'keep')
+    const result = build(sources, {
+      args: ['--outdir', outdir],
+    })
+    expect(result.status).not.toBe(0)
+    expect(result.log).toContain('输出路径不能覆盖')
+    expect(readFileSync(original, 'utf8')).toBe('keep')
+  })
+
+  it('工作区相邻项目仅允许输出到专用 dist', () => {
+    const { workspace, sources } = workspaceProject()
+    const playground = join(workspace, 'playground')
+    mkdirSync(playground)
+    writeFileSync(join(playground, 'package.json'), '{}')
+    const rejected = build(sources, {
+      args: ['--outdir', playground],
+    })
+    expect(rejected.log).toContain('输出路径不能覆盖')
+    expect(readFileSync(join(playground, 'package.json'), 'utf8')).toBe('{}')
+    const allowed = build(sources, {
+      args: [
+        '--outdir',
+        join(playground, 'dist'),
+      ],
+    })
+    expect(allowed.status, allowed.log).toBe(0)
+  })
+
+  it('页面样式缺少本地资源时保护旧产物', () => {
+    const { project, output } = sandbox()
+    const previous = fingerprint(output)
+    writeFileSync(join(project, 'src/alpha.ts'), source('alpha', {
+      pages: { detail: './detail.tsx' },
+    }))
+    writeFileSync(join(project, 'src/detail.tsx'), 'import \'./detail.css\'\nexport default function Detail() { return <p>书籍</p> }')
+    writeFileSync(join(project, 'src/detail.css'), 'p { background:url(./missing.png) }')
+    const result = build(project)
+    expect(result.status).toBe(1)
+    expect(fingerprint(output)).toBe(previous)
+  })
+
   it('拒绝将项目 Codex 配置目录替换为产物，保留配置与旧输出', () => {
     const { project, output } = sandbox()
     const configDir = join(project, '.codex')
@@ -1003,4 +1069,32 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(join(project, 'src'))).toBe(sourcesBefore)
   })
+})
+
+it('预览隔离无效书源，严格发现仍报告缺少的页面入口', async () => {
+  const root = projects.create()
+  copyTestProject(root, ['qysg.config.ts', 'package.json'])
+  const src = join(root, 'src')
+  mkdirSync(src)
+  writeFileSync(join(src, 'alpha.ts'), source('alpha', {
+    pages: { book: './book.tsx' },
+  }))
+  writeFileSync(join(src, 'book.tsx'), 'export default function Book() { return null }')
+  writeFileSync(join(src, 'beta.ts'), source('beta', {
+    pages: { bad: './missing.tsx' },
+  }))
+  writeFileSync(join(src, 'gamma.ts'), 'export default {')
+  const report = vi.fn()
+  const previews = await previewSources(root, report)
+  expect(previews.map(item => item.id)).toEqual(['alpha'])
+  expect(report.mock.calls.map(([id]) => id)).toEqual(['beta', 'gamma'])
+  await expect(previewSources(root)).rejects.toThrow('page.entry.not-found')
+  mkdirSync(join(src, 'gamma'))
+  writeFileSync(join(src, 'gamma/index.ts'), source('gamma'))
+  report.mockClear()
+  expect((await previewSources(root, report)).map(item => item.id)).toEqual(['alpha'])
+  expect(report).toHaveBeenCalledWith('gamma', expect.objectContaining({
+    message: expect.stringContaining('source.entry.conflict'),
+  }))
+  await expect(previewSources(root)).rejects.toThrow('source.entry.conflict')
 })

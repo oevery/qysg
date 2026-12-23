@@ -1,0 +1,20 @@
+.field { margin: 0; padding: var(--qysg-item-gap) 0; border: none; min-width: 0; border-bottom: 1px solid var(--qysg-border) }
+.field:has(> button, > .inline) { padding-block: 0 }
+.field > button, .inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--qysg-item-gap);
+  min-height: max(46px, var(--qysg-control-height));
+  cursor: pointer;
+}
+.field > button { padding: 0; border: none; background: transparent; text-align: start; font-weight: 500 }
+.field > button > span:last-child { max-width: 60%; margin-left: auto; color: var(--qysg-text-secondary); font-weight: 400 }
+.field > button::after { content: ''; flex: none; width: 6px; height: 6px; margin-right: 4px; border: solid var(--qysg-text-muted); border-width: 1px 1px 0 0; transform: rotate(45deg) }
+.field > button:active { background: var(--qysg-fill) }
+.field > button ~ small, .inline ~ small { margin: -3px 0 var(--qysg-item-gap) }
+.stacked { display: grid; gap: var(--qysg-inline-gap) }
+.field label { font-size: var(--qysg-font-secondary); font-weight: 500 }
+.field small, .hint { display: block; color: var(--qysg-text-muted); font-size: var(--qysg-font-caption); margin: 4px 0 0 }
+.field [role=alert] { margin-top: 4px }

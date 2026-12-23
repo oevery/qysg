@@ -1,0 +1,200 @@
+import { createBook } from '@oevery/qysg-source-kit'
+import { BookCard, createPager, LibraryPage, SourceProvider } from '@oevery/qysg-source-kit/ui'
+import { render } from 'preact'
+import { afterEach, expect, it, vi } from 'vitest'
+import { startPage } from '../../src/app/page.ts'
+
+const source = { id: 'test', name: '书库', url: 'https://test.invalid' }
+const book = (name: string) => createBook({ name, bookUrl: `${source.url}/${name}` })
+
+afterEach(() => {
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+it('重试同一页、合并并发加载、刷新失败保留已有结果', async () => {
+  const calls: number[] = []
+  const pager = createPager(async (page) => {
+    calls.push(page)
+    if (calls.length === 2 || calls.length === 4)
+      throw new Error('offline')
+    return {
+      items: page === 1
+        ? ['a']
+        : ['a', 'b'],
+      hasMore: page < 2,
+    }
+  }, id => id)
+  await Promise.all([
+    pager.next(),
+    pager.next(),
+  ])
+  await pager.next()
+  expect(pager.failed).toBe(true)
+  expect(pager.items).toEqual(['a'])
+  await pager.next()
+  await pager.next()
+  await pager.refresh()
+  expect(pager.items).toEqual(['a', 'b'])
+  await pager.next()
+  expect(pager.items).toEqual(['a'])
+  expect(calls).toEqual([1, 2, 2, 1, 1])
+})
+
+it('前台从原生 HTTP 解析文本，独立搜索忽略迟到响应并还原列表，点击只传书籍标识', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  const callHandler = vi.fn(async (name: string) => {
+    if (name === 'http') {
+      return {
+        data: '<b>初始</b>',
+        body: '',
+        headers: {},
+        method: 'get',
+        statusCode: 200,
+        statusMessage: 'OK',
+      }
+    }
+    return null
+  })
+  vi.stubGlobal('flutter_inappwebview', { callHandler })
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const load = vi.fn(async (ctx, query) => {
+    if (query.keyword === '慢')
+      await pending
+    const name = query.keyword || (await ctx.fetchPage(source.url)).find('b').text()
+    return {
+      items: [
+        book(name),
+      ],
+      hasMore: false,
+    }
+  })
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <LibraryPage {...{
+        search: { mode: 'independent' },
+        filters: [
+          {
+            key: 'kind',
+            label: '分类',
+            options: { all: '全部' },
+          },
+        ],
+        load,
+      }}
+      />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  const current = () => document.querySelector('[data-book]')?.textContent
+  await vi.waitFor(() => expect(current()).toBe('初始'))
+  const input = document.querySelector<HTMLInputElement>('[name=keyword]')!
+  function submit(value: string) {
+    input.value = value
+    input.form!.dispatchEvent(new Event('submit', { cancelable: true }))
+  }
+  submit('慢')
+  submit('<img onerror=alert(1)>')
+  await vi.waitFor(() => expect(current()).toBe('<img onerror=alert(1)>'))
+  expect(document.querySelector('img')).toBeNull()
+  expect(load.mock.calls[1][1].filters).toEqual({})
+  release()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(current()).toBe('<img onerror=alert(1)>')
+  submit('')
+  await vi.waitFor(() => expect(current()).toBe('初始'))
+  expect(load).toHaveBeenCalledTimes(3)
+  document.querySelector<HTMLButtonElement>('[data-book]')!.click()
+  expect(callHandler).toHaveBeenCalledWith('addbook', 'https://test.invalid/初始')
+  expect(callHandler.mock.calls.map(call => call[0])).toEqual(['http', 'addbook'])
+})
+
+it('自定义卡片保留扩展内容、作者检索及详情回调', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  vi.stubGlobal('flutter_inappwebview', {
+    callHandler: vi.fn(),
+  })
+  const item = {
+    ...book('来信'),
+    author: '白露',
+  }
+  const open = vi.fn(async () => {})
+  const load = vi.fn(async () => ({
+    items: [item],
+    hasMore: false,
+  }))
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <LibraryPage
+        search={{
+          scopes: { title: '书名', author: '作者' },
+          authorScope: 'author',
+        }}
+        load={load}
+        open={open}
+        card={(book, actions) => <BookCard book={book} {...actions}><span>已读</span></BookCard>}
+      />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('已读'))
+  document.querySelector<HTMLButtonElement>('[data-book]')!.click()
+  expect(open).toHaveBeenCalledWith(expect.anything(), item.bookUrl)
+  document.querySelector<HTMLButtonElement>('[aria-label="搜索作者白露"]')!.click()
+  await vi.waitFor(() => expect(load).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ keyword: '白露', scope: 'author' })))
+})
+
+it.each(['合并', '删除', '清空', '读取失败'] as const)('历史慢读期间立即搜索，按顺序执行%s', async (operation) => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  let finish!: (data: string | PromiseLike<string>) => void
+  const read = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const writes: string[][] = []
+  const callHandler = vi.fn(async (name: string, key: string, data: string) => {
+    if (name === 'cache.get')
+      return read
+    if (name === 'cache.set' && key === 'qysg.library.history')
+      writes.push(JSON.parse(data).map((item: { word: string }) => item.word))
+  })
+  vi.stubGlobal('flutter_inappwebview', { callHandler })
+  const load = vi.fn(async () => ({ items: [], hasMore: false }))
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <LibraryPage search={{ only: true, history: true }} load={load} />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  await vi.waitFor(() => expect(callHandler).toHaveBeenCalledWith('cache.get', 'qysg.library.history'))
+  const input = document.querySelector<HTMLInputElement>('[name=keyword]')!
+  for (const word of ['云海', '来信', '云海']) {
+    input.value = word
+    input.form!.dispatchEvent(new Event('submit', { cancelable: true }))
+  }
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+  input.focus()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('清空历史'))
+  if (operation === '删除')
+    document.querySelector<HTMLButtonElement>('[aria-label="删除历史记录 来信"]')!.click()
+  if (operation === '清空')
+    Array.from(document.querySelectorAll('button')).find(button => button.textContent === '清空历史')!.click()
+  const previous = '旧记录 云海 二 三 四 五 六 七 八 九'.split(' ')
+  expect(writes).toEqual([])
+  if (operation === '读取失败') {
+    finish(Promise.reject(new Error('offline')))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('读取搜索历史失败'))
+    expect(document.body.textContent).toContain('书名 · 来信')
+    expect(writes).toEqual([])
+    return
+  }
+  finish(JSON.stringify(previous.map(word => ({ word, scope: 'title' }))))
+  const expected = {
+    合并: '云海 来信 旧记录 二 三 四 五 六 七 八'.split(' '),
+    删除: '云海 旧记录 二 三 四 五 六 七 八'.split(' '),
+    清空: [],
+  }
+  await vi.waitFor(() => expect(writes).toEqual([expected[operation]]))
+})

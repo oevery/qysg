@@ -5,7 +5,9 @@
 | 任务 | 导入路径 | 常用 API |
 | --- | --- | --- |
 | 定义书源、请求与解析 | `@oevery/qysg-source-kit` | `defineSource`、`readContent`、`cleanText` |
-| 展示与交互 | `@oevery/qysg-source-kit/ui` | `bookIntro`、`page`、`tabs`、`openPage`、`libraryPage`、`communityPage`、`openSettings` |
+| 原生展示与设置 | `@oevery/qysg-source-kit` | `action`、`bookIntro`、`chapterTag`、`openSettings` |
+| Preact 页面 | `@oevery/qysg-source-kit/ui` | `LibraryPage`、`CommunityPage`、`SettingsPage`、`useSource` |
+| Vite 开发 | `@oevery/qysg-source-kit/vite` | `qysg()`、`previewSources(root)` |
 | 离线测试 | `@oevery/qysg-source-kit/testing` | `createRuntime`、`runSource` |
 
 ## 安装与配置
@@ -41,15 +43,15 @@ npx skills add oevery/qysg --skill qysg-source-authoring
 
 ## 统一书库与独立页面
 
-主源在发现菜单里注册命名动作。`src/demo.ts` 可以这样打开前台 WebView。
+动态页面项目安装 `pnpm add preact@10`。在 tsconfig 中设置 `jsx: "react-jsx"`、`jsxImportSource: "preact"` 并包含 `src/**/*.tsx`。主源在发现菜单里注册命名动作。`src/demo.ts` 可以这样打开前台 WebView。
 
 ```ts
-import { defineSource, find } from '@oevery/qysg-source-kit'
-import { action, openPage } from '@oevery/qysg-source-kit/ui'
+import { action, defineSource, find } from '@oevery/qysg-source-kit'
 
 export default defineSource({
   id: 'demo',
   name: '示例书库',
+  pages: { library: './library.tsx' },
   url: 'https://example.invalid',
   operations: {
     async getDiscoveryEntries() {
@@ -60,20 +62,21 @@ export default defineSource({
   },
   actions: {
     async library(ctx) {
-      await openPage(ctx, {
+      await ctx.page.open('library', {
         title: '书库',
-        theme: { density: 'comfortable' }
+        theme: { mode: 'auto' }
       })
     },
   },
 })
 ```
 
-在项目根目录创建 `pages/demo.ts`。文件名匹配书源 id。以下示例提供可直接筛选的本地书单，接入站点时可用 `ctx.requestPage` 或 `ctx.http` 加载每一页。
+在主源旁创建 `src/library.tsx`，路径相对于源入口。以下示例提供可直接筛选的本地书单，接入站点时可用 `ctx.requestPage` 或 `ctx.http` 加载每一页。
 
-```ts
+```tsx
+import type { LibraryOptions } from '@oevery/qysg-source-kit/ui'
 import { createBook } from '@oevery/qysg-source-kit'
-import { libraryPage } from '@oevery/qysg-source-kit/ui'
+import { LibraryPage } from '@oevery/qysg-source-kit/ui'
 
 const books = [
   createBook({
@@ -90,7 +93,7 @@ const books = [
   }),
 ]
 
-export default libraryPage({
+const options: LibraryOptions = {
   search: {
     scopes: { title: '书名', author: '作者' },
     authorScope: 'author',
@@ -112,10 +115,16 @@ export default libraryPage({
       && (filters.kind === 'all' || filters.kind === book.kind))
     return { items, hasMore: false }
   },
-})
+}
+
+export default function Library() {
+  return <LibraryPage {...options} />
+}
 ```
 
-`qysg build` 分别编译两个入口。共享查询和解析函数可抽到普通模块，在两端导入。`openPage` 的 `input` 字符串通过 `ctx.input` 传入。前台使用单独的内存，源内缓存通过 `ctx.cache` 共享。需要自定义交互时可默认导出 `PageEntry`，在 `ctx.root` 内渲染或调用 `mountLibrary(ctx, options)`。
+用 `pnpm exec qysg source inspect demo --json` 核对入口、页面、动作和操作。页面名从 `pages` 推导到 `actions` 和 `operations`。抽取跨文件函数时可把声明命名为 `const pages = { library: './pages/library.tsx' } as const`，再用 `SourceContext<keyof typeof pages>` 保留约束。运行 `pnpm exec qysg source verify demo --details` 查看页面构建诊断。
+
+`qysg build` 在内存中编译页面和主源。两端可导入同一份查询函数，运行时通过源内缓存共享持久化数据。页面通过 `useSource().input` 取得可序列化输入，使用前按实际结构校验。半屏用 `ctx.page.sheet(name, { url, title, input })` 指定原点。
 
 | 使用场景 | 配置 |
 |---|---|
@@ -126,6 +135,23 @@ export default libraryPage({
 | 历史记录 | `search.history: true` 保存最近十组关键词和范围，也可传入源内缓存键 |
 | 默认排序 | `sort: { label: '排序', options: { new: '最新', hot: '热门' }, default: 'new' }` |
 
-`filters` 的键须唯一，`sort` 为排序保留。每组默认选中第一项，可通过 `default` 指定选项键。加载函数接收从 1 开始的 `page`，成功时返回 `{ items, hasMore }`，失败时抛错以保留当前列表并显示重试。书籍按 `bookUrl` 去重。默认卡片显示纯文本简介和普通 HTTP(S) 封面。`card` 可返回自定义插槽。点击书籍默认调用 `ctx.openBook(bookUrl)`，实际详情和阅读需要主源实现 `getBook`、`getChapters`、`getContent`。可用 `open` 回调定制点击动作。入架以 App 界面为准。
+`filters` 的键须唯一，`sort` 为排序保留。每组默认选中第一项，可通过 `default` 指定选项键。加载函数接收从 1 开始的 `page`，成功时返回 `{ items, hasMore }`，失败时抛错以保留当前列表并显示重试。书籍按 `bookUrl` 去重。默认卡片显示纯文本简介和普通 HTTP(S) 封面。点击书籍默认调用 `ctx.app.openBook(bookUrl)`，实际详情和阅读需要主源实现 `getBook`、`getChapters`、`getContent`。可用 `open` 回调定制点击动作。入架以 App 界面为准。
 
-`page`、`openPage`、`communityPage` 和 `openSettings` 共用 `theme`，支持 `mode`（`auto`、`light`、`dark`）、`density`（`compact`、`comfortable`）、数字圆角 `radius` 及浅深色强调色 `accent`、`darkAccent`（三位或六位十六进制）。`choices` 传字符串为单选，传数组为多选。`sheet`、`dialog`、`actionSheet` 生成原生 HTML 对话框，使用 `showModal()` 展示，操作菜单用 `close` 事件读取 `returnValue`。站点文本使用 `text` 转义，`html` 限可信片段。
+在 `LibraryPage` 上使用 `card={(book, actions) => <BookCard book={book} {...actions}><small>已收藏</small></BookCard>}` 添加进度或标签。`BookCard` 从 `@oevery/qysg-source-kit/ui` 导入。自绘卡片可直接调用 `actions.onOpen(book.bookUrl)`，配置了 `search.authorScope` 时可调用 `actions.onAuthor?.(book.author)`。列表动作和独立卡片的默认动作每页同时只打开一本书，调用较慢时显示提示，失败后允许重试。独立使用 `BookCard` 并传入自定义 `onOpen` 时，由回调负责互斥和失败反馈。
+
+单选使用 `/ui` 的 `Select`，例如 `<Select label="排序" value={sort} options={{ recent: '最近更新', words: '字数最多' }} onChange={setSort} />`。组件使用受控值，选中后立即回调，取消保留原值。传入字符串数组时以文本作为值。
+
+打开页面时用 `theme.mode` 选择跟随系统（`auto`）、浅色（`light`）或深色（`dark`）。页面默认边距 12px，控件最小高度 36px，列表封面宽 64px，标题和简介各显示一行，网格标题最多两行。调整间距或颜色时，在页面组件里 `import './theme.css'`，按需覆盖变量。多个页面共用一份样式时，给局部覆盖加上页面容器选择器。
+
+```css
+/* theme.css */
+:root {
+  --qysg-page-padding: 16px;
+  --qysg-control-height: 40px;
+  --qysg-cover-width: 72px;
+}
+```
+
+从 `/ui` 导入只读 `Rating`。`<Rating value={4.5} />` 按五分制展示五星，`<Rating value={8.6} max={10} compact />` 显示星标和原始分数。书评可传 `rating: { value: 8.6, max: 10 }`，没有分数时省略该字段。
+
+表单提交、评论分页和自定义页面见 [展示与交互](skills/qysg-source-authoring/references/ui.md)。

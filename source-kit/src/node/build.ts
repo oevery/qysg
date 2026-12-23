@@ -1,45 +1,22 @@
-import type { ScopedImport } from 'tsx/esm/api'
 import type { ResolvedMeta } from '../types/config.ts'
 import type { SourceDefinition } from '../types/index.ts'
 import type { ResolvedConfig } from './config.ts'
 import { deepStrictEqual } from 'node:assert'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { defu } from 'defu'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import ejs from 'ejs'
-import * as esbuild from 'esbuild'
 import { register } from 'tsx/esm/api'
-import * as v from 'valibot'
+import { compileSource } from '../vite/compile.ts'
 import { loadProjectConfig } from './config.ts'
+import { checkSeeds, contains, importMeta, resolvePhysical } from './inputs.ts'
 import { KIT_ROOT, ROOT, SEEDS_DIR, SOURCES_DIR, TEMPLATES_DIR } from './paths.ts'
-import { sourceMetaSchema, validateNodeSource } from './schemas.ts'
 import { sourceEntries } from './source-entries.ts'
-
-const ID_PATTERN = /^[a-z\d]+$/i
 
 export class SourceBuildError extends Error {
   constructor(readonly file: string, readonly phase: 'metadata' | 'identity' | 'generate', message: string, cause?: unknown) {
     super(message, { cause })
   }
-}
-
-async function importMeta(sourceFile: string, load: ScopedImport, defaults: ResolvedMeta): Promise<ResolvedMeta> {
-  const config: SourceDefinition = (await load(pathToFileURL(sourceFile).href, import.meta.url)).default
-  const result = v.safeParse(sourceMetaSchema, config, { abortEarly: true })
-  if (!result.success) {
-    const issue = result.issues[0]
-    const key = issue.path?.[0]?.key
-    throw new Error(typeof key === 'string'
-      ? `元数据 ${key} ${issue.message}`
-      : '缺少书源默认导出')
-  }
-  const meta = result.output
-  if (!ID_PATTERN.test(meta.id) || meta.id.toLowerCase() === 'all')
-    throw new Error('元数据 id 只能包含字母和数字，且不能为保留名 all')
-  validateNodeSource(config)
-  return defu(meta, defaults)
 }
 
 function sourcePath(id: string, cleanUrls: boolean) {
@@ -62,68 +39,13 @@ function indexEntry(meta: ResolvedMeta, { baseUrl, cleanUrls }: ResolvedConfig) 
   }
 }
 
-async function buildSource(sourceFile: string, meta: ResolvedMeta, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string }, seedFiles: ReadonlySet<string>) {
-  const installer = fileURLToPath(new URL(import.meta.url.endsWith('.ts')
-    ? '../app/install.ts'
-    : '../app/install.js', import.meta.url))
-  const defaults = { author: meta.author, homepage: config.homepage, userAgent: config.defaultUserAgent }
-  const options = {
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    write: false,
-    target: 'es2017',
-    charset: 'utf8',
-    minifyWhitespace: true,
-    minifyIdentifiers: true,
-    minifySyntax: false,
-    metafile: true,
-  } as const
-  const inputs: string[] = []
-  const definitions: Record<string, string> = {}
-  async function bundle(contents: string) {
-    const result = await esbuild.build({
-      ...options,
-      stdin: {
-        contents,
-        resolveDir: ROOT,
-        sourcefile: 'app-entry.ts',
-        loader: 'ts',
-      },
-      define: definitions,
-    })
-    for (const input of Object.keys(result.metafile.inputs)) {
-      if (input !== 'app-entry.ts')
-        inputs.push(resolve(input))
-    }
-    return result.outputFiles[0].text
-  }
-
-  const entry = join(ROOT, 'pages', `${meta.id}.ts`)
-  if (existsSync(entry)) {
-    const adapter = join(dirname(installer), import.meta.url.endsWith('.ts')
-      ? 'page.ts'
-      : 'page.js')
-    const { id, name, url } = meta
-    const client = await bundle(`
-      import entry from ${JSON.stringify(entry)}
-      import { startPage } from ${JSON.stringify(adapter)}
-      startPage(entry, ${JSON.stringify({ id, name, url })}, ${JSON.stringify(defaults.userAgent)})
-    `)
-    definitions.__QYSG_PAGE__ = JSON.stringify(client)
-  }
-  const sourceCode = await bundle(`
-    import source from ${JSON.stringify(sourceFile)}
-    import { installApp } from ${JSON.stringify(installer)}
-    installApp(source, ${meta.cookieJar}, ${JSON.stringify(defaults)})
-  `)
-  const seedDirectory = resolvePhysical(SEEDS_DIR)
-  if (inputs.some((input) => {
-    const physical = resolvePhysical(input)
-    return contains(SEEDS_DIR, input) || contains(seedDirectory, physical) || seedFiles.has(physical)
-  })) {
-    throw new Error('App 书源不能导入 tests/seeds 中的录制种子')
-  }
+async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceDefinition, 'pages'>, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string }, seedFiles: ReadonlySet<string>) {
+  const { code: sourceCode, inputs } = await compileSource(ROOT, sourceFile, meta, {
+    author: meta.author,
+    homepage: config.homepage,
+    userAgent: config.defaultUserAgent,
+  })
+  checkSeeds(inputs, SEEDS_DIR, seedFiles)
   const html = ejs.render(htmlTemplate, {
     ...page,
     meta,
@@ -168,21 +90,6 @@ function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: st
   }
 }
 
-function contains(parent: string, child: string) {
-  const path = relative(parent, child)
-  return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))
-}
-
-function resolvePhysical(path: string) {
-  const absolute = resolve(path)
-  if (existsSync(absolute))
-    return realpathSync(absolute)
-  let parent = dirname(absolute)
-  while (!existsSync(parent))
-    parent = dirname(parent)
-  return resolve(realpathSync(parent), relative(parent, absolute))
-}
-
 function resolveOutput(path: string) {
   const stat = lstatSync(resolve(path), { throwIfNoEntry: false })
   if (stat && (!stat.isDirectory() || stat.isSymbolicLink()))
@@ -220,20 +127,30 @@ export async function buildSources(options: { outdir?: string } = {}) {
       'pnpm-lock.yaml',
       'tsconfig.json',
     ].map(path => join(ROOT, path)),
-    ...[
-      'src/core',
-      'src/ui',
-      'src/app',
-      'src/types',
-      'src/node',
-    ].map(path => join(KIT_ROOT, path)),
     KIT_ROOT,
+    // 包根路径无法覆盖链接到包外的模块目录，源码和已安装的包均按实际结构发现。
+    ...['src', 'dist'].flatMap((folder) => {
+      const directory = join(KIT_ROOT, folder)
+      if (!existsSync(directory))
+        return []
+      return [
+        directory,
+        ...readdirSync(directory).map(name => join(directory, name)),
+      ]
+    }),
+    // 工作区下的其他项目仅允许写入各自的 dist。
+    ...readdirSync(workspaceRoot, { withFileTypes: true })
+      .filter(item => item.isDirectory() && !item.name.startsWith('.') && item.name !== 'node_modules')
+      .map(item => join(workspaceRoot, item.name))
+      .filter(path => path !== ROOT && existsSync(join(path, 'package.json')) && !contains(join(path, 'dist'), outdir)),
     ...[
       '.git',
+      '.github',
       '.rsp',
       '.agents',
       '.codex',
       'docs',
+      'skills',
       'node_modules',
       'package.json',
       'pnpm-workspace.yaml',
@@ -282,17 +199,12 @@ export async function buildSources(options: { outdir?: string } = {}) {
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
   const indexTemplate = readFileSync(join(TEMPLATES_DIR, 'index.ejs'), 'utf8')
-  const { code: css } = await esbuild.transform(readFileSync(join(TEMPLATES_DIR, 'page.css'), 'utf8'), {
-    loader: 'css',
-    sourcefile: 'page.css',
-    charset: 'utf8',
-    minifyWhitespace: true,
-  })
+  const css = readFileSync(join(TEMPLATES_DIR, 'page.css'), 'utf8')
   const page = {
     buildTime: `${new Date().toLocaleString('zh-CN', { timeZone: config.timezone })} (${config.timezone})`,
     pageCss: css.trim(),
   }
-  // esbuild 记录符号链接的目标，种子入口可能指向目录外。
+  // 编译器记录符号链接的目标，种子入口可能指向目录外。
   const seedFiles = new Set(entries.map(({ id }) => resolvePhysical(join(SEEDS_DIR, `${id}.ts`))))
   mkdirSync(dirname(outdir), { recursive: true })
   const workspace = mkdtempSync(join(dirname(outdir), `.${basename(outdir)}-build-`))

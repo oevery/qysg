@@ -2,7 +2,7 @@
 import type { FlutterJSBridge } from '../../src/app/bridge'
 import type { Find, HttpClientOptions, HttpRequestOptions, Q, SourceContext } from '../../src/index'
 import { bookList, contentImage, defineSource, find } from '../../src/index'
-import { communityPage, openSettings, page, text } from '../../src/ui'
+import { openSettings } from '../../src/index.ts'
 
 declare const ctx: SourceContext
 declare const document: Q
@@ -141,6 +141,7 @@ void settings.read(ctx).then((values) => {
   void [route, address]
 })
 void openSettings(ctx, settings, {
+  page: 'settings',
   title: '设置',
   controls: {
     // @ts-expect-error 输入字段不能用开关。
@@ -187,37 +188,36 @@ defineSource({
   },
 })
 
-const author: string = '读者'
-page({
-  title: '作者',
-  body: [
-    author && text(author),
-    [null, false, undefined],
-  ] as const,
-})
-page({
-  title: '作者',
-  body: [
-    // @ts-expect-error 普通字符串必须先经 text 转义。
-    [author],
-  ],
+defineSource({
+  id: 'demo',
+  name: '书库',
+  url: 'https://example.invalid',
+  pages: { library: './library.tsx' },
+  operations: {
+    async getDiscoveryEntries(ctx) {
+      // @ts-expect-error 操作与动作共用页面名称。
+      await ctx.page.open('missing', { title: '未声明' })
+      return []
+    },
+  },
+  actions: {
+    async show(ctx) {
+      await ctx.page.open('library', { title: '书库' })
+      // @ts-expect-error 页面名称由 pages 推导。
+      await ctx.page.open('missing', { title: '未声明' })
+    },
+  },
 })
 
-communityPage({
-  title: '评论',
-  tabs: [
-    { id: 'extra', content: undefined },
-    // @ts-expect-error 自定义面板与静态评论互斥。
-    {
-      id: 'book',
-      content: text('简介'),
-      comments: [],
+defineSource({
+  id: 'plain',
+  name: '普通源',
+  url: 'https://example.invalid',
+  operations: {},
+  actions: {
+    async show(ctx) {
+      // @ts-expect-error 无页面声明时不能打开页面。
+      await ctx.page.open('settings', { title: '设置' })
     },
-    // @ts-expect-error 只有动态列表支持排序加载。
-    {
-      id: 'chapter',
-      comments: [],
-      sorts: { latest: '最新' },
-    },
-  ],
+  },
 })

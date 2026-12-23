@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
@@ -13,6 +15,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "qysg.config.ts"
   ]
 }

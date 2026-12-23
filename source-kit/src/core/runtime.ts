@@ -1,5 +1,5 @@
 import type { HttpMethod, HttpOptions, HttpResponse, SessionResponse, TransportResponse } from '../types/http.ts'
-import type { ErrorContext, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
+import type { ErrorContext, PageRequest, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
 import { EncodingError, SourceError } from './errors.ts'
 import { q, sanitizeHtml } from './html.ts'
@@ -135,7 +135,25 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           toHttpResponse,
           prepared.throwOnHttpError,
         ))
+      function pageHtml(name: string, options: PageRequest) {
+        if (!source.pages || !Object.hasOwn(source.pages, name))
+          throw new SourceError('unsupported', { ...context, field: 'page.unregistered' })
+        if (!services.renderPage)
+          throw new SourceError('unsupported', { ...context, field: 'page' })
+        return services.renderPage(name, options)
+      }
       const ctx: SourceContext = {
+        page: {
+          open: (name, options) => ctx.browser.startHtml({
+            title: options.title,
+            html: pageHtml(name, options),
+          }),
+          sheet: (name, options) => ctx.browser.sheet({
+            url: options.url,
+            title: options.title,
+            html: pageHtml(name, options),
+          }),
+        },
         http: createHttp(request, (method, url, session, opts) => withPreparedRequest(method, url, opts, (prepared) => {
           const { transport, url: target } = prepared
           const origin = session.origin ?? new URL(source.url).origin

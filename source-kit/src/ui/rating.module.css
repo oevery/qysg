@@ -1,0 +1,12 @@
+.rating {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: var(--qysg-font-secondary);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: var(--qysg-rating);
+}
+.stars { position: relative; letter-spacing: 1px; color: var(--qysg-border) }
+.stars > span { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--qysg-rating) }
+.compact { font-weight: 600 }

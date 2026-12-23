@@ -1,6 +1,5 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
-import { readContent, SourceError } from '@oevery/qysg-source-kit'
-import { action, chapterComments } from '@oevery/qysg-source-kit/ui'
+import { action, chapterComments, readContent, SourceError } from '@oevery/qysg-source-kit'
 
 // WebView 只支持同步返回。连续阅读有相邻章节，分页模式只有当前章。
 export async function readPage(ctx: SourceContext, url: string, number: string) {

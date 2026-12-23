@@ -720,6 +720,24 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
+  it('inspect 列出声明，verify 定位页面名和相对入口', () => {
+    const { project, sourceFile, verify } = contentSandbox()
+    const source = readFileSync(sourceFile, 'utf8')
+    writeFileSync(sourceFile, source.replace('operations:', 'pages: { comments: \'./pages/comments.tsx\' }, operations:'))
+    const { report } = run(project, ['inspect', 'demo', '--json'])
+    expect(report).toMatchObject({
+      entry: 'src/demo.ts',
+      operations: ['getContent'],
+      pages: { comments: './pages/comments.tsx' },
+    })
+    const failed = run(project, [...verify, '--details'])
+    expect(failed.report.checks).toContainEqual(expect.objectContaining({
+      name: 'build',
+      diagnostic: expect.objectContaining({ code: 'page.entry.not-found', page: 'comments', sourceId: 'demo' }),
+      details: expect.objectContaining({ file: 'src/pages/comments.tsx', phase: 'resolve' }),
+    }))
+  })
+
   it('verify --details 定位类型、断言和另一源的构建失败', () => {
     const { project, sourceFile, testFile, verify } = contentSandbox()
     const source = readFileSync(sourceFile, 'utf8')

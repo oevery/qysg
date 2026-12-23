@@ -390,6 +390,9 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       const panel = new Window({ url: site })
       pages.push(panel)
       const html = String(sheet[2])
+      Object.assign(panel, {
+        flutter_inappwebview: { callHandler: fresh.callHandler },
+      })
       panel.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
       const fetch = vi.fn(async (_url: URL) => Response.json({
         data: {
@@ -400,6 +403,8 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       }))
       runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], {
         document: panel.document,
+        setTimeout,
+        clearTimeout,
         window: panel,
         location: panel.location,
         URL,

@@ -19,12 +19,16 @@
   - **发现**　[排行榜、分类周榜和分类](src/alicesw/discovery.ts)在本地生成，书单实时分页。点右侧筛选按钮，在排行榜上方切换线路或打开「书源设置」。自定义仅接受 HTTPS 根地址，确认保存后可在下拉中复用。地址失效时可点「修复自定义地址」或「恢复默认」。切线后点右上角刷新当前书单。
   - **线路**　按[官方发布页](https://www.alicesw.me/)顺序提供 [01 大陆推荐地址](https://www.alicesw.homes/)（默认）、[02 海外永久地址](https://www.alicesw.com/)、[03 大陆备用地址](https://www.alicesw5.homes/) 和 [04 大陆备用地址](https://www.alicesw8.homes/)。书源设置中可查看所选地址或填写自定义 HTTPS 根地址。书架链接使用官方主站标识，登录会话按实际站点隔离。
   - **正文**　App 从[阅读页](src/alicesw/reader.ts)同步提取当前章，缺少目标文章时报告 `content.article`。插图独立成段。Node 离线回放使用普通章和插图章的渲染 DOM，在线正文采样需使用浏览器。
-  - **交互**　简介中的作者、分类和去重标签可点击。简介书评和章末 SVG 章评[分别按需加载](src/alicesw/comments.ts)。
+  - **交互**　简介中的作者、分类和去重标签可点击。简介书评和章末 SVG 章评[分别按需加载](src/alicesw/pages/comments.tsx)。
   - **缓存**　实例内最多缓存 256 对书号与内部 ID，发现导航按源、语言和种类缓存 30 分钟。失效或缓存不可用时重新请求，取消、预算和超时继续传播。
 - `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。`fqsk` 在动态正文中移除 `aria-hidden="true"` 子树，并检查已知的加载或受限页面，正常叙述中出现提示词仍可阅读。
 - `po18x` 沿用订阅标识，旧站书籍需重新搜索并换源。默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
 
 ## 维护示例
+
+单文件书源可直接放在 `src/<id>.ts`。需要多个业务模块时使用 `src/<id>/index.ts`，前台组件放在同级 `pages/`，由入口的 `pages` 声明相对路径。参考 [AliceSW 主源](src/alicesw/index.ts)与[前台页面](src/alicesw/pages/)。
+
+运行 `pnpm --silent source inspect alicesw --json` 核对操作和入口，运行 `pnpm dev` 选择该源。书源设置走主源提交，书评和章评使用[本地样本](../playground/offline.js)模拟站点响应。
 
 以下命令均从 **qysg 仓库根目录** 运行。例如，运行 `fqsk` 的回归用例：
 

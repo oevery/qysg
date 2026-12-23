@@ -1,6 +1,6 @@
 import type { Find, SourceContext } from '@oevery/qysg-source-kit'
-import { find, SourceError } from '@oevery/qysg-source-kit'
-import { action, html, openSettings } from '@oevery/qysg-source-kit/ui'
+import type { AliceContext } from './index.ts'
+import { action, find, openSettings, SourceError } from '@oevery/qysg-source-kit'
 
 export const baseUrl = 'https://www.alicesw.com'
 const origins = {
@@ -111,26 +111,11 @@ export const routeActions = {
     const current = await selection(ctx)
     await refreshRoute(ctx, current, !current.origin)
   },
-  async editRoute(ctx: SourceContext) {
+  async editRoute(ctx: AliceContext) {
     await openSettings(ctx, settings, {
       title: '书源设置',
-      layout: ({ route, address }) => [
-        route,
-        html('<small id="route-origin" aria-live="polite"></small>'),
-        address,
-      ],
-      script: `
-        const origins = ${JSON.stringify(origins)}
-        const route = document.querySelector('select[name="route"]')
-        const preview = document.getElementById('route-origin')
-        function showOrigin() {
-          preview.textContent = origins[route.value] || ''
-          preview.hidden = !preview.textContent
-        }
-        route.addEventListener('change', showOrigin)
-        document.querySelector('[data-action="reset"]').addEventListener('click', showOrigin)
-        showOrigin()
-      `,
+      page: 'settings',
+      descriptions: { route: origins },
       controls: {
         address: {
           type: 'url',

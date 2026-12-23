@@ -16,7 +16,18 @@ pnpm build
 
 `source-kit/` 是可独立打包的库。`sources/` 通过相同的公共 API 实现四个站点，根目录构建会将示例合集写入 `dist/json/all.json`，每个书源的页面写入 `dist/html/`。
 
-在仓库根目录执行 `mise exec -- node source-kit/playground/build.mjs`，打开 `source-kit/playground/dist/preview.html` 预览组件、查询和页面模板。将同目录的 `qysg-ui-v4.json` 导入轻悦可测试真实桥接。两个产物共用[离线示例](source-kit/playground/pages/uiprobe.ts)，书单来自本地模拟数据。示例的“翻页重试”会在首次加载第二页时模拟失败。
+### 调试页面
+
+运行 `pnpm dev` 打开 [Playground](playground/index.html)。工作台从主源的 `pages` 自动发现页面。用 `pnpm --silent source inspect alicesw --json` 查看入口、页面、动作和操作。
+
+1. 在「预览书源」选择 AliceSW 对应的站点。打开「书源设置」，更换线路后点「确认设置」，检查重新打开时的值和调用记录。
+2. 选择「书评」或「章评」模拟半屏。切换正常、空列表和请求失败，检查分页与回复。点「页面输入」编辑 JSON，例如 `{"kind":"chapter","id":"202"}`。站点响应由[离线样本](playground/offline.js)提供。
+3. 组件开发模式支持 TSX 热更新。主源或页面声明调整后点「重新编译」。切换「最终产物」可用交付编译器生成的内联脚本和样式复查同一入口。直接挂载适合自定义页面，验证动作和设置回传时使用主源入口。
+4. 选择「离线场景」，点「回放场景」，查看 CLI 返回的请求摘要。场景列表按项目和书源过滤，缺少场景时禁用回放。遇到入口冲突、页面缺失或语法错误时，选择报错书源查看原因，修复后点「重新编译」。其他书源可继续调试。
+
+选择「轻悦 UI 探测 V5」的「组件预览」，在「基础控件」试用原生搜索，在「内容展示」检查长书名、缺失字段和阅读进度，在「交互反馈」检查加载、重试、操作菜单和提示。进入「评论社区」查看五星书评、图片预览、长评和单层回复，切换「章评」验证全文折叠。顶部可调预览最大宽度和模拟主题，选「页面主题」恢复主源设置。工作台和离线预览共用 [UI 变量](source-kit/src/ui/styles/tokens.css)。
+
+`pnpm build:probe` 生成离线预览 `playground/dist/preview.html` 和 `playground/dist/qysg-ui-v5.json`。导入 JSON 后可在轻悦验证原生交互。修改页面或桥接后运行 `pnpm test:browser`，用本机 Chrome 检查 V5 产物和真实书源工作台。使用 `pnpm build:kit` 单独构建 SDK。
 
 修改库时可从[模块导航](CONTEXT.md)找到实现和契约。新增或修复仓内书源见[示例维护说明](sources/README.md#维护示例)。
 

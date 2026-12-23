@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installApp } from '../../src/app/install'
 import { defineSource, find } from '../../src/index'
-import { action } from '../../src/ui'
+import { action } from '../../src/index.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 

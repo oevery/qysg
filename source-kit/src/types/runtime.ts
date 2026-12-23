@@ -15,7 +15,14 @@ export interface ErrorContext {
   field?: string
 }
 
+export interface PageRequest {
+  title: string
+  input?: unknown
+  theme?: { mode?: 'auto' | 'light' | 'dark' }
+}
+
 export interface RuntimeServices {
+  renderPage?: (name: string, options: PageRequest) => string
   transport: HttpTransport
   sessionRequest?: (method: 'get' | 'post', url: string, session: WebViewSession, options: TransportOptions) => Promise<SessionTransportResponse | null>
   sessionGet?: (url: string, session: WebViewSession, headers?: Record<string, string>) => Promise<SessionTransportResponse | null>
@@ -108,7 +115,7 @@ export interface CacheService {
   getLoginInfo: () => Promise<unknown>
 }
 
-export interface SourceContext {
+export interface SourceContext<PageName extends string = string> {
   /** 直接请求完整地址，或用 create 绑定 API 前缀与会话。 */
   http: SourceHttp
   /** 移除 script 和 style 后解析为当前操作的 DOM。 */
@@ -127,6 +134,14 @@ export interface SourceContext {
   maxPages: number
   /** App 屏幕宽度，用于生成正文图片。环境未提供时返回 undefined。 */
   screenWidth: () => Promise<number | undefined>
+  /** 已声明的独立页面。 */
+  page: {
+    // 方法签名允许已声明页面的上下文传给通用 SourceContext 助手，运行时再核对页面表。
+    // eslint-disable-next-line ts/method-signature-style
+    open(name: PageName, options: PageRequest): ReturnType<BrowserService['startHtml']>
+    // eslint-disable-next-line ts/method-signature-style
+    sheet(name: PageName, options: PageRequest & { url: string }): ReturnType<BrowserService['sheet']>
+  }
   /** App 浏览器。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */
   browser: BrowserService
   /** App Cookie 存储。Node 测试可注入服务，缺少对应服务时抛出 `unsupported`。 */

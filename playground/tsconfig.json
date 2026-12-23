@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "strict": true },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "data.ts", "qysg.config.ts"],
+  "exclude": ["**/tests/sources/**", "**/node_modules", "**/dist"]
+}

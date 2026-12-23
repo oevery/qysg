@@ -13,7 +13,8 @@
     ".": "./src/index.ts",
     "./ui": "./src/ui/index.ts",
     "./testing": "./src/testing.ts",
-    "./cli": "./src/node/main.ts"
+    "./cli": "./src/node/main.ts",
+    "./vite": "./src/vite/index.ts"
   },
   "bin": {
     "qysg": "./bin/qysg.mjs"
@@ -48,26 +49,40 @@
       "./cli": {
         "types": "./dist/node/main.d.ts",
         "default": "./dist/node/main.js"
+      },
+      "./vite": {
+        "types": "./dist/vite/index.d.ts",
+        "default": "./dist/vite/index.js"
       }
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "tsdown",
     "prepack": "pnpm run build && mkdir -p skills && rm -rf skills/qysg-source-authoring && cp -R ../skills/qysg-source-authoring skills/",
     "test:pack": "bash scripts/verify-tarball.sh"
+  },
+  "peerDependencies": {
+    "preact": "catalog:runtime"
+  },
+  "peerDependenciesMeta": {
+    "preact": {
+      "optional": true
+    }
   },
   "dependencies": {
     "defu": "catalog:runtime",
     "ejs": "catalog:runtime",
-    "esbuild": "catalog:runtime",
     "happy-dom": "catalog:runtime",
     "tsx": "catalog:runtime",
-    "valibot": "catalog:runtime"
+    "valibot": "catalog:runtime",
+    "vite": "catalog:runtime"
   },
   "devDependencies": {
     "@release-it/conventional-changelog": "catalog:delivery",
     "@types/node": "catalog:development",
+    "preact": "catalog:runtime",
     "release-it": "catalog:delivery",
+    "tsdown": "catalog:development",
     "typescript": "catalog:development",
     "vitest": "catalog:development"
   }

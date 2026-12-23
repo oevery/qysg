@@ -63,7 +63,7 @@ interface FindAction {
   width?: 0 | 1 | 3
 }
 
-interface FindControl {
+export interface FindControl {
   title: string
   width?: 0 | 1
   /** 使用 /ui 的 action() 关联书源命名动作。 */

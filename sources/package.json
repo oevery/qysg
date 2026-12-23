@@ -15,7 +15,9 @@
     "@oevery/qysg-source-kit": "workspace:*"
   },
   "devDependencies": {
+    "preact": "catalog:runtime",
     "typescript": "catalog:development",
+    "vite": "catalog:runtime",
     "vitest": "catalog:development"
   }
 }

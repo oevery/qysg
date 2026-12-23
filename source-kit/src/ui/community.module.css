@@ -1,0 +1,103 @@
+.title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0 0 var(--qysg-item-gap);
+  font-size: var(--qysg-font-body);
+  line-height: 1.45;
+}
+.heading, .comment header { display: flex; align-items: center; gap: var(--qysg-item-gap) }
+.heading { justify-content: space-between; font-size: var(--qysg-font-secondary); min-height: 28px }
+.heading > button { max-width: 45% }
+.comment {
+  --avatar-size: 32px;
+  scroll-margin-top: calc(var(--qysg-control-height) + var(--qysg-item-gap));
+  margin-block: var(--qysg-item-gap);
+  padding: var(--qysg-section-gap);
+  background: var(--qysg-surface);
+  border: 1px solid var(--qysg-border);
+  border-radius: var(--qysg-section-gap);
+  font-size: var(--qysg-font-secondary);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--qysg-accent-soft);
+  color: var(--qysg-accent);
+  font-weight: 600;
+}
+.avatar[data-tone="1"] { background: light-dark(#deebf7, #253a50); color: light-dark(#395d80, #afd6ff) }
+.avatar[data-tone="2"] { background: light-dark(#ece6f6, #40334f); color: light-dark(#675281, #dfc9fa) }
+.avatar[data-tone="3"] { background: light-dark(#fae9d9, #4c3423); color: light-dark(#8c5326, #ffcb9d) }
+.avatar[data-tone="4"] { background: var(--qysg-fill); color: var(--qysg-text-secondary) }
+.avatar img { width: 100%; height: 100%; object-fit: cover; min-height: 0 }
+.profile strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.profile { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--qysg-inline-gap); min-width: 0 }
+.badge { background: var(--qysg-accent-soft); color: var(--qysg-accent); padding: 0 5px; border-radius: 4px; font-size: .8em }
+.comment small { color: var(--qysg-text-muted); font-size: var(--qysg-font-caption) }
+.likes { margin-left: auto; white-space: nowrap }
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: calc(var(--avatar-size) + var(--qysg-item-gap));
+}
+.body > [role=img] { flex-basis: 100%; margin-bottom: 3px }
+.body p { flex-basis: 100%; white-space: pre-wrap; font-size: calc(var(--qysg-font-body) * .9375); line-height: 1.6; margin: 0 }
+.body > .toggle, .thread > button {
+  display: flex;
+  width: auto;
+  margin: 0 0 -4px auto;
+  padding-inline: 0;
+  font-size: var(--qysg-font-caption);
+  font-weight: 500;
+  align-items: center;
+  gap: var(--qysg-inline-gap);
+  color: var(--qysg-text-secondary);
+  overflow-anchor: none;
+}
+.body > .toggle[data-paired],
+.thread > button { margin-left: 0 }
+.toggle::after, .thread > button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.toggle[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg) }
+.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+.thread:not([hidden]) { display: contents }
+.thread > .comment { flex-basis: 100%; min-width: 0 }
+.thread > p { flex-basis: auto; color: var(--qysg-text-muted); font-size: var(--qysg-font-caption) }
+.comment .comment {
+  --avatar-size: 24px;
+  margin: var(--qysg-item-gap) 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  font-size: var(--qysg-font-caption);
+  color: var(--qysg-text-secondary);
+}
+.comment .comment .body > p { font-size: var(--qysg-font-secondary); line-height: 1.5; color: var(--qysg-text) }
+.comment .comment .clamped { -webkit-line-clamp: 3 }
+.comment .comment .profile strong { font-weight: 500 }
+.comment .comment .thread > .comment {
+  flex-basis: calc(100% + var(--avatar-size) + var(--qysg-item-gap));
+  margin-left: calc(-1 * (var(--avatar-size) + var(--qysg-item-gap)));
+}
+.photos { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--qysg-inline-gap); margin-top: var(--qysg-item-gap) }
+.photos button { border: 0; padding: 0; background: transparent; cursor: zoom-in }
+.photos > button { max-width: 46% }
+.photos img { display: block; max-width: 100%; max-height: 130px; border-radius: var(--qysg-control-radius) }
+.preview { max-width: 94vw; padding: 0; background: transparent; border: 0 }
+.preview::backdrop { background: #000b }
+.preview button { display: block; max-width: 100%; cursor: zoom-out }
+.preview img { max-height: 80vh; object-fit: contain }

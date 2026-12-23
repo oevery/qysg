@@ -4,14 +4,17 @@
     "strict": true
   },
   "include": [
-    "source-kit/playground/**/*.ts",
+    "playground/src/**/*.ts",
+    "playground/**/*.tsx",
     "source-kit/src/types/**/*.ts",
     "source-kit/src/core/**/*.ts",
     "source-kit/src/app/**/*.ts",
     "source-kit/src/index.ts",
     "source-kit/src/ui/**/*.ts",
+    "source-kit/src/ui/**/*.tsx",
+    "sources/src/**/*.tsx",
     "source-kit/tests/types/**/*.ts",
-    "sources/src/*.ts",
+    "sources/src/**/*.ts",
     "sources/qysg.config.ts"
   ]
 }

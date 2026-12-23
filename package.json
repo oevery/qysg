@@ -20,19 +20,27 @@
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "prepare": "simple-git-hooks",
-    "typecheck:tools": "tsc -p tsconfig.node.json"
+    "typecheck:tools": "tsc -p tsconfig.node.json",
+    "dev": "vite playground",
+    "build:probe": "node playground/build.mjs",
+    "build:kit": "pnpm --filter @oevery/qysg-source-kit build",
+    "test:browser": "pnpm build:probe && vitest run --config vitest.browser.ts && node --test playground/tests/workbench.mjs"
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:lint",
     "@oevery/qysg-source-kit": "workspace:*",
     "@types/node": "catalog:development",
+    "@vitest/browser-playwright": "catalog:development",
     "esbuild": "catalog:runtime",
     "eslint": "catalog:lint",
     "happy-dom": "catalog:runtime",
     "lint-staged": "catalog:lint",
+    "playwright": "catalog:development",
+    "preact": "catalog:runtime",
     "simple-git-hooks": "catalog:lint",
     "tsx": "catalog:runtime",
     "typescript": "catalog:development",
+    "vite": "catalog:runtime",
     "vitest": "catalog:development"
   },
   "simple-git-hooks": {

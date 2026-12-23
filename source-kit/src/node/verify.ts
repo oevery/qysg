@@ -16,6 +16,7 @@ import { APP_OPERATIONS } from '../app/protocol.ts'
 import { percentEncodeGBK } from '../core/encoding.ts'
 import { SourceError } from '../core/errors.ts'
 import { SourceDefinitionError } from '../core/source-definition.ts'
+import { PageError } from '../vite/pages.ts'
 import { buildSources, SourceBuildError } from './build.ts'
 import { ProjectConfigError } from './config.ts'
 import { checkContentExpectation, EvidenceError, scenarioEvidence } from './evidence.ts'
@@ -27,7 +28,7 @@ import { loadScenario } from './samples.ts'
 interface Check {
   name: string
   status: 'passed' | 'failed' | 'skipped'
-  diagnostic?: { code: string, field?: string, replacement?: string }
+  diagnostic?: { code: string, field?: string, replacement?: string, sourceId?: string, page?: string }
   command?: string
   counts?: { passed: number, failed: number, skipped: number }
   details?: {
@@ -37,6 +38,7 @@ interface Check {
     code?: string
     test?: string
     phase?: string
+    pages?: { sourceId: string, page?: string, file?: string, code: string }[]
   }
 }
 
@@ -563,10 +565,33 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         status: 'failed',
         diagnostic: { code: 'build', field: 'artifacts' },
       }
-      if (options.details) {
-        const failure = error instanceof AggregateError
-          ? error.errors[0]
-          : error
+      const failures = error instanceof AggregateError
+        ? error.errors
+        : [error]
+      const pages = failures.flatMap((failure) => {
+        if (!(failure instanceof SourceBuildError && failure.cause instanceof PageError))
+          return []
+        const { sourceId, page, file, code } = failure.cause
+        return [
+          { sourceId, page, file, code },
+        ]
+      })
+      const current = pages.find(item => item.sourceId === id) ?? pages[0]
+      if (current) {
+        const { code, sourceId, page, file } = current
+        check.diagnostic = { code, sourceId, page, field: 'pages' }
+        if (options.details) {
+          check.details = {
+            file,
+            phase: code.startsWith('page.entry') || code.endsWith('invalid')
+              ? 'resolve'
+              : 'compile',
+            pages,
+          }
+        }
+      }
+      else if (options.details) {
+        const [failure] = failures
         if (failure instanceof SourceBuildError)
           check.details = { file: failure.file, phase: failure.phase }
         else if (failure instanceof ProjectConfigError)

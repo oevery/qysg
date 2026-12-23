@@ -21,6 +21,7 @@ export const sourceDefaultEntries = {
 const nonBlank = v.pipe(v.string('必须为非空字符串'), v.check(value => value.trim().length > 0, '必须为非空字符串'))
 
 export const sourceMetaSchema = v.pipe(objectInput, v.object({
+  pages: v.optional(v.record(v.string(), nonBlank)),
   id: nonBlank,
   name: nonBlank,
   url: nonBlank,

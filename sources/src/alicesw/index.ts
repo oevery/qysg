@@ -1,7 +1,5 @@
 import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
-import { createBook, createBookDetail, createChapter, defineSource, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
-import { action, bookIntro, chapterTag } from '@oevery/qysg-source-kit/ui'
-import { openComments } from './comments.ts'
+import { action, bookIntro, chapterTag, createBook, createBookDetail, createChapter, defineSource, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
 import { discoveryEntries, findTarget, pageSize } from './discovery.ts'
 import { readPage } from './reader.ts'
 import { baseUrl, originFor, routeActions } from './routes.ts'
@@ -138,12 +136,27 @@ async function bookId(ctx: SourceContext, origin: string, api: HttpClient, input
 
 interface ApiChapter { word_count?: number, published_at?: string, chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
 
+const pages = { settings: './pages/settings.tsx', comments: './pages/comments.tsx' } as const
+export type AliceContext = SourceContext<keyof typeof pages>
+
+function openComments(ctx: AliceContext, site: string, kind: 'chapter' | 'book', id: string, name?: string) {
+  const label = kind === 'chapter'
+    ? '章评'
+    : '书评'
+  return ctx.page.sheet('comments', {
+    url: site,
+    title: label,
+    input: { kind, id, name },
+  })
+}
+
 export default defineSource({
   id: 'alicesw',
   name: '爱丽丝书屋',
   url: baseUrl,
   cookieJar: false,
   enabledLogin: true,
+  pages,
   actions: {
     ...routeActions,
     async book(ctx, input) {

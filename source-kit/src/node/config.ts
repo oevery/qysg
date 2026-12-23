@@ -75,10 +75,10 @@ function normalizeConfig(config: unknown): ResolvedConfig {
   }
 }
 
-export async function loadProjectConfig(load: ScopedImport = tsImport): Promise<ResolvedConfig> {
+export async function loadProjectConfig(load: ScopedImport = tsImport, root = ROOT): Promise<ResolvedConfig> {
   let config: unknown
   try {
-    config = (await load(pathToFileURL(join(ROOT, 'qysg.config.ts')).href, import.meta.url)).default
+    config = (await load(pathToFileURL(join(root, 'qysg.config.ts')).href, import.meta.url)).default
   }
   catch (cause) {
     throw new ProjectConfigError('config.file', cause)
