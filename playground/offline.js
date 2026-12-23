@@ -62,30 +62,46 @@ window.offlineFetch = async (request, body) => {
     })
   }
   if (window.preview.id === 'alicesw' && url.pathname === '/api/v1/authors/rankings') {
-    const author = {
-      user_no: 42,
-      name: '青山',
-      value: 0.25,
-      rank: 1,
-      works: 2,
-      followers: 30,
-    }
+    const items = Array.from({
+      length: page === 1
+        ? 20
+        : 1,
+    }, (_, index) => {
+      const rank = (page - 1) * 20 + index + 1
+      return {
+        user_no: rank + 41,
+        name: rank === 1
+          ? '青山'
+          : `作者${rank}`,
+        value: url.searchParams.get('board') === 'praise'
+          ? 0.25
+          : 100 - rank,
+        rank,
+        works: 2,
+        followers: 30,
+      }
+    })
     return Response.json({
       data: {
-        items: [author],
-        has_more: false,
+        items,
+        has_more: page === 1,
       },
     })
   }
   if (window.preview.id === 'alicesw' && url.pathname.endsWith('/books')) {
-    const name = url.searchParams.has('author_id')
-      ? '青山作品'
+    const authorId = Number(url.searchParams.get('author_id'))
+    const author = authorId > 42
+      ? `作者${authorId - 41}`
+      : '青山'
+    const name = authorId
+      ? `${author}作品`
       : '云海来信'
+    const id = authorId * 100 + page
     const book = {
-      book_no: 700 + page,
-      id: page,
+      book_no: 700 + id,
+      id,
       title: name,
-      author_name: '青山',
+      author_name: author,
       synopsis: '少年在一封来信里读到了未来。',
       category: { name: '科幻' },
       status: url.searchParams.get('status') || 'published',

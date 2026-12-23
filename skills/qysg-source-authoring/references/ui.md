@@ -109,7 +109,9 @@ export default function Browse() {
 
 单选值从 `filters` 读取，多选组加 `multiple: true`，从 `selections` 读取数组。用 `onFilterOpen` 按需拉取标签，给多选组传 `options`、`loading`、`retry`。外部条件通过 `queryKey={[board, period]}` 触发重载。真实数量可通过 `total` 返回。
 
-用 `PageHeader` 组织标题、副标题和操作，`Segmented` 切换周期，`Tabs` 管理面板。带排名的书籍用 `BookCard` 的 `leading`，角标用 `badge`。作者等非书籍列表使用 `PagedList` 的 `load(page)`、`itemKey` 和 `renderItem`。仓内可参考 PO18 找书、AliceSW 作品榜和作者榜。
+用 `PageHeader` 组织标题、副标题和操作，`Tabs` 管理面板。周期随榜单变化时用 `useSelection(options, fallback)` 保留有效选择，将返回的 `control` 展开传给 `Segmented`。空组的 `control` 和 `value` 为 `undefined`，隐藏控件并按站点规则处理请求参数。带排名的书籍用 `BookCard` 的 `leading`，角标用 `badge`。
+
+作者等非书籍列表使用 `PagedList` 的 `load(page)`、`itemKey` 和 `renderItem`。`renderHeader` 可将 `refresh` 和 `loading` 传给 `PageHeader` 的 `onRefresh` 和 `loading`。用 `ListItem` 渲染行，外层用 `Drilldown` 包裹列表，通过子函数提供的 `open(item)` 进入 `detail(item)`，返回时恢复原列表和滚动位置。仓内可参考 PO18 找书、AliceSW 作品榜和作者榜。
 
 ## 按需加载评论
 

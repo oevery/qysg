@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import type { BookItem } from './books.tsx'
 import type { BrowseOptions } from './use-browse.ts'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { useSource } from '../context.tsx'
 import { BookList } from './books.tsx'
 import styles from './browse.module.css'
@@ -14,11 +14,21 @@ export function Page({ children }: { children: ComponentChildren }) {
   return <section>{children}</section>
 }
 
-export function PageHeader({ leading, title, subtitle, actions, children }: {
+function RefreshButton({ loading, onRefresh }: { loading?: boolean, onRefresh: () => void }) {
+  return (
+    <button type="button" class="qysg-link" disabled={loading} aria-label="刷新" onClick={() => onRefresh()}>
+      <span class={styles.refresh}>↻</span>
+    </button>
+  )
+}
+
+export function PageHeader({ leading, title, subtitle, actions, children, onRefresh, loading }: {
   leading?: ComponentChildren
   title?: ComponentChildren
   subtitle?: ComponentChildren
   actions?: ComponentChildren
+  onRefresh?: () => void
+  loading?: boolean
   children?: ComponentChildren
 }) {
   return (
@@ -30,10 +40,32 @@ export function PageHeader({ leading, title, subtitle, actions, children }: {
           {subtitle && <div class={styles.subtitle}>{subtitle}</div>}
         </div>
         {actions}
+        {onRefresh && <div class={styles.tools}><RefreshButton loading={loading} onRefresh={onRefresh} /></div>}
       </div>
       {children}
     </header>
   )
+}
+
+/** 选项变化时保留有效值，否则选默认项或首项。空组选中值为 undefined。 */
+export function useSelection(options: Record<string, string>, fallback?: string) {
+  const initial = fallback !== undefined && Object.hasOwn(options, fallback)
+    ? fallback
+    : Object.keys(options).at(0)
+  const [selected, setSelected] = useState(initial)
+  const value = selected !== undefined && Object.hasOwn(options, selected)
+    ? selected
+    : initial
+  useLayoutEffect(() => {
+    if (selected !== value)
+      setSelected(value)
+  }, [selected, value])
+  return {
+    value,
+    control: value === undefined
+      ? undefined
+      : { options, value, onChange: setSelected },
+  }
 }
 
 export function Segmented({ label, options, value, onChange }: {
@@ -62,7 +94,7 @@ export function BrowsePage<T extends BookItem>(options: BrowseOptions<T>) {
   const tools = visible && (
     <div class={styles.tools}>
       {options.actions}
-      {!options.hideRefresh && <button type="button" class="qysg-link" disabled={loading} aria-label="刷新" onClick={() => load(true)}><span class={styles.refresh}>↻</span></button>}
+      {!options.hideRefresh && <RefreshButton loading={loading} onRefresh={() => load(true)} />}
       {!options.fixedLayout && (
         <button type="button" class="qysg-link" aria-label={grid ? '切换列表' : '切换网格'} onClick={() => setGrid(!grid)}>
           <span class={grid ? styles.listIcon : styles.gridIcon} />

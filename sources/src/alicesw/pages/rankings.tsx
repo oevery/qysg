@@ -1,4 +1,4 @@
-import { BookCard, BrowsePage, PagedList, Segmented, useSource } from '@oevery/qysg-source-kit/ui'
+import { BookCard, BrowsePage, Drilldown, ListItem, PagedList, PageHeader, Segmented, useSelection, useSource } from '@oevery/qysg-source-kit/ui'
 import { useState } from 'preact/hooks'
 import { apiDefaults, data, validId } from '../books.ts'
 import { category, loadBooks } from './browse.tsx'
@@ -68,22 +68,15 @@ const authors = {
 
 function useBoard<K extends string>(options: Record<K, { label: string, periods: Record<string, string> }>, initial: NoInfer<K>, fallback: string) {
   const [key, setKey] = useState<K>(initial)
-  const [period, setPeriod] = useState(fallback)
-  const choices = options[key].periods
-  function changeBoard(id: string) {
-    const next = id as K
-    setKey(next)
-    if (!Object.hasOwn(options[next].periods, period))
-      setPeriod(fallback)
-  }
+  const period = useSelection(options[key].periods, fallback)
   const labels = Object.fromEntries(Object.keys(options).map(id => [id, options[id as K].label]))
   const controls = (
     <div class={styles.controls}>
-      <Segmented label="榜单" options={labels} value={key} onChange={changeBoard} />
-      {Object.keys(choices).length > 0 && <Segmented label="周期" options={choices} value={period} onChange={setPeriod} />}
+      <Segmented label="榜单" options={labels} value={key} onChange={id => setKey(id as K)} />
+      {period.control && <Segmented label="周期" {...period.control} />}
     </div>
   )
-  return { controls, key, period }
+  return { controls, key, period: period.value }
 }
 
 export function BookRankings({ origin }: { origin: string }) {
@@ -95,13 +88,11 @@ export function BookRankings({ origin }: { origin: string }) {
       <BrowsePage
         fixedLayout
         subtitle={board.description}
-        queryKey={[key, period]}
+        queryKey={[key, period ?? null]}
         filters={[category]}
         load={(ctx, query) => loadBooks(ctx, origin, query, {
           board: board.id,
-          period: key === 'words'
-            ? undefined
-            : period,
+          period,
         })}
         card={(book, actions) => <BookCard book={book} {...actions} leading={<strong class={styles.rank}>{book.rank}</strong>} />}
       />
@@ -120,8 +111,7 @@ interface Author {
 
 export function AuthorRankings({ origin }: { origin: string }) {
   const ctx = useSource()
-  const { key, controls, period } = useBoard(authors, 'praise', '30d')
-  const [selected, select] = useState<{ author: Author, scroll: number }>()
+  const { key, controls, period = '30d' } = useBoard(authors, 'praise', '30d')
   async function load(page: number) {
     const api = ctx.http.create(apiDefaults(origin))
     const response = await api('/authors/rankings', {
@@ -137,62 +127,44 @@ export function AuthorRankings({ origin }: { origin: string }) {
     return { items: result.items, hasMore: result.has_more }
   }
   return (
-    <>
-      <div hidden={!!selected}>
-        {controls}
-        <p class={styles.description}>{authors[key].description}</p>
-        <PagedList
-          queryKey={[key, period]}
-          load={load}
-          itemKey={author => String(author.user_no)}
-          empty="暂无作者"
-          renderItem={author => (
-            <button
-              class={styles.author}
-              type="button"
-              onClick={() => {
-                select({ author, scroll: window.scrollY })
-                window.scrollTo(0, 0)
-              }}
-            >
-              <strong class={styles.rank}>{author.rank}</strong>
-              <span>
-                {author.name}
-                <small>
-                  作品
-                  {author.works}
-                  {' '}
-                  · 粉丝
-                  {author.followers}
-                </small>
-              </span>
-              <strong>
-                {key === 'praise'
-                  ? `${(author.value * 100).toFixed(1)}%`
-                  : author.value}
-              </strong>
-            </button>
-          )}
+    <Drilldown<Author>
+      backLabel="返回作者榜"
+      detail={author => (
+        <BrowsePage
+          title={author.name}
+          load={(ctx, query) => loadBooks(ctx, origin, query, { author: author.user_no })}
         />
-      </div>
-      {selected && (
+      )}
+    >
+      {open => (
         <>
-          <button
-            type="button"
-            class="qysg-link"
-            onClick={() => {
-              select(undefined)
-              requestAnimationFrame(() => window.scrollTo(0, selected.scroll))
-            }}
-          >
-            ‹ 返回作者榜
-          </button>
-          <BrowsePage
-            title={selected.author.name}
-            load={(ctx, query) => loadBooks(ctx, origin, query, { author: selected.author.user_no })}
+          {controls}
+          <PagedList
+            queryKey={[key, period]}
+            load={load}
+            itemKey={author => String(author.user_no)}
+            empty="暂无作者"
+            renderHeader={({ refresh, loading }) => (
+              <PageHeader subtitle={authors[key].description} onRefresh={refresh} loading={loading} />
+            )}
+            renderItem={author => (
+              <ListItem
+                leading={<strong class={styles.rank}>{author.rank}</strong>}
+                title={author.name}
+                subtitle={`作品 ${author.works} · 粉丝 ${author.followers}`}
+                trailing={(
+                  <strong>
+                    {key === 'praise'
+                      ? `${(author.value * 100).toFixed(1)}%`
+                      : author.value}
+                  </strong>
+                )}
+                onClick={() => open(author)}
+              />
+            )}
           />
         </>
       )}
-    </>
+    </Drilldown>
   )
 }

@@ -141,7 +141,13 @@ export default function Browse() {
 
 外部条件用 `queryKey={[board, period]}` 表达，值改变会从第一页加载并保留仍有效的筛选。可用 `Segmented` 切换周期，用 `Tabs` 组织多个浏览页。页面支持 `title`、`subtitle` 和 `actions`，自定义 `header` 会接管整个标题栏。设置 `layout="grid"` 默认显示网格，`fixedLayout` 固定布局，`hideRefresh` 隐藏刷新。自定义页面可组合 `PageHeader`、`useBrowse`、`SearchBar`、`FilterSheet` 和 `BookList`。
 
-书籍扩展字段可通过 `BrowsePage<T>` 传到 `card(book, actions, index)`。卡片支持 `leading`、`badge`、`trailing`、`subtitle`、`meta` 和底部子元素。作者等其他类型用 `PagedList`，提供 `load(page)`、`itemKey(item)` 和 `renderItem(item, index)`，可通过 `queryKey` 切换列表。需要自绘列表时可用 `createPager` 创建分页器，用 `usePager(() => pager)` 获得加载函数，并传给 `ListStatus` 展示加载、空结果与重试。
+动态选项可用 `const period = useSelection(options, 'week')`，再用 `period.control && <Segmented label="周期" {...period.control} />` 渲染。选项变化时保留有效选择，失效时回到默认项或首项。空组的 `value` 和 `control` 均为 `undefined`。将 `period.value ?? null` 放入列表的 `queryKey`，由书源决定请求如何处理空组。
+
+书籍扩展字段可通过 `BrowsePage<T>` 传到 `card(book, actions, index)`。卡片支持 `leading`、`badge`、`trailing`、`subtitle`、`meta` 和底部子元素。
+
+作者等其他类型用 `PagedList`，提供 `load(page)`、`itemKey(item)` 和 `renderItem(item, index)`，可通过 `queryKey` 切换列表。`renderHeader` 接收去重后的已加载数 `count`、可选总数 `total`、加载状态 `loading` 和刷新函数 `refresh`。例如 `renderHeader={({ refresh, loading }) => <PageHeader title="作者榜" onRefresh={refresh} loading={loading} />}`。需要自绘列表时可用 `createPager` 创建分页器，用 `usePager(() => pager)` 获得加载函数，并传给 `ListStatus` 展示加载、空结果与重试。
+
+`ListItem` 支持 `leading`、`title`、`subtitle`、`trailing` 和子内容，传入 `onClick` 时整行成为按钮。`Drilldown<T>` 在同一页面内打开一层详情，保留原列表和滚动位置。例如在 `<Drilldown<Author> backLabel="返回作者榜" detail={author => <Works author={author} />}>` 中用 `open => …` 渲染列表，行内通过 `onClick={() => open(author)}` 打开书源定义的作品页。
 
 在 `BrowsePage` 上使用 `card={(book, actions) => <BookCard book={book} {...actions}><small>已收藏</small></BookCard>}` 添加进度或标签。`BookCard` 从 `@oevery/qysg-source-kit/ui` 导入。自绘卡片可直接调用 `actions.onOpen(book.bookUrl)`，配置了 `search.authorScope` 时可调用 `actions.onAuthor?.(book.author)`。列表动作和独立卡片的默认动作每页同时只打开一本书，调用较慢时显示提示，失败后允许重试。独立使用 `BookCard` 并传入自定义 `onOpen` 时，由回调负责互斥和失败反馈。
 

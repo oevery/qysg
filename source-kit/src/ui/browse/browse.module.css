@@ -69,6 +69,24 @@
 .toolbar > button[aria-haspopup] { max-width: 45% }
 .toolbar small { margin-left: auto; color: var(--qysg-text-muted); font-size: var(--qysg-font-caption) }
 .chevron { display: inline-block; width: 6px; height: 6px; margin: 0 3px 3px 8px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg) }
+.item {
+  display: flex;
+  width: 100%;
+  gap: var(--qysg-item-gap);
+  align-items: center;
+  padding: var(--qysg-book-padding) 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid var(--qysg-border);
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+button.item { cursor: pointer; appearance: none }
+button.item:active { background: var(--qysg-fill) }
+.itemText { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.itemText > .subtitle { display: block; margin-top: var(--qysg-inline-gap) }
 .books { border-top: 1px solid var(--qysg-border) }
 .book {
   position: relative;

@@ -1,5 +1,5 @@
 import { createBook } from '@oevery/qysg-source-kit'
-import { BookCard, BrowsePage, createPager, SourceProvider } from '@oevery/qysg-source-kit/ui'
+import { BookCard, BrowsePage, createPager, ListItem, PagedList, PageHeader, SourceProvider } from '@oevery/qysg-source-kit/ui'
 import { render } from 'preact'
 import { afterEach, expect, it, vi } from 'vitest'
 import { startPage } from '../../src/app/page.ts'
@@ -39,6 +39,50 @@ it('重试同一页、合并并发加载、刷新失败保留已有结果', asyn
   await pager.next()
   expect(pager.items).toEqual(['a'])
   expect(calls).toEqual([1, 2, 2, 1, 1])
+})
+
+it('通用列表刷新失败保留已加载项与总数，重试成功后替换列表', async () => {
+  const load = vi.fn()
+    .mockResolvedValueOnce({
+      items: ['甲', '甲'],
+      total: 3,
+      hasMore: true,
+    })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      items: ['乙'],
+      total: 1,
+      hasMore: false,
+    })
+  const root = document.createElement('main')
+  document.body.append(root)
+  render(
+    <PagedList<string>
+      load={load}
+      itemKey={item => item}
+      renderHeader={({ count, total, refresh, loading }) => (
+        <PageHeader subtitle={`${count}/${total}`} onRefresh={refresh} loading={loading} />
+      )}
+      renderItem={item => <ListItem title={item} />}
+    />,
+    root,
+  )
+  const refresh = root.querySelector<HTMLButtonElement>('[aria-label="刷新"]')!
+  expect(refresh.disabled).toBe(true)
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  refresh.click()
+  await vi.waitFor(() => expect(root.textContent).toContain('加载失败'))
+  expect(root.textContent).toContain('1/3')
+  expect(root.textContent).toContain('甲')
+  root.querySelector<HTMLButtonElement>('.qysg-more')!.click()
+  await vi.waitFor(() => expect(root.textContent).toContain('1/1'))
+  expect(root.textContent).toContain('乙')
+  expect(root.textContent).not.toContain('甲')
+  expect(load.mock.calls).toEqual([
+    [1],
+    [1],
+    [1],
+  ])
 })
 
 it('前台从原生 HTTP 解析文本，独立搜索忽略迟到响应并还原列表，点击只传书籍标识', async () => {
