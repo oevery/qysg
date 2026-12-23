@@ -36,10 +36,12 @@ document.querySelectorAll('[data-copy-link]').forEach((button) => {
       if (activeButton !== button)
         return
       input.hidden = false
+      input.after(status)
       status.classList.add('error')
       input.focus()
       input.select()
-      status.textContent = '无法自动复制，链接已选中，请手动复制。'
+      status.textContent = '无法自动复制，请手动复制上方链接。'
+      status.scrollIntoView({ block: 'nearest' })
       timer = setTimeout(reset, 6000)
     }
   })

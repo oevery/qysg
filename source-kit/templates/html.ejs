@@ -8,12 +8,11 @@
 </head>
 <body>
   <nav>
-    <strong>轻悦时光</strong>
+    <strong>轻悦时光<span>书源</span></strong>
     <a href="<%= cleanUrls ? '../' : '../index.html' %>" data-file="../index.html"><span aria-hidden="true">←</span> 书源列表</a>
   </nav>
   <main>
     <header>
-      <div class="folio" aria-hidden="true"><i></i><i></i><i></i></div>
       <h1><%= meta.name %></h1>
       <p>书源作者 · <%= meta.author %></p>
       <%- include('import-link.ejs', { label: meta.name, action: '复制书源链接', url: baseUrl + '/json/' + meta.id + '.json' }) %>

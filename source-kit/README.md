@@ -1,6 +1,19 @@
 # @oevery/qysg-source-kit
 
-用 TypeScript 定义轻悦时光书源，使用 `qysg` 生成骨架、回放响应并构建可导入的 HTML 和 JSON 订阅。
+用 TypeScript 编写轻悦时光书源。先实现一个搜索、目录或正文操作，用离线响应检查结果，再用 `qysg` 生成书源 HTML 和供 App 导入的 JSON 文件。
+
+[编写第一个书源](#安装与配置) · [自定义页面](#浏览页与独立页面) · [作者手册](#作者手册) · [安装 Agent Skill](#安装-agent-skill)
+
+## 可以做什么
+
+- **解析站点**　用同一个请求上下文处理 HTTP、会话和编码，从 HTML 或 JSON 提取书籍、章节和正文。
+- **接入轻悦时光**　为简介和章节添加动作，在发现菜单中放置分类、设置或独立页面入口。
+- **组合页面**　用 Preact 组合搜索、筛选、分页列表和评论。书源决定榜单与查询参数，组件负责分页、重试和返回时恢复列表位置。
+- **离线验证**　用 CLI 生成骨架、回放已保存的响应，并检查生成的 HTML 能否按 App 协议返回结果。
+
+下图展示了示例书源如何组合榜单、作者列表和作品页。截图使用离线演示数据。
+
+![从作品榜切换到作者榜，再打开作者作品](https://raw.githubusercontent.com/oevery/qysg/main/docs/assets/rankings.webp)
 
 ## 安装与配置
 
@@ -35,7 +48,7 @@ export default defineSource({
 
 ## 构建与离线验证
 
-运行 `pnpm exec qysg build`，在 `dist/html/demo.html` 查看书源页面，在 `dist/json/` 查看单源和合集订阅。构建会替换整个输出目录。
+运行 `pnpm exec qysg build`，在 `dist/html/demo.html` 查看书源页面，在 `dist/json/` 查看单源和合集的导入文件。构建会替换整个输出目录。
 
 要从空项目验证完整链路，按随包手册 `skills/qysg-source-authoring/references/getting-started.md` 的「跑通离线示例」复制测试与响应，运行回放和 `pnpm exec qysg source verify demo`。回放正文应为「第一章」。
 
@@ -51,7 +64,9 @@ export default defineSource({
 
 ## 浏览页与独立页面
 
-需要自定义界面时安装 `pnpm add preact@10`。主源通过 `pages: { browse: './browse.tsx' }` 声明模块，在动作中调用 `await ctx.page.open('browse', { title: '找书' })`。页面默认导出 Preact 组件。下面是 `src/browse.tsx` 的最小示例。
+需要自定义界面时运行 `pnpm add preact@10`。从上面的正文示例继续时，将 `enabledFind` 改为 `true`。在主源的 `pages` 中声明 `{ browse: './browse.tsx' }`，通过 `getDiscoveryEntries` 返回绑定命名动作的按钮，在动作中调用 `await ctx.page.open('browse', { title: '找书' })`。
+
+将下面的组件保存为 `src/browse.tsx`。示例在本地按书名搜索，接入站点时可将 `load` 换成分页请求。
 
 ```tsx
 import { createBook } from '@oevery/qysg-source-kit'
@@ -86,10 +101,4 @@ export default function Browse() {
 
 ```sh
 npx skills add ./node_modules/@oevery/qysg-source-kit/skills/qysg-source-authoring
-```
-
-维护仓库时也可以从 GitHub 安装 `main` 上的开发版 Skill。
-
-```sh
-npx skills add oevery/qysg --skill qysg-source-authoring
 ```

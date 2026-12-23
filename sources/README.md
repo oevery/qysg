@@ -2,11 +2,11 @@
 
 四个示例分别使用单文件入口 `sources/src/<id>.ts` 或目录入口 `sources/src/<id>/index.ts`，均通过 `@oevery/qysg-source-kit` 定义。想在自己的仓库开发书源，可从[核心包快速开始](../source-kit/README.md)入手。
 
-## 订阅与实现
+## 导入与实现
 
 将[书源合集](https://qysg.pages.dev/json/all.json)或单源 JSON 链接粘贴到轻悦时光的「书源管理 → 网络导入」。
 
-| 站点 | 能力与参考实现 | 单源订阅 |
+| 站点 | 能力与参考实现 | 单源导入链接 |
 | --- | --- | --- |
 | [爱丽丝书屋](https://www.alicesw.com) | [JSON API 与 WebView 正文](src/alicesw/index.ts)、[线路](src/alicesw/routes.ts)、[动态筛选](src/alicesw/pages/browse.tsx)、[榜单与作者作品](src/alicesw/pages/rankings.tsx)、[评论](src/alicesw/pages/comments.tsx) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
@@ -22,7 +22,7 @@
   - **交互**　简介中的作者、分类和去重标签可点击。简介书评和章末 SVG 章评[分别按需加载](src/alicesw/pages/comments.tsx)。
   - **缓存**　实例内最多缓存 256 对书号与内部 ID，发现入口在本地生成。缓存未命中时按书号请求，取消、预算和超时继续传播。
 - `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。`fqsk` 在动态正文中移除 `aria-hidden="true"` 子树，并检查已知的加载或受限页面，正常叙述中出现提示词仍可阅读。
-- `po18x` 沿用订阅标识，旧站书籍需重新搜索并换源。[找书](src/po18x/pages/browse.tsx)支持分类、字数和十种排序，书名与作者独立搜索，清空后恢复列表。原生搜索默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
+- `po18x` 沿用原书源标识，旧站书籍需重新搜索并换源。[找书](src/po18x/pages/browse.tsx)支持分类、字数和十种排序，书名与作者独立搜索，清空后恢复列表。原生搜索默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
 
 ## 维护示例
 
