@@ -37,6 +37,26 @@ export async function searchBooks(keyword: string) {
   await callNative('searchbook', keyword)
 }
 
+// 在独立 WebView 中同步执行，只从当前同源页面读取身份，不能引用外层变量。
+function requestSession(origin: string, tokenKey: string, method: string, url: string, headers: Record<string, string>, body: string | null) {
+  if (location.origin !== origin)
+    return ''
+  const token = localStorage.getItem(tokenKey)
+  if (!token)
+    return ''
+  const policy = document.createElement('meta')
+  policy.httpEquiv = 'Content-Security-Policy'
+  policy.content = 'connect-src \'self\''
+  document.head.appendChild(policy)
+  const xhr = new XMLHttpRequest()
+  xhr.open(method, url, false)
+  for (const name of Object.keys(headers))
+    xhr.setRequestHeader(name, headers[name])
+  xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+  xhr.send(body)
+  return JSON.stringify({ statusCode: xhr.status, data: xhr.responseText })
+}
+
 /** 严格 SDK 入口：原生调用失败直接拒绝，不伪装成正常空结果。 */
 export class AppBrowser {
   async sheet({ url, title, html }: SheetOptions) {
@@ -52,26 +72,18 @@ export class AppBrowser {
     const headers = { ...options.headers }
     if (options.contentType !== undefined)
       headers['content-type'] = options.contentType
-    // WebView 的同步脚本可直接返回字符串。凭据仅在实际加载的同源页面中读取。
-    const script = `${method === 'post'
+    const marker = method === 'post'
       ? SESSION_POST_SCRIPT
-      : SESSION_GET_SCRIPT}(() => {
-      if (location.origin !== ${JSON.stringify(origin)}) return '';
-      const token = localStorage.getItem(${JSON.stringify(session.tokenKey)});
-      if (!token) return '';
-      const headers = ${JSON.stringify(headers)};
-      const policy = document.createElement('meta');
-      policy.httpEquiv = 'Content-Security-Policy';
-      policy.content = "connect-src 'self'";
-      document.head.appendChild(policy);
-      const xhr = new XMLHttpRequest();
-      xhr.open(${JSON.stringify(method.toUpperCase())}, ${JSON.stringify(url)}, false);
-      for (const name of Object.keys(headers))
-        xhr.setRequestHeader(name, headers[name]);
-      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
-      xhr.send(${JSON.stringify(options.body ?? null)});
-      return JSON.stringify({statusCode: xhr.status, data: xhr.responseText});
-    })()`
+      : SESSION_GET_SCRIPT
+    const args = JSON.stringify([
+      origin,
+      session.tokenKey,
+      method.toUpperCase(),
+      url,
+      headers,
+      options.body ?? null,
+    ])
+    const script = `${marker}(${requestSession.toString()})(...${args})`
     const raw = await this.load({ url: page.href, script })
     if (!raw)
       return null

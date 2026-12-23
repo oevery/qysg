@@ -7,7 +7,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { basename, dirname, join, resolve } from 'node:path'
 import ejs from 'ejs'
 import { register } from 'tsx/esm/api'
-import { compileSource } from '../vite/compile.ts'
+import { compileImportPage, compileSource } from '../vite/compile.ts'
 import { loadProjectConfig } from './config.ts'
 import { checkSeeds, contains, importMeta, resolvePhysical } from './inputs.ts'
 import { KIT_ROOT, ROOT, SEEDS_DIR, SOURCES_DIR, TEMPLATES_DIR } from './paths.ts'
@@ -39,7 +39,7 @@ function indexEntry(meta: ResolvedMeta, { baseUrl, cleanUrls }: ResolvedConfig) 
   }
 }
 
-async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceDefinition, 'pages'>, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string }, seedFiles: ReadonlySet<string>) {
+async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceDefinition, 'pages'>, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string, pageScript: string }, seedFiles: ReadonlySet<string>) {
   const { code: sourceCode, inputs } = await compileSource(ROOT, sourceFile, meta, {
     author: meta.author,
     homepage: config.homepage,
@@ -54,11 +54,11 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceD
     baseUrl: config.baseUrl,
   }, {
     filename: join(TEMPLATES_DIR, 'html.ejs'),
+    rmWhitespace: true,
   })
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
-  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([
-    indexEntry(meta, config),
-  ], null, 2)}\n`)
+  const entry = indexEntry(meta, config)
+  writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([entry])}\n`)
   return { code: sourceCode, inputs }
 }
 
@@ -199,13 +199,15 @@ export async function buildSources(options: { outdir?: string } = {}) {
 
   const htmlTemplate = readFileSync(join(TEMPLATES_DIR, 'html.ejs'), 'utf8')
   const indexTemplate = readFileSync(join(TEMPLATES_DIR, 'index.ejs'), 'utf8')
-  const css = readFileSync(join(TEMPLATES_DIR, 'page.css'), 'utf8')
+  const { pageCss, pageScript, inputs: pageInputs } = await compileImportPage(TEMPLATES_DIR)
   const page = {
     buildTime: `${new Date().toLocaleString('zh-CN', { timeZone: config.timezone })} (${config.timezone})`,
-    pageCss: css.trim(),
+    pageCss,
+    pageScript,
   }
   // 编译器记录符号链接的目标，种子入口可能指向目录外。
   const seedFiles = new Set(entries.map(({ id }) => resolvePhysical(join(SEEDS_DIR, `${id}.ts`))))
+  checkSeeds(pageInputs, SEEDS_DIR, seedFiles)
   mkdirSync(dirname(outdir), { recursive: true })
   const workspace = mkdtempSync(join(dirname(outdir), `.${basename(outdir)}-build-`))
   const candidate = join(workspace, 'candidate')
@@ -230,10 +232,11 @@ export async function buildSources(options: { outdir?: string } = {}) {
     // 切换前保护编译输入和录制种子的真实路径。
     protectInputs(outdir, [
       ...seedFiles,
+      ...pageInputs,
       ...compiled.flatMap(result => result.inputs),
     ])
     const bundles = compiled.map(result => result.code)
-    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config)), null, 2)}\n`)
+    writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config)))}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
       ...page,
       metas,
@@ -243,6 +246,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
       baseUrl: config.baseUrl,
     }, {
       filename: join(TEMPLATES_DIR, 'index.ejs'),
+      rmWhitespace: true,
     }))
     try {
       validateArtifacts(candidate, metas, bundles, config)

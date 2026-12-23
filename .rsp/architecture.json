@@ -151,7 +151,7 @@
       "id": "vite",
       "parent": "kit-package",
       "title": "Vite 页面编译",
-      "description": "解析主源页面声明，生成开发热更新入口和交付内联脚本，收集构建输入。"
+      "description": "解析主源页面声明，生成开发热更新入口，统一编译压缩主源、独立页面及导入页公共资源，收集构建输入。"
     },
     {
       "id": "playground",
@@ -486,7 +486,7 @@
       "source": "build",
       "target": "vite",
       "type": "代码依赖",
-      "description": "构建服务编排主源和页面编译。",
+      "description": "构建服务编排主源和页面编译，每次完整构建复用一份导入页公共资源。",
       "label": "编译入口"
     },
     {

@@ -7,7 +7,7 @@ const nodeBuiltins = [
 
 export default antfu({
   ignores: [
-    'source-kit/templates/**/*',
+    'source-kit/templates/**/*.ejs',
     'sources/tests/fixtures/**/*',
     '**/dist/**',
     // App 导出会把 HTML 和文本示例标记为 JavaScript，保留导出原文。

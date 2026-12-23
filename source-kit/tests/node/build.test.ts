@@ -1,7 +1,8 @@
 // @vitest-environment node
 
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { previewSources } from '@oevery/qysg-source-kit/vite'
@@ -540,7 +541,7 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
     writeFileSync(join(project, 'tests/seeds/alpha.ts'), `export default { getBook: { bookUrl: 'https://private.example/not-for-release' } }`)
     const result = build(project)
     expect(result.status, result.log).toBe(0)
-    const single = JSON.parse(readFileSync(join(output, 'json', 'alpha.json'), 'utf8'))
+    const single = readFileSync(join(output, 'json', 'alpha.json'), 'utf8')
     const expected = {
       bookSourceUrl: metadata.url,
       bookSourceName: special,
@@ -552,8 +553,11 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
       login: true,
       html: 'https://reader.example/library/html/alpha',
     }
-    expect(single).toEqual([expected])
-    const all = JSON.parse(readFileSync(join(output, 'json', 'all.json'), 'utf8'))
+    const collection = readFileSync(join(output, 'json', 'all.json'), 'utf8')
+    expect(JSON.parse(single)).toEqual([expected])
+    const all = JSON.parse(collection)
+    expect(single.trim()).toBe(JSON.stringify([all[0]]))
+    expect(collection.trim()).toBe(JSON.stringify(all))
     expect(all).toHaveLength(2)
     expect(all[0]).toEqual(expected)
     expect(readdirSync(join(output, 'html')).sort()).toEqual(['alpha.html', 'beta.html'])
@@ -606,6 +610,9 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
     vi.useFakeTimers()
     try {
       dom.document.write(readFileSync(join(previousOutput, file), 'utf8'))
+      const css = dom.document.querySelector('style')!.textContent
+      expect(css).toContain('prefers-color-scheme')
+      expect(Buffer.byteLength(css)).toBeLessThan(statSync(new URL('../../templates/page.css', import.meta.url)).size)
       const inputs = [
         ...dom.document.querySelectorAll('input'),
       ]
@@ -622,6 +629,7 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
         },
       }
       const script = dom.document.querySelector('script[type="text/javascript"]')!.textContent
+      expect(Buffer.byteLength(script)).toBeLessThan(statSync(new URL('../../templates/copy-links.js', import.meta.url)).size)
       runInContext(script, createContext({
         document: dom.document,
         navigator,

@@ -343,15 +343,20 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         return runInNewContext(String(script), {
           location: new URL(String(url)),
           document,
+          getComputedStyle: document.defaultView.getComputedStyle.bind(document.defaultView),
         })
       }
       return null
     })
+    document.head.innerHTML = '<style>.ad { display: none } .noise { visibility: hidden }</style>'
     document.body.innerHTML = `<section data-chapter-id="1"><article data-reader-part="text">上一章</article></section>
-      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text"><p>目\u200B标</p><p><img src="/a.jpg"></p><p>下段</p></article>
+      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text">
+        <p>目\u200B标<span class="noise">干扰</span></p><p class="ad">广告</p>
+        <p><img src="/a.jpg"></p><p>下段</p></article>
       <aside>作者的话</aside><button aria-label="评论，2 条"></button></section>`
     const url = `${site}/read/52384192`
     const content = await page.scope.content(url, `${site}/books/766346?private=1`)
+    expect(content).not.toMatch(/广告|干扰|上一章/)
     const [, svg, options] = content.match(/^目标\r\n\r\n<img src="https:\/\/www\.alicesw\.homes\/a\.jpg" \/>\r\n\r\n下段\r\n<img src="data:image\/svg\+xml;base64,([^,]+),(\{.*\})" \/>$/)
     expect(atob(svg)).toContain('viewBox="0 0 820 46"')
     expect(atob(svg)).toContain(' 2</text>')
@@ -446,6 +451,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it('alicesw 身份和目录使用同源会话，搜索匿名，令牌过期后登录失效', async () => {
     const origin = recommended
     const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
+    const asyncRequests: string[] = []
     let token = 'test-session'
     const page = loadPage('alicesw')
     page.callHandler.mockImplementation(async (handler, ...args) => {
@@ -469,6 +475,10 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       if (handler !== 'webview')
         return null
       expect(args[0]).toBe(`${origin}/robots.txt`)
+      expect(String(args[1]).startsWith(SESSION_GET_SCRIPT)).toBe(true)
+      expect(runInNewContext(String(args[1]), {
+        location: { origin: 'https://other.example' },
+      })).toBe('')
       return runInNewContext(String(args[1]), {
         document: page.scope.document,
         location: { origin },
@@ -482,9 +492,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
           status = 200
           responseText = ''
           headers: Record<string, string> = {}
-          open(method: string, url: string) {
+          open(method: string, url: string, isAsync?: boolean) {
             this.path = new URL(url).pathname
             expect(method).toBe('GET')
+            if (isAsync !== false)
+              asyncRequests.push(this.path)
           }
 
           setRequestHeader(key: string, value: string) {
@@ -541,6 +553,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     await page.scope.search('明月', 1)
     token = 'expired'
     expect(await page.scope.login()).toBe(false)
+    expect(asyncRequests, 'WebView 会话请求必须使用同步 XHR').toEqual([])
     expect(events.map(({ channel, method, path }) => `${channel} ${method} ${path}`)).toEqual([
       'webview GET /api/v1/users/me',
       'webview GET /api/v1/books/17/chapters',

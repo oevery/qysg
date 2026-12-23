@@ -33,7 +33,7 @@
     <p class="copy-status" role="status" aria-live="polite"></p>
   </main>
   <footer>构建于 <%= buildTime %></footer>
-  <%- include('copy-links.ejs') %>
+  <script type="text/javascript"><%- pageScript %></script>
 <% if (meta.jquery) { -%>
 <script src="https://registry.npmmirror.com/jquery/3.7.1/files/dist/jquery.min.js"></script>
 <% } -%>

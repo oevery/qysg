@@ -86,7 +86,9 @@ async function replaySession(page: string, script: string, replay: ReturnType<ty
     method = ''
     url = ''
     headers: Record<string, string> = {}
-    open(method: string, url: string) {
+    open(method: string, url: string, isAsync?: boolean) {
+      if (isAsync !== false)
+        throw new Error('会话 POST 必须使用同步 XHR')
       this.method = method
       this.url = url
     }
