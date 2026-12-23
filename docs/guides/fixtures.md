@@ -1,5 +1,7 @@
 # 样本证据与正式回归
 
+本指南说明仓内样本格式、冻结步骤和各源覆盖范围。消费项目的回放命令和结果判读见[离线验证](../../skills/qysg-source-authoring/references/offline-verification.md)。
+
 从仓库根目录运行以下命令。只有已有材料无法覆盖新回归时，才需要生成 fixture。仅有页面文件时，可以先离线导入候选：
 
 ```sh

@@ -1,6 +1,6 @@
 # source-kit 运行时交互
 
-App 安装器和本地运行器执行同一份书源定义，分别注入原生桥接或回放 transport。下图分别说明 App 操作、缓存点击、Node 回放和平台就绪事件。包边界与依赖见 [RSP 架构模型](../.rsp/architecture.json)，失败与兼容语义见[设计契约](../.rsp/specs/design.md)。
+App 安装器和本地运行器执行同一份书源定义，分别注入原生桥接或回放 transport。下图分别说明 App 操作、缓存点击、Node 回放和平台就绪事件。包边界与依赖见 [RSP 架构模型](../.rsp/architecture.json)，失败与兼容语义见[运行时契约](../.rsp/specs/runtime.md)。
 
 ## App 操作交互
 
@@ -56,7 +56,9 @@ sequenceDiagram
 
 [页面清单](../source-kit/src/vite/pages.ts)从主源入口解析 `pages`。开发模式按页面名生成导入和热更新回调。[工作台](../playground/vite.config.ts)通过公开的 `/vite` 入口读取两个消费项目，按需编译选中书源。预览目录按书源报告入口错误，构建仍严格校验。回放从对应项目的 fixture 清单选取场景，在所属项目执行。模拟器调用主源动作，在浏览器边界替代原生 handler 和站点响应。
 
-[编译器](../source-kit/src/vite/compile.ts)按源把声明的 TSX 页面编译为一份独立脚本并内联样式。每次打开全屏或半屏时，[页面入口](../source-kit/src/ui/mount.tsx)将当前页面和独立运行时绑定。通过 `useSource()` 访问解析、缓存、请求和原生详情。主源持有操作注册和设置提交权。[评论页](../source-kit/src/ui/community.tsx)按需加载列表和回复。[设置入口](../source-kit/src/presentation/settings.ts)校验本次页面返回的草稿，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[展示与交互](../skills/qysg-source-authoring/references/ui.md)。
+[编译器](../source-kit/src/vite/compile.ts)按源把声明的 TSX 页面编译为一份独立脚本并内联样式。每次打开全屏或半屏时，[页面入口](../source-kit/src/ui/mount.tsx)将当前页面和独立运行时绑定。通过 `useSource()` 访问解析、缓存、请求和原生详情。主源持有操作注册和设置提交权。[评论页](../source-kit/src/ui/community.tsx)按需加载列表和回复。[设置入口](../source-kit/src/presentation/settings.ts)校验本次页面返回的草稿，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[独立页面](../skills/qysg-source-authoring/references/pages.md)和[控件、评论与设置](../skills/qysg-source-authoring/references/ui.md)。
+
+以 [AliceSW 发现页](../sources/src/alicesw/pages/discover.tsx)为例，主源动作传入线路和初始面板。作品榜使用 `BrowsePage`，作者榜通过 `PagedList` 渲染非书籍条目。选择作者后，`Drilldown` 在同一 WebView 显示作品列表，点击书籍时才调用原生详情。状态恢复与失败语义见[页面契约](../.rsp/specs/ui.md)。
 
 ## Node 离线回放
 

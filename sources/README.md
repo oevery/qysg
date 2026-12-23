@@ -6,11 +6,11 @@
 
 将[书源合集](https://qysg.pages.dev/json/all.json)或单源 JSON 链接粘贴到轻悦时光的「书源管理 → 网络导入」。
 
-| 站点 | 实现中的例子 | 单源订阅 |
+| 站点 | 能力与参考实现 | 单源订阅 |
 | --- | --- | --- |
-| [爱丽丝书屋](https://www.alicesw.com) | [JSON API、WebView 正文与评论](src/alicesw/index.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
+| [爱丽丝书屋](https://www.alicesw.com) | [JSON API 与 WebView 正文](src/alicesw/index.ts)、[线路](src/alicesw/routes.ts)、[动态筛选](src/alicesw/pages/browse.tsx)、[榜单与作者作品](src/alicesw/pages/rankings.tsx)、[评论](src/alicesw/pages/comments.tsx) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
-| [PO18文学](https://www.po18dd.com) | [书名与作者搜索、单页完整目录](src/po18x/index.ts) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
+| [PO18文学](https://www.po18dd.com) | [HTML 解析与单页目录](src/po18x/index.ts)、[标准浏览与独立搜索](src/po18x/pages/browse.tsx) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
 | [疯情书库](https://aabook.xyz) | [静态正文和两次请求的动态正文](src/fqsk.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |
 
 ### 站点回归约定
@@ -28,7 +28,7 @@
 
 单文件书源可直接放在 `src/<id>.ts`。需要多个业务模块时使用 `src/<id>/index.ts`，前台组件放在同级 `pages/`，由入口的 `pages` 声明相对路径。参考 [AliceSW 主源](src/alicesw/index.ts)与[前台页面](src/alicesw/pages/)。
 
-运行 `pnpm --silent source inspect alicesw --json` 核对操作和入口，运行 `pnpm dev` 选择该源。书源设置走主源提交，两源的发现页面、书评和章评使用[本地样本](../playground/offline.js)模拟站点响应。
+验证发现入口、设置提交、评论与页面切换见 [Playground 指南](../docs/guides/playground.md)。
 
 以下命令均从 **qysg 仓库根目录** 运行。例如，运行 `fqsk` 的回归用例：
 
@@ -53,7 +53,7 @@ pnpm --silent source replay sources/tests/fixtures/fqsk/info.scenario.json
 pnpm --silent source verify fqsk
 ```
 
-`replay` 默认输出摘要，可用 `--details` 查看解析结果。失败时从 `diagnostic.code`、`field` 和 `requestId` 找到对应响应。`verify` 汇总类型检查、目标测试、回放和隔离构建后的 App 检查。结果和退出码见[验证契约](../.rsp/specs/design.md#开发命令与验证)。各站点的独立断言和采集范围见[正式回归清单](../docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
+`replay` 默认输出摘要，可用 `--details` 查看解析结果。失败时从 `diagnostic.code`、`field` 和 `requestId` 找到对应响应。`verify` 汇总类型检查、目标测试、回放和隔离构建后的 App 检查。结果和退出码见[验证契约](../.rsp/specs/tooling.md#验证结果)。各站点的独立断言和采集范围见[正式回归清单](../docs/guides/fixtures.md#正式真实-fixture-与默认回归)。
 
 运行 `pnpm build` 后，可直接打开 `dist/index.html` 预览。示例在 `qysg.pages.dev` 启用 `cleanUrls`，让 App 直接加载 `/html/69xku` 等无后缀地址。
 

@@ -13,4 +13,4 @@
 | 页面怎样注册、预览和热更新？ | [页面清单](source-kit/src/vite/pages.ts) · [开发服务](playground/vite.config.ts) · [模拟器](playground/preview.html) · [离线响应](playground/offline.js) |
 | 在哪里改某个站点或部署地址？ | [书源开发 Skill](skills/qysg-source-authoring/SKILL.md) · [示例源](sources/src/) · [项目配置](sources/qysg.config.ts) · [示例测试与 fixture](sources/tests/) |
 
-公共行为与失败语义以 [RSP 设计契约](.rsp/specs/design.md)为准。查组件依赖可读 [RSP 架构模型](.rsp/architecture.json)，追踪 App 调用、Node 回放或平台就绪事件可读[交互图](docs/architecture.md)。
+[项目设计](.rsp/specs/design.md)界定 App 能力。按问题查阅[运行时与失败语义](.rsp/specs/runtime.md)、[展示与页面](.rsp/specs/ui.md)或[验证与构建](.rsp/specs/tooling.md)。查组件依赖可读 [RSP 架构模型](.rsp/architecture.json)，追踪 App 调用、Node 回放或平台就绪事件可读[交互图](docs/architecture.md)。

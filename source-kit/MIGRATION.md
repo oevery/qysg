@@ -1,16 +1,23 @@
 # source-kit 迁移指南
 
+按项目正在使用的接口选择章节。已发布的 0.1 项目先读 [0.2 迁移](#从-source-kit-01-迁移到-02)。跟随仓库开发版的项目只需核对用过的中间接口。
+
 ## 开发版发现与 UI 变更
+
+### 原生展示与发现
 
 根入口的 `findGroup` 已移除。将元组分组改为 `find.group('分类', [find.list('全部', '/all')])`。
 
-本次开发版调整了公共入口。普通源从根入口导入 `bookIntro`、`action`、`chapterTag`、`chapterComments`、`commentBubble`、格式化函数和 `openSettings`。独立页面项目安装 `preact@10` 并按 [浏览页示例](README.md#浏览页与独立页面)配置 TSX。
+普通源从根入口导入 `bookIntro`、`action`、`chapterTag`、`chapterComments`、`commentBubble`、格式化函数和 `openSettings`。
+
+### 独立页面与 Preact
+
+独立页面项目安装 `preact@10` 并按 [浏览页示例](README.md#浏览页与独立页面)配置 TSX。
 
 | 旧调用 | 迁移操作 |
 | --- | --- |
 | `pages/<id>.ts` 和 `openPage(ctx, options)` | 在主源 `pages` 中声明 TSX 相对路径，调用 `ctx.page.open(name, options)` |
 | `PageEntry`、`mountLibrary`、`libraryPage` | 默认导出 Preact 函数，使用 `BrowsePage` 与 `useSource()` |
-| `LibraryPage`、`useLibrary`、`LibraryOptions`、`LibraryQuery`、`LibraryBook` | 改用 `BrowsePage`、`useBrowse`、`BrowseOptions`、`BrowseQuery`、`BookItem`。模板的 `grid` 改为 `layout="grid"`，搜索栏与筛选组件接收 `browse`。默认历史键为 `qysg.browse.history` |
 | `ctx.openBook`、`ctx.searchBooks` | 页面使用 `ctx.app.openBook`、`ctx.app.searchBooks` |
 | HTML 片段、脚本、`tabs` | 改用 JSX、事件属性与 `Tabs`，文本直接放入 JSX |
 | `communityPage` | 在 TSX 中组合 `Tabs`、`CommunityPage`，通过 `load` 传入加载器 |
@@ -19,6 +26,10 @@
 | 表单、确认框、折叠内容和加载状态 | 使用原生 JSX 表单、`dialog`、`details`，自定义加载区使用 `qysg-skeleton`，空态和重试可交给 `BrowsePage` |
 | `bookCard.extra` | 将额外内容放进 `<BookCard book={book} {...actions}>`，通过 `card(book, actions)` 复用详情和作者搜索 |
 | 主题色、深色主题色、圆角和密度 | 在页面 CSS 中按主题覆盖 `--qysg-accent`、`--qysg-control-radius`、`--qysg-control-height` 和间距变量 |
+
+### 浏览组件改名
+
+`LibraryPage`、`useLibrary`、`LibraryOptions`、`LibraryQuery`、`LibraryBook` 改用 `BrowsePage`、`useBrowse`、`BrowseOptions`、`BrowseQuery`、`BookItem`。模板的 `grid` 改为 `layout="grid"`，搜索栏与筛选组件接收 `browse`。默认历史键为 `qysg.browse.history`。
 
 仓内运行 `pnpm dev`，从「轻悦 UI 探测 V5」的「组件预览」查看上述用法。切回目标书源后，用「最终产物」复查同一页面和主源动作。
 
@@ -36,7 +47,7 @@ import { defineConfig } from '@oevery/qysg-source-kit'
 export default defineConfig({
   baseUrl: 'https://reader.example.invalid',
   homepage: 'https://author.example.invalid',
-  sourceDefaults: { author: '示例作者', enabledFind: false },
+  sourceDefaults: { author: '示例作者' },
 })
 ```
 
@@ -62,7 +73,7 @@ export default defineConfig({
 
 将 `ctx.fetchPage(url, 'info')` 改为 `ctx.fetchPage(url, { debugType: 'info' })`。页面请求默认 GET，提交 `body`、`form` 或 `json` 时设置 `method: 'POST'`。已有的小写 `get` 和 `post` 仍可用。
 
-登录入口用 `{ kind: 'webview', url }`、`{ kind: 'form', fields }` 或 `null`。发现项使用 `kind: 'group' | 'list' | 'script' | 'webview'`，标题与列表可用 `find.group` 组合。
+登录入口用 `{ kind: 'webview', url }`、`{ kind: 'form', fields }` 或 `null`。发现菜单改用根入口的 `find` 构造，控件及列表接入见[作者手册](README.md#作者手册)中的 `references/presentation.md`。
 
 将 `src/demo.ts` 内的 `testSeeds` 移到 `tests/seeds/demo.ts` 的默认导出。把原来的 `content: 'https://example.invalid/chapter/1'` 改为具名输入。
 
@@ -93,4 +104,4 @@ pnpm exec qysg source verify demo
 pnpm exec qysg build
 ```
 
-升级后按 [README](README.md#安装与配置) 从新安装的包获取同版本 Skill。浏览器、登录存储和 Cookie 等原生能力依赖 App 服务，离线测试可用 `createRuntime` 注入替身。随包的 `skills/qysg-source-authoring/references/getting-started.md` 说明了各能力的用法。
+升级后按 [README](README.md#安装-agent-skill) 从新安装的包获取同版本 Skill。浏览器、登录存储和 Cookie 等原生能力依赖 App 服务，离线测试可用 `createRuntime` 注入替身。

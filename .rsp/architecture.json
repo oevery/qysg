@@ -28,7 +28,7 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui 提供 Preact 组件和独立 WebView 页面。浏览页、评论与设置复用主题和控件，BrowsePage 管理查询、历史、筛选与书籍详情操作，和 PagedList 共用分页及加载反馈，Select 复用 Sheet 的弹层和滚动区，评论和自定义页面共享只读 Rating。"
+      "description": "source-kit/src/ui 提供独立页面与 Preact 组件。BrowsePage 与 PagedList 共享分页和加载反馈。ListItem 负责通用行，Drilldown 保留父列表并恢复滚动，useSelection 管理动态选项。浏览、评论和设置共用主题、控件与反馈。"
     },
     {
       "id": "sources",
@@ -478,7 +478,7 @@
       "source": "ui",
       "target": "presentation",
       "type": "代码依赖",
-      "description": "书库和设置页复用展示格式和字段校验。",
+      "description": "浏览页和设置页复用展示格式和字段校验。",
       "label": "复用规则"
     },
     {
@@ -913,7 +913,7 @@
     },
     {
       "node": "ui",
-      "file": "skills/qysg-source-authoring/references/ui.md"
+      "file": ".rsp/specs/ui.md"
     },
     {
       "node": "types",
@@ -924,7 +924,7 @@
     },
     {
       "node": "source-kit",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/runtime.md",
       "headings": [
         "Contracts",
         "编码与站点解析"
@@ -932,7 +932,7 @@
     },
     {
       "node": "sources",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/runtime.md",
       "headings": [
         "Contracts",
         "源定义与 App 出口"
@@ -940,7 +940,7 @@
     },
     {
       "node": "app",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/runtime.md",
       "headings": [
         "Contracts",
         "源定义与 App 出口"
@@ -953,7 +953,7 @@
     },
     {
       "node": "cli",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "开发命令与验证"
@@ -961,7 +961,7 @@
     },
     {
       "node": "run",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "本地执行与回放"
@@ -969,7 +969,7 @@
     },
     {
       "node": "evidence",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "样本与证据"
@@ -977,7 +977,7 @@
     },
     {
       "node": "verify",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "开发命令与验证"
@@ -989,7 +989,7 @@
     },
     {
       "node": "build",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "构建与输出"
@@ -1004,7 +1004,7 @@
     },
     {
       "node": "artifacts",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "构建与输出"
@@ -1059,15 +1059,11 @@
     },
     {
       "node": "playground",
-      "file": "README.md",
-      "headings": [
-        "开发本仓库",
-        "调试页面"
-      ]
+      "file": "docs/guides/playground.md"
     },
     {
       "node": "vite",
-      "file": ".rsp/specs/design.md",
+      "file": ".rsp/specs/tooling.md",
       "headings": [
         "Contracts",
         "构建与输出"
@@ -1075,7 +1071,19 @@
     },
     {
       "node": "presentation",
-      "file": "skills/qysg-source-authoring/references/ui.md"
+      "file": "skills/qysg-source-authoring/references/presentation.md"
+    },
+    {
+      "node": "ui",
+      "file": "skills/qysg-source-authoring/references/browse.md"
+    },
+    {
+      "node": "presentation",
+      "file": ".rsp/specs/ui.md",
+      "headings": [
+        "Contracts",
+        "原生展示与发现"
+      ]
     }
   ]
 }

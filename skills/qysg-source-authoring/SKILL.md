@@ -13,7 +13,11 @@ description: 使用 @oevery/qysg-source-kit 开发、修复和验证轻悦时光
 | --- | --- |
 | 配置项目、生成骨架、跑通示例 | [作者入门](references/getting-started.md) |
 | 请求、登录态、表单、编码 | [HTTP 与会话](references/http.md) |
-| 简介、目录副标题、正文点击、Preact 浏览页、评论、半屏与设置 | [展示与交互](references/ui.md) |
+| 搜索、详情、目录、正文、图片和分页解析 | [内容解析](references/parsing.md) |
+| 原生简介、目录标签、正文按钮、发现菜单与设置键 | [原生展示](references/presentation.md) |
+| 注册 Preact 页面、传入数据、打开全屏或半屏 | [独立页面](references/pages.md) |
+| 找书、筛选、排行榜、作者作品和列表返回 | [浏览与列表](references/browse.md) |
+| 主题、表单、弹层、评论和网页设置 | [通用组件](references/ui.md) |
 | 回放请求、导入页面、冻结样本、排查验证失败 | [离线验证](references/offline-verification.md) |
 
 ## 实现与验证
@@ -27,4 +31,4 @@ description: 使用 @oevery/qysg-source-kit 开发、修复和验证轻悦时光
 
 ## qysg 仓内开发
 
-从仓库根目录运行时，书源、测试和场景路径加 `sources/` 前缀，`pnpm exec qysg source …` 改用 `pnpm --silent source …`。站点示例见 `sources/README.md`。原始材料放在 `sources/tests/fixtures/imports/`，采样和冻结见 `docs/guides/sampling.md` 与 `docs/guides/fixtures.md`。
+从仓库根目录运行时，书源、测试和场景路径加 `sources/` 前缀，`pnpm exec qysg source …` 改用 `pnpm --silent source …`。站点示例见 `sources/README.md`。页面调试见 `docs/guides/playground.md`。原始材料放在 `sources/tests/fixtures/imports/`，采样和冻结见 `docs/guides/sampling.md` 与 `docs/guides/fixtures.md`。

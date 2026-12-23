@@ -1,0 +1,56 @@
+# 独立页面
+
+主源负责向 App 注册操作和命名动作。全屏浏览用 `ctx.page.open`，阅读时打开评论用 `ctx.page.sheet`。两者都按页面名加载独立的 Preact 组件。原生菜单的构造见[原生展示](presentation.md)。
+
+## 注册页面
+
+普通源只需要 SDK 根入口。开发页面时安装 `preact@10`，在 TypeScript 配置里使用 `jsx: "react-jsx"`、`jsxImportSource: "preact"`，包含 `src/**/*.tsx`。主源只登记相对路径，避免 Node 导入书源时加载样式和页面。
+
+在 `src/demo.ts` 注册以下两个页面，并分别创建 [browse.tsx](browse.md#带筛选的浏览页) 和 [comments.tsx](ui.md#按需加载评论)。只使用浏览页时，删除 `comments` 路径和同名动作。
+
+```ts
+import { action, defineSource, find } from '@oevery/qysg-source-kit'
+
+export default defineSource({
+  id: 'demo',
+  name: '示例',
+  url: 'https://example.org',
+  enabledFind: true,
+  pages: { browse: './browse.tsx', comments: './comments.tsx' },
+  operations: {
+    async getDiscoveryEntries() {
+      return [
+        find.button('浏览', action('browse'))
+      ]
+    },
+  },
+  actions: {
+    async browse(ctx) {
+      await ctx.page.open('browse', { title: '浏览' })
+    },
+    async comments(ctx, id) {
+      if (/^\d+$/.test(id)) {
+        await ctx.page.sheet('comments', {
+          url: 'https://example.org',
+          title: '章评',
+          input: { id }
+        })
+      }
+    },
+  },
+})
+```
+
+多文件源使用 `src/<id>/index.ts`，前台模块放入同级 `pages/`。在主源定义 `const pages = { comments: './pages/comments.tsx' } as const` 并传给 `defineSource`。提取动作时使用 `SourceContext<keyof typeof pages>`，让跨文件调用也能检查名称。
+
+## 传入数据与共享请求
+
+`qysg build` 在内存中编译页面和主源。两端可导入同一份查询函数，运行时通过源内缓存共享持久化数据。页面通过 `useSource().input` 取得可序列化输入，使用前按实际结构校验。半屏用 `ctx.page.sheet(name, { url, title, input })` 指定原点。
+
+页面使用 `useSource()` 获取 `http`、`cache`、`fetchPage`、`requestPage`、`parsePage`、`parseJson`、`require` 和 `app`。通过 `app.openBook(bookUrl)` 请求原生详情，`app.searchBooks(keyword)` 打开原生搜索。处理调用失败，入架状态以 App 为准。站点文本用 JSX 文本节点，避免注入可执行脚本。
+
+页面模块默认导出函数组件。共用请求函数可以只接收所需的上下文字段，例如 `Pick<SourceContext, 'http' | 'parseJson' | 'require'>`。主源和页面各有自己的 DOM 与内存实例，依赖站点线路的页面可由主源通过 `input` 显式传入已选原点。设置保存交给[主源提交](ui.md#发现设置页)。
+
+## 验证
+
+在项目根目录运行 `pnpm exec qysg source inspect demo --json`，确认页面路径和动作。执行 `pnpm exec qysg build` 检查脚本与样式能否内联。具备测试和场景后，按[离线验证](offline-verification.md)检查生成的 HTML。用目标 App 验收原生回传、键盘、详情打开和返回。

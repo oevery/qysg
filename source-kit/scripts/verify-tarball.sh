@@ -16,9 +16,21 @@ for obsolete in dist/source-kit dist/ui.js dist/ui.d.ts; do
     exit 1
   fi
 done
-for manual in SKILL.md references/getting-started.md references/http.md references/ui.md references/offline-verification.md; do
-  test -s "$skill/$manual" || { echo "Missing packed skill file: $skill/$manual" >&2; exit 1; }
-done
+# Skill 入口与随包手册互相核对，避免在脚本中维护第二份目录。
+node --input-type=module - "$skill" <<'JS'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const root = process.argv[2]
+const index = readFileSync(join(root, 'SKILL.md'), 'utf8')
+const links = Array.from(index.matchAll(/\]\(references\/([\w.-]+\.md)(?:#[^)]*)?\)/g), match => match[1])
+const manuals = readdirSync(join(root, 'references')).filter(name => name.endsWith('.md'))
+assert.ok(manuals.length, 'Missing packed skill manuals')
+assert.deepEqual(new Set(links), new Set(manuals), 'SKILL.md and packed manuals differ')
+for (const name of manuals)
+  assert.ok(readFileSync(join(root, 'references', name), 'utf8').trim(), name)
+JS
 node --input-type=module -e "
   import { defineConfig, defineSource } from '@oevery/qysg-source-kit'
   import { chapterTag, openSettings } from '@oevery/qysg-source-kit'
