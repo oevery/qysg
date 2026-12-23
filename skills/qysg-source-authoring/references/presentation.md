@@ -1,6 +1,6 @@
 # 原生展示与发现
 
-原生阅读页和发现菜单使用 `@oevery/qysg-source-kit` 根入口。分类直达书单用 `find.list`，读者需要联动筛选、排行榜或自定义布局时，用 `find.button` 触发[独立页面](pages.md)。
+原生阅读页和发现菜单使用 `@oevery/qysg-source-kit` 根入口。分类直达书单用 `find.list`，联动筛选和排行榜可通过 `find.webview` 配合 `ctx.page.url` 直开[独立页面](pages.md)。需要执行主源动作时用 `find.button`。
 
 ## 简介与目录
 

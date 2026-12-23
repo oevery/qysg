@@ -1,6 +1,6 @@
 # 独立页面
 
-主源负责向 App 注册操作和命名动作。全屏浏览用 `ctx.page.open`，阅读时打开评论用 `ctx.page.sheet`。两者都按页面名加载独立的 Preact 组件。原生菜单的构造见[原生展示](presentation.md)。
+主源负责向 App 注册操作和命名动作。发现菜单直开用 `ctx.page.url`，需要等待全屏页面返回时用 `ctx.page.open`，阅读时打开评论用 `ctx.page.sheet`。三者都按页面名加载独立的 Preact 组件。原生菜单的构造见[原生展示](presentation.md)。
 
 ## 注册页面
 
@@ -9,7 +9,7 @@
 在 `src/demo.ts` 注册以下两个页面，并分别创建 [browse.tsx](browse.md#带筛选的浏览页) 和 [comments.tsx](ui.md#按需加载评论)。只使用浏览页时，删除 `comments` 路径和同名动作。
 
 ```ts
-import { action, defineSource, find } from '@oevery/qysg-source-kit'
+import { defineSource, find } from '@oevery/qysg-source-kit'
 
 export default defineSource({
   id: 'demo',
@@ -18,16 +18,13 @@ export default defineSource({
   enabledFind: true,
   pages: { browse: './browse.tsx', comments: './comments.tsx' },
   operations: {
-    async getDiscoveryEntries() {
+    async getDiscoveryEntries(ctx) {
       return [
-        find.button('浏览', action('browse'))
+        find.webview('浏览', ctx.page.url('browse', { title: '浏览' }))
       ]
     },
   },
   actions: {
-    async browse(ctx) {
-      await ctx.page.open('browse', { title: '浏览' })
-    },
     async comments(ctx, id) {
       if (/^\d+$/.test(id)) {
         await ctx.page.sheet('comments', {
@@ -44,6 +41,8 @@ export default defineSource({
 多文件源使用 `src/<id>/index.ts`，前台模块放入同级 `pages/`。在主源定义 `const pages = { comments: './pages/comments.tsx' } as const` 并传给 `defineSource`。提取动作时使用 `SourceContext<keyof typeof pages>`，让跨文件调用也能检查名称。
 
 ## 传入数据与共享请求
+
+`ctx.page.url` 同步返回完整的 Base64 HTML 地址。每个入口都会携带一份页面，适合传入初始标签等公开数据。App 可能复用旧菜单，线路等可变设置可在页面打开后通过源内缓存读取。Node 测试需要向 `createRuntime` 注入 `renderPage`，也可在构建后的 App 入口验证直开地址。
 
 `qysg build` 在内存中编译页面和主源。两端可导入同一份查询函数，运行时通过源内缓存共享持久化数据。页面通过 `useSource().input` 取得可序列化输入，使用前按实际结构校验。半屏用 `ctx.page.sheet(name, { url, title, input })` 指定原点。
 

@@ -29,7 +29,9 @@ macOS 轻悦时光 2.2.1213（294）探测确认控件显示及动作即时读�
 
 ### 独立页面
 
-- [独立页面](../../source-kit/src/app/page.ts)通过 `ctx.page.open` 或 `ctx.page.sheet` 打开。前台 `useSource()` 读取 JSON 输入及 `app.openBook`、`app.searchBooks`。前台复用请求、解析、源内缓存及原生桥接，独立创建 DOM 解析文档和内存。只有主源注册操作与发送 `CookieJar`。`openBook` 对应 `addbook(bookUrl)`，其返回值无法证明入架。`searchBooks` 对应 `searchbook(keyword)`。
+- 已注册页面可用 `ctx.page.url(name, options)` 同步生成 UTF-8 Base64 HTML data URL，交给 `find.webview` 由 App 直开。菜单可被缓存，爱丽丝三个入口只传初始标签，打开时读取线路。Node 未注入页面渲染器时生成 URL 报 `unsupported`，爱丽丝保留原有动作入口。
+- 全屏回传用 `ctx.page.open`，半屏用 `ctx.page.sheet`。[独立页面](../../source-kit/src/app/page.ts)前台 `useSource()` 读取 JSON 输入及 `app.openBook`、`app.searchBooks`。前台复用请求、解析、源内缓存及原生桥接，独立创建 DOM 解析文档和内存。只有主源注册操作与发送 `CookieJar`。`openBook` 对应 `addbook(bookUrl)`，其返回值无法证明入架。`searchBooks` 对应 `searchbook(keyword)`。
+- App 导航栏下的网页顶部使用组件间距，吸顶搜索筛选栏仅偏移外层标签栏高度。页面保留左右和底部安全区。
 - 页面通过 `theme.mode` 选择明暗或跟随系统。浏览页、设置、评论和工作台复用一套 `--qysg-*` 样式变量和原生控件类。页面可按容器覆盖变量。书籍整行打开详情，作者搜索独立触发。
 
 ### 控件与面板

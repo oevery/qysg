@@ -1,17 +1,32 @@
 import type { HttpClient, SourceContext } from '@oevery/qysg-source-kit'
-import { action, find, resolvePagination, withQuery } from '@oevery/qysg-source-kit'
+import type { AliceContext } from './index.ts'
+import { action, find, resolvePagination, SourceError, withQuery } from '@oevery/qysg-source-kit'
 import { baseUrl, categories, pageSize } from './books.ts'
 import { routeEntries } from './routes.ts'
 
-export async function discoveryEntries(ctx: SourceContext, api: HttpClient) {
+export async function discoveryEntries(ctx: AliceContext, api: HttpClient) {
+  function page(title: string, tab: string) {
+    try {
+      return find.webview(title, ctx.page.url('discover', {
+        title,
+        input: { tab },
+      }))
+    }
+    catch (error) {
+      // 未编译页面的 Node 回放保留原有菜单动作。
+      if (error instanceof SourceError && error.code === 'unsupported' && error.context.field === 'page')
+        return find.button(title, action('discover', tab))
+      throw error
+    }
+  }
   const list = (title: string, path: string) => find.list(title, api.url(path, { page: '{{page}}', page_size: pageSize }))
   const latest = '/books?sort_by=last_chapter_at&sort_order=desc'
   return [
     ...find.group('发现', [
       ...await routeEntries(ctx),
-      find.button('找书', action('discover', 'browse')),
-      find.button('作品榜', action('discover', 'books')),
-      find.button('作者榜', action('discover', 'authors')),
+      page('找书', 'browse'),
+      page('作品榜', 'books'),
+      page('作者榜', 'authors'),
     ]),
     ...find.group('快捷访问', [
       list('热度周榜', '/operations/blocks/18/books?period=week'),

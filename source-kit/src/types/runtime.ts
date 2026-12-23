@@ -137,6 +137,9 @@ export interface SourceContext<PageName extends string = string> {
   /** 已声明的独立页面。 */
   page: {
     // 方法签名允许已声明页面的上下文传给通用 SourceContext 助手，运行时再核对页面表。
+    /** 生成独立页面的 Base64 data URL，可交给 find.webview 直开。 */
+    // eslint-disable-next-line ts/method-signature-style
+    url(name: PageName, options: PageRequest): string
     // eslint-disable-next-line ts/method-signature-style
     open(name: PageName, options: PageRequest): ReturnType<BrowserService['startHtml']>
     // eslint-disable-next-line ts/method-signature-style

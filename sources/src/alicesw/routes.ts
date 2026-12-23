@@ -35,7 +35,7 @@ function customOrigin(address: string) {
   }
 }
 
-async function selection(ctx: SourceContext) {
+async function selection(ctx: Pick<SourceContext, 'cache' | 'require'>) {
   try {
     const { route, address } = await settings.read(ctx)
     const custom = customOrigin(address)
@@ -51,7 +51,7 @@ async function selection(ctx: SourceContext) {
   }
 }
 
-export async function originFor(ctx: SourceContext) {
+export async function originFor(ctx: Pick<SourceContext, 'cache' | 'require' | 'notify'>) {
   const { origin } = await selection(ctx)
   if (!origin) {
     ctx.notify(invalidAddress)

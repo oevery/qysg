@@ -1,13 +1,22 @@
 import { Tabs, useSource } from '@oevery/qysg-source-kit/ui'
+import { useEffect, useState } from 'preact/hooks'
+import { originFor } from '../routes.ts'
 import { Browse } from './browse.tsx'
 import { AuthorRankings, BookRankings } from './rankings.tsx'
 
 export default function Discover() {
-  const { input } = useSource()
-  if (!input || typeof input !== 'object' || !('origin' in input) || typeof input.origin !== 'string' || !/^https:\/\/[^/?#@\s\\]+$/.test(input.origin))
+  const ctx = useSource()
+  const { input } = ctx
+  const [origin, setOrigin] = useState<string | null>()
+  // 发现菜单可能被 App 缓存，每次打开时读取最新线路。
+  useEffect(() => {
+    void originFor(ctx).then(setOrigin, () => setOrigin(null))
+  }, [ctx])
+  if (origin === undefined)
+    return <p class="qysg-status" role="status">加载中…</p>
+  if (!origin)
     return <p>请从书源发现页选择线路后重新打开</p>
-  const { origin } = input
-  const initial = 'tab' in input && typeof input.tab === 'string'
+  const initial = input && typeof input === 'object' && 'tab' in input && typeof input.tab === 'string'
     ? input.tab
     : 'browse'
   return (

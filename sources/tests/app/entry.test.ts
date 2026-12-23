@@ -430,6 +430,26 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('首屏正文')
   })
 
+  it('爱丽丝三个入口直开完整页面，菜单只携带对应标签', async () => {
+    const page = loadPage('alicesw')
+    const menu = JSON.parse(await page.scope.getfinds())
+    const entries = menu.filter((item: { type: number }) => item.type === 1)
+    expect(entries.map((item: { title: string }) => item.title)).toEqual(['找书', '作品榜', '作者榜'])
+    for (const [index, entry] of entries.entries()) {
+      expect(entry.action).toBeUndefined()
+      expect(entry.url.startsWith('data:text/html;base64,')).toBe(true)
+      const html = Buffer.from(entry.url.split(',')[1], 'base64').toString('utf8')
+      const doc = page.scope.document.implementation.createHTMLDocument('')
+      doc.documentElement.innerHTML = html
+      const root = doc.getElementById('qysg-page')
+      expect(doc.title).toBe(entry.title)
+      expect(root.dataset.page).toBe('discover')
+      expect(JSON.parse(root.dataset.input)).toEqual({ tab: ['browse', 'books', 'authors'][index] })
+      expect(doc.querySelector('script')?.textContent).toBeTruthy()
+    }
+    expect(page.callHandler.mock.calls.some(([name]) => name === 'startBrowser' || name === 'http')).toBe(false)
+  })
+
   it('原生切线后刷新失败只提示手动刷新，恢复默认后显示推荐线路', async () => {
     const page = loadPage('alicesw', undefined, false, { 访问线路: '02 海外永久地址' })
     const menu = JSON.parse(await page.scope.getfinds())

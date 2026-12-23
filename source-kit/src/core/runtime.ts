@@ -1,6 +1,7 @@
 import type { HttpMethod, HttpOptions, HttpResponse, SessionResponse, TransportResponse } from '../types/http.ts'
 import type { ErrorContext, PageRequest, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
+import { encodeUtf8 } from './encoding.ts'
 import { EncodingError, SourceError } from './errors.ts'
 import { q, sanitizeHtml } from './html.ts'
 import { createHttp } from './http-client.ts'
@@ -144,6 +145,14 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
       }
       const ctx: SourceContext = {
         page: {
+          url(name, options) {
+            const bytes = encodeUtf8(pageHtml(name, options))
+            // 完整页面可能超过 WebView 单次函数调用的参数上限。
+            let binary = ''
+            for (let offset = 0; offset < bytes.length; offset += 8192)
+              binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+            return `data:text/html;base64,${btoa(binary)}`
+          },
           open: (name, options) => ctx.browser.startHtml({
             title: options.title,
             html: pageHtml(name, options),

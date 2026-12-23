@@ -22,7 +22,7 @@
 .gridIcon, .listIcon { display: block; width: 16px; height: 16px; color: inherit }
 .gridIcon { background: linear-gradient(currentColor,currentColor) 0 0 / 7px 7px space; border-radius: 2px }
 .listIcon { height: 12px; background: linear-gradient(currentColor,currentColor) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor,currentColor) bottom / 100% 2px no-repeat }
-.sticky { position: sticky; top: calc(var(--qysg-tabs-offset, 0px) + env(safe-area-inset-top, 0px)); z-index: 2; background: var(--qysg-bg) }
+.sticky { position: sticky; top: var(--qysg-tabs-offset, 0px); z-index: 2; background: var(--qysg-bg) }
 .summary {
   display: grid;
   grid-template-columns: fit-content(30%) minmax(0, 1fr);

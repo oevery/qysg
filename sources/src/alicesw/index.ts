@@ -103,10 +103,9 @@ export default defineSource({
   actions: {
     ...routeActions,
     async discover(ctx, tab) {
-      const origin = await originFor(ctx)
       await ctx.page.open('discover', {
         title: '发现',
-        input: { origin, tab },
+        input: { tab },
       })
     },
     async book(ctx, input) {
