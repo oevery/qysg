@@ -80,6 +80,8 @@ macOS 轻悦时光 2.2.1213（294）探测确认控件显示及动作即时读�
 
 ### 开发命令与验证
 
+- 本地与 CI 使用 `pnpm check` 依次运行 ESLint、`pnpm typecheck` 和离线测试。运行时按 ES2022 和 DOM 严格检查，隔离 Node 全局类型。根配置通过项目引用关联运行时和工具。工具、项目配置和执行测试使用 Node 类型并开启 strict，SDK 声明构建使用工具配置。Chrome 回归单独运行 `pnpm test:browser`。
+- ESLint 检查 TS 与 TSX 的模块方向、宿主全局访问、Preact Hooks 及基础 JSX 可访问性。主源通过 SDK 根入口使用运行时，通过 `pages` 声明页面。`/ui` 在主源中仅允许类型引用。前台 TSX 和 `pages/` 内的 TS 模块可以使用 Preact、`/ui` 和 DOM。静态导入、转导出、字面量动态导入与内联类型引用遵循相同的模块边界。原生桥接由 App 适配层负责。依赖 WebView 同源会话的评论请求在调用处注明。
 - 消费项目通过 `export default defineConfig({ baseUrl, sourceDefaults, ... })` 配置。`baseUrl` 需为 HTTP(S) 托管地址，允许路径前缀，须省略凭据、查询串及片段。构建以规范化地址生成订阅链接。`sourceDefaults` 仅定义共享元数据，源提供身份并可显式覆盖标量，`scripts` 按源在前、项目在后合并。`homepage` 缺省为空，`timezone` 缺省 `Asia/Shanghai`，`defaultUserAgent` 缺省使用库内 UA。命令和构建共用配置归一化，显式请求头优先。没有配置文件时，单独的 Node 运行和录制可使用库内 UA，构建需要有效项目配置。
 - `source inspect <id> --json` 输出入口、页面声明、动作和操作名。页面构建错误使用 `page.*` 诊断，`source verify --details` 提供可定位的相对路径和失败阶段。
 - `source replay <场景文件>` 从既有清单取得源、操作和输入，始终离线。`source run` 和单次 `source record` 接收作者操作名与具名 JSON，有场景时须精确匹配输入。批量录制在执行该源前先校验种子的作者操作名及具名输入。显式指定书源时，种子文件缺失或无法加载会报告 `testSeeds.file`。全量录制跳过未配置种子的源。Node 命令仅允许读取操作。`source help` 列出受支持的操作及输入字段。

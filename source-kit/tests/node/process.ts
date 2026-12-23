@@ -1,3 +1,4 @@
+import type { verifySource } from '../../src/node/verify'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 
@@ -19,4 +20,28 @@ export function runNode(args: string[], cwd: string | URL, timeout: number) {
     ].join('\n'), { cause: result.error })
   }
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+}
+
+export type VerifyReport = Awaited<ReturnType<typeof verifySource>>
+
+export function runCli(project: string, args: string[], { command = 'source', preload }: { command?: string, preload?: string } = {}) {
+  const child = runNode([
+    ...(preload
+      ? ['--import', preload]
+      : []),
+    '--import',
+    'tsx',
+    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
+    command,
+    ...args,
+  ], project, 30000)
+  return {
+    exit: child.status,
+    report: JSON.parse(child.stdout),
+    stderr: child.stderr,
+  }
+}
+
+export function runVerify(project: string, args: string[]): { exit: number, report: VerifyReport, stderr: string } {
+  return runCli(project, ['verify', ...args])
 }

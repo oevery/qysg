@@ -36,6 +36,7 @@ export default function Comments() {
     }
     url.searchParams.set('page', String(page))
     url.searchParams.set('page_size', '20')
+    // eslint-disable-next-line no-restricted-globals -- 评论接口使用当前 WebView 同源会话，不能改用 App CookieJar。
     const response = await fetch(url, { credentials: 'same-origin' })
     if (!response.ok)
       throw new Error('http')

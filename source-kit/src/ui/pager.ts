@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useCallback, useRef, useState } from 'preact/hooks'
 
 export interface ResultPage<T> {
   items: readonly T[]
@@ -50,14 +50,16 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
 
 export function usePager<T>(current: () => ReturnType<typeof createPager<T>>) {
   const [, redraw] = useState(0)
-  return async function load(refresh = false) {
-    const target = current()
+  const latest = useRef(current)
+  latest.current = current
+  return useCallback(async (refresh = false) => {
+    const target = latest.current()
     const request = refresh
       ? target.refresh()
       : target.next()
     redraw(value => value + 1)
     await request
-    if (target === current())
+    if (target === latest.current())
       redraw(value => value + 1)
-  }
+  }, [])
 }

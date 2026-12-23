@@ -35,13 +35,23 @@ export function Tabs({ items, initial, active, onSelect, restoreScroll = false, 
     : items[0]?.id
   if (visible)
     visited.current.add(current)
+  const shown = useRef<string>()
   useLayoutEffect(() => {
-    if (visible && current) {
+    const next = visible ? current : undefined
+    if (shown.current === next)
+      return
+    shown.current = next
+    if (next) {
       onShow?.(current)
       if (restoreScroll)
         window.scrollTo(0, positions.current.get(current) ?? 0)
     }
-  }, [visible, current])
+  }, [
+    visible,
+    current,
+    onShow,
+    restoreScroll,
+  ])
   function select(id: string) {
     positions.current.set(current, window.scrollY)
     setSelected(id)

@@ -137,7 +137,7 @@ it('混合发现入口按原生协议输出，设置动作读取最新值，恢�
   expect(callHandler).toHaveBeenCalledWith('showToast', 'route=自定义')
   expect(callHandler).toHaveBeenLastCalledWith('refreshExplore')
   expect(JSON.parse(await target.gethelp())).toEqual({ route: '自定义', address: '新地址' })
-  expect(JSON.parse(await target.getfinds()).slice(3, 5).map(item => item.default)).toEqual(['自定义', '新地址'])
+  expect(JSON.parse(await target.getfinds()).slice(3, 5).map((item: { default: string }) => item.default)).toEqual(['自定义', '新地址'])
   await runInNewContext(menu[5].action, target)
   expect(callHandler).toHaveBeenLastCalledWith('refreshExplore')
   expect(cache).toEqual(new Map([

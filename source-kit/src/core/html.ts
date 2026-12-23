@@ -51,6 +51,7 @@ export class Q implements Query {
 /** 包装 DOM 元素或解析 HTML 字符串。书源内优先使用 ctx.parsePage 以复用宿主 DOM。 */
 export function q(input: string | Element, ownerDocument?: Document): Query {
   if (typeof input === 'string') {
+    // eslint-disable-next-line no-restricted-globals -- q(html) 公开入口默认使用宿主 DOM，运行时传入独立文档。
     const div = (ownerDocument ?? document).createElement('div')
     div.innerHTML = input
     return new Q(div)

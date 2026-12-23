@@ -7,10 +7,8 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: [
-      'tests/**/*.test.ts',
-      'source-kit/tests/**/*.test.{ts,tsx}',
-      'playground/tests/**/*.test.ts',
-      'sources/tests/**/*.test.ts',
+      'tests/**/*.test.{ts,tsx}',
+      '{source-kit,sources,playground}/tests/**/*.test.{ts,tsx}',
     ],
   },
 })

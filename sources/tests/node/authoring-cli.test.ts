@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import type { VerifyReport } from '../../../source-kit/tests/node/process'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createRuntime } from '../../../source-kit/src/core/runtime'
 import { generateTemplate } from '../../../source-kit/src/node/new'
 import { summarizeSourceTests } from '../../../source-kit/src/node/verify'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { runCli as run, runVerify } from '../../../source-kit/tests/node/process'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 import { exchange } from '../sources/scenarios'
 
@@ -23,21 +24,6 @@ function sandbox() {
   copyTestProject(project, ['package.json', 'tsconfig.json', 'qysg.config.ts'])
   mkdirSync(join(project, 'src'))
   return project
-}
-
-function run(project: string, args: string[], command = 'source') {
-  const child = runNode([
-    '--import',
-    'tsx',
-    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
-    command,
-    ...args,
-  ], project, 30000)
-  return {
-    exit: child.status,
-    report: JSON.parse(child.stdout),
-    stderr: child.stderr,
-  }
 }
 
 function contentSandbox(operations = 'async getContent(ctx, { chapterId: url }) { return (await ctx.fetchPage(url)).text() }') {
@@ -74,7 +60,7 @@ it('正文符合独立预期', async () => {
     project,
     sourceFile,
     testFile,
-    verify: ['verify', 'demo', '--scenario', file],
+    verify: ['demo', '--scenario', file],
   }
 }
 
@@ -426,7 +412,7 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
     const replay = run(project, ['replay', fromRecord, '--details'])
     expect(replay.exit, replay.stderr).toBe(0)
     expect(replay.report).toMatchObject({ status: 'success', responseCount: 2, data: '独立确认的正文。' })
-    const verified = run(project, verify)
+    const verified = runVerify(project, verify)
     expect(verified.exit, JSON.stringify(verified.report)).toBe(0)
     expect(verified.report.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'replay:content', status: 'passed' }),
@@ -459,7 +445,7 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
       'https://example.com',
       '--find',
       '--no-login',
-    ], 'new')
+    ], { command: 'new' })
     expect(created.exit).toBe(0)
     expect(created.report.status).toBe('created')
     expect(readFileSync(created.report.path, 'utf8')).toBe(generateTemplate({
@@ -614,7 +600,6 @@ for (const file of files) { it(file.split('/').pop(), async () => {
 }) }
 `)
     const verify = [
-      'verify',
       'demo',
       ...files.flatMap(file => ['--scenario', file]),
     ]
@@ -645,7 +630,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     writeFileSync(created.report.path, implementation)
     mkdirSync(join(project, 'dist'))
     writeFileSync(join(project, 'dist/keep'), '默认产物不变')
-    const checked = run(project, verify)
+    const checked = runVerify(project, verify)
     expect(checked.exit).toBe(0)
     expect(checked.report.status).toBe('passed')
     expect(checked.report.checks.every(check => check.status === 'passed')).toBe(true)
@@ -655,11 +640,11 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     const sourceTest = join(project, 'tests/sources/demo.test.ts')
     const testBefore = readFileSync(sourceTest, 'utf8')
     writeFileSync(sourceTest, testBefore.replace('独立样本书', '错误预期'))
-    const badExpected = run(project, verify)
+    const badExpected = runVerify(project, verify)
     expect(badExpected.exit).toBe(1)
     expect(badExpected.report.checks.find(check => check.name === 'source-tests')).toMatchObject({ status: 'failed' })
     expect(badExpected.report.checks.find(check => check.name === 'source-tests')).not.toHaveProperty('details')
-    expect(badExpected.report.checks.find(check => check.name === 'app').status).toBe('passed')
+    expect(badExpected.report.checks.find(check => check.name === 'app')?.status).toBe('passed')
   }, 60000)
 
   it('同一回调显式发起的相同 GET 在 Node 与生成 HTML 逐次匹配', () => {
@@ -675,7 +660,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
       exchange('get', scenario.args[0], '的正文。'),
     ]
     writeFileSync(file, JSON.stringify(scenario))
-    const { report } = run(project, verify)
+    const { report } = runVerify(project, verify)
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
@@ -693,7 +678,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
       exchange('webview', 'https://example.com/read', '<p>独立确认的正文。</p>'),
     ]
     writeFileSync(file, JSON.stringify(scenario))
-    const { report } = run(project, verify)
+    const { report } = runVerify(project, verify)
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
@@ -716,7 +701,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
       }),
     ]
     writeFileSync(file, JSON.stringify(scenario))
-    const { report } = run(project, verify)
+    const { report } = runVerify(project, verify)
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
@@ -730,7 +715,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
       operations: ['getContent'],
       pages: { comments: './pages/comments.tsx' },
     })
-    const failed = run(project, [...verify, '--details'])
+    const failed = runVerify(project, [...verify, '--details'])
     expect(failed.report.checks).toContainEqual(expect.objectContaining({
       name: 'build',
       diagnostic: expect.objectContaining({ code: 'page.entry.not-found', page: 'comments', sourceId: 'demo' }),
@@ -747,7 +732,7 @@ ${source}`)
     writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('独立确认的正文。', 'assertion-probe-input'))
     writeFileSync(join(project, 'src/other.ts'), source.replace('id: \'demo\'', 'id: \'wrongid\''))
 
-    const { exit, report } = run(project, [...verify, '--details'])
+    const { exit, report } = runVerify(project, [...verify, '--details'])
     expect(exit).toBe(1)
     expect(report.status).toBe('failed')
     expect(report.checks).toEqual(expect.arrayContaining([
@@ -781,7 +766,7 @@ ${source}`)
     const { project, sourceFile, verify } = contentSandbox()
     writeFileSync(sourceFile, `export const broken = ;\n${readFileSync(sourceFile, 'utf8')}`)
 
-    const { exit, report } = run(project, [...verify, '--details'])
+    const { exit, report } = runVerify(project, [...verify, '--details'])
     expect(exit).toBe(1)
     expect(report.status).toBe('failed')
     expect(report.checks).toEqual(expect.arrayContaining([
@@ -819,7 +804,7 @@ ${source}`)
   it('verify 缺少源测试和默认场景时分别报告缺项', () => {
     const { project, testFile } = contentSandbox()
     rmSync(testFile)
-    const result = run(project, ['verify', 'demo'])
+    const result = runVerify(project, ['demo'])
     expect(result.exit).toBe(1)
     expect(result.report.status).toBe('incomplete')
     expect(result.report.checks).toEqual(expect.arrayContaining([
@@ -873,7 +858,7 @@ ${source}`)
     writeFileSync(testFile, `${readFileSync(testFile, 'utf8')}
 it.todo('尚未验收的正文分支')
 `)
-    const checked = run(project, verify)
+    const checked = runVerify(project, verify)
     expect(checked.exit).toBe(1)
     expect(checked.report.status).toBe('incomplete')
     expect(checked.report.checks.find(check => check.name === 'source-tests')).toMatchObject({
@@ -900,13 +885,13 @@ it.todo('尚未验收的正文分支')
     ctx.require(!cancelledCallbackRan, 'timer.cancel')
     return (await ctx.fetchPage(url)).text()
   }`)
-    const checked = run(project, verify)
+    const checked = runVerify(project, verify)
     expect(checked.exit).toBe(0)
     expect(checked.report.status).toBe('passed')
     expect(checked.report.checks.every(check => check.status === 'passed')).toBe(true)
     // Node 回放不调用帮助；这些长计时器只属于 App，未清理便无法在子进程期限内退出。
     writeFileSync(sourceFile, readFileSync(sourceFile, 'utf8').replace('return \'定时帮助\'', 'return new Promise<string>(resolve => setTimeout(() => resolve(\'迟到帮助\'), 60001))'))
-    const timedOut = run(project, [...verify, '--operation-ms', '100'])
+    const timedOut = runVerify(project, [...verify, '--operation-ms', '100'])
     expect(timedOut.exit).toBe(1)
     expect(timedOut.report.checks.find(check => check.name === 'app')).toMatchObject({
       status: 'failed',
@@ -998,9 +983,9 @@ BrowserWindow.prototype.setTimeout = function (callback, delay, ...args) {
     })
     expect(sent).toBe(true)
     expect(exit).toBe(130)
-    const report = JSON.parse(stdout)
-    expect(report.diagnostic.code).toBe('cancelled')
-    expect(report.checks.find(check => check.name === 'build').status).toBe(mode === 'tool'
+    const report: VerifyReport = JSON.parse(stdout)
+    expect(report.diagnostic?.code).toBe('cancelled')
+    expect(report.checks.find(check => check.name === 'build')?.status).toBe(mode === 'tool'
       ? 'skipped'
       : 'passed')
     if (mode === 'app') {

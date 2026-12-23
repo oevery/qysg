@@ -1,11 +1,12 @@
 // @vitest-environment node
 
+import type { Manifest } from '../../../source-kit/src/node/evidence'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { runCli as run, runVerify } from '../../../source-kit/tests/node/process'
 import { copyTestProject, exampleRoot, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
 const projects = temporaryDirectories('qysg-evidence-')
@@ -31,23 +32,10 @@ function sandbox() {
   })
   return project
 }
-function run(project: string, args: string[], preload?: string) {
-  const child = runNode([
-    ...(preload
-      ? ['--import', preload]
-      : []),
-    '--import',
-    'tsx',
-    'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
-    'source',
-    ...args,
-  ], project, 30000)
-  return {
-    exit: child.status,
-    report: JSON.parse(child.stdout),
-    stderr: child.stderr,
-  }
+function readManifest(file: string): Manifest {
+  return JSON.parse(readFileSync(file, 'utf8'))
 }
+
 function candidate(project: string, partial = false) {
   const dir = join(project, partial ? 'external-partial' : 'external')
   mkdirSync(dir)
@@ -92,7 +80,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
   it('无源部分材料离线导入保留未知和认证交接，不能冻结成完整场景', () => {
     const project = sandbox()
     const input = candidate(project, true)
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const manifest = readManifest(input.file)
     manifest.evidence.materials[0].metadata = {
       url: 'https://example.com/page',
       statusCode: 200,
@@ -184,8 +172,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       join(project, 'frozen'),
     ])
     expect(frozen.exit).toBe(0)
-    const verified = run(project, [
-      'verify',
+    const verified = runVerify(project, [
       'alicesw',
       '--scenario',
       frozen.report.path,
@@ -265,7 +252,6 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     cpSync(original, file)
     cpSync(original.replace('.scenario.json', '.expected.json'), file.replace('.scenario.json', '.expected.json'))
     const args = [
-      'verify',
       'fqsk',
       '--scenario',
       file,
@@ -276,15 +262,15 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const expected = JSON.parse(readFileSync(expectedFile, 'utf8'))
     expected.semanticSha256 = '0'.repeat(64)
     writeFileSync(expectedFile, JSON.stringify(expected))
-    const rejected = run(project, args.slice(0, -1))
+    const rejected = runVerify(project, args.slice(0, -1))
     expect(rejected.exit).toBe(1)
     expect(rejected.report.status).toBe('failed')
-    expect(rejected.report.checks.find(check => check.name === 'source-tests').status).toBe('passed')
+    expect(rejected.report.checks.find(check => check.name === 'source-tests')?.status).toBe('passed')
     expect(rejected.report.checks.some(check => check.diagnostic?.field === 'evidence.content')).toBe(true)
-    expect(rejected.report.checks.find(check => check.name === 'app').status).toBe('failed')
-    expect(rejected.report.runs[0].evidence.appExpected).toBe('failed')
+    expect(rejected.report.checks.find(check => check.name === 'app')?.status).toBe('failed')
+    expect(rejected.report.runs[0].evidence?.appExpected).toBe('failed')
     writeFileSync(expectedFile, originalExpected)
-    const accepted = run(project, args)
+    const accepted = runVerify(project, args)
     expect(accepted.exit).toBe(0)
     expect(accepted.report.runs[0].evidence).toMatchObject({
       requests: 'complete',
@@ -297,24 +283,24 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
 
   it('默认历史场景保持本地通过，要求证据时缺项 incomplete，不能暗中只选完整场景', () => {
     const project = sandbox()
-    const plain = run(project, ['verify', 'fqsk'])
+    const plain = runVerify(project, ['fqsk'])
     expect(plain.exit).toBe(0)
     const expectedFiles = ['content-live-462751.scenario.json', 'content-live.scenario.json', 'info.scenario.json']
     expect(plain.report.runs.map(item => basename(item.file)).sort()).toEqual(expectedFiles)
-    const strict = run(project, ['verify', 'fqsk', '--require-evidence'])
+    const strict = runVerify(project, ['fqsk', '--require-evidence'])
     expect(strict.exit).toBe(1)
     expect(strict.report.status).toBe('incomplete')
     expect(strict.report.runs.map(item => basename(item.file)).sort()).toEqual(expectedFiles)
     const historical = strict.report.runs.find(item => item.operation === 'info')
-    expect(historical.evidence.requests).toBe('partial')
-    expect(historical.evidence.expected).toBe('missing')
+    expect(historical?.evidence?.requests).toBe('partial')
+    expect(historical?.evidence?.expected).toBe('missing')
     expect(strict.report.checks.filter(check => !check.name.startsWith('evidence:')).every(check => check.status === 'passed')).toBe(true)
   })
 
   it('符号链接逃逸、文件别名和已更新清单的响应篡改仍被拒绝', () => {
     const project = sandbox()
     const input = candidate(project)
-    const original = JSON.parse(readFileSync(input.file, 'utf8'))
+    const original = readManifest(input.file)
     symlinkSync(join(project, 'tests/fixtures/fqsk/content-live-entry.html'), join(input.dir, 'escape.html'))
     for (const file of ['escape.html', './content-live-entry.html']) {
       const manifest = structuredClone(original)
@@ -345,13 +331,13 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const input = candidate(project)
     const response = join(input.dir, 'content-live-entry.html')
     writeFileSync(response, `\uFEFF${readFileSync(response, 'utf8')}`)
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const manifest = readManifest(input.file)
     manifest.evidence.materials[0].sha256 = hash(readFileSync(response))
     const expectedFile = join(input.dir, 'content-live.expected.json')
     const expected = JSON.parse(readFileSync(expectedFile, 'utf8'))
     expected.responseSha256['content-live-entry.html'] = manifest.evidence.materials[0].sha256
     writeFileSync(expectedFile, JSON.stringify(expected))
-    manifest.evidence.materials.find(item => item.kind === 'expected').sha256 = hash(readFileSync(expectedFile))
+    manifest.evidence.materials.find(item => item.kind === 'expected')!.sha256 = hash(readFileSync(expectedFile))
     writeFileSync(input.file, JSON.stringify(manifest))
     const output = join(project, 'frozen')
     expect(run(project, [
@@ -393,7 +379,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       'chapter',
       '--outdir',
       output,
-    ], preload)
+    ], { preload })
     expect(readFileSync(marker, 'utf8')).toBe('observed')
     expect(failed.exit).toBe(1)
     expect(failed.report.diagnostic.code).toBe('io')
@@ -412,8 +398,8 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     scenario.exchanges[0].response.headers['sEt-CoOkIe'] = ['fixture-private-set-cookie']
     scenario.exchanges[0].response.headers['PROXY-AUTHORIZATION'] = ['fixture-private-proxy-auth']
     writeFileSync(scenarioFile, JSON.stringify(scenario))
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
-    manifest.evidence.materials.find(item => item.kind === 'scenario').sha256 = hash(readFileSync(scenarioFile))
+    const manifest = readManifest(input.file)
+    manifest.evidence.materials.find(item => item.kind === 'scenario')!.sha256 = hash(readFileSync(scenarioFile))
     manifest.evidence.materials[1].provenance = 'synthetic'
     manifest.evidence.handoff = 'login'
     manifest.evidence.transformations = ['认证头仅作合成故障输入']
@@ -430,15 +416,14 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     expect(frozen.exit).toBe(0)
     const text = readFileSync(frozen.report.path, 'utf8')
     expect(text).not.toContain('fixture-private')
-    const saved = JSON.parse(text)
+    const saved: { provenance: string, evidence: Manifest['evidence'] } = JSON.parse(text)
     expect(saved.provenance).toBe('synthetic')
     expect(saved.evidence).toMatchObject({
       handoff: 'login',
       transformations: ['认证头仅作合成故障输入'],
     })
     expect(saved.evidence.materials.map(item => item.provenance)).toEqual(['recorded', 'synthetic'])
-    const checked = run(project, [
-      'verify',
+    const checked = runVerify(project, [
       'fqsk',
       '--scenario',
       frozen.report.path,
@@ -457,7 +442,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
   it('缺独立预期和未知规范化可保留候选但不能冻结', () => {
     const project = sandbox()
     const input = candidate(project)
-    const original = JSON.parse(readFileSync(input.file, 'utf8'))
+    const original = readManifest(input.file)
     const missing = structuredClone(original)
     missing.evidence.expectedFile = null
     writeFileSync(input.file, JSON.stringify(missing))
@@ -478,7 +463,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const expected = JSON.parse(readFileSync(expectedFile, 'utf8'))
     expected.oracle.normalization = 'unknown-v2'
     writeFileSync(expectedFile, JSON.stringify(expected))
-    original.evidence.materials.find(item => item.kind === 'expected').sha256 = hash(readFileSync(expectedFile))
+    original.evidence.materials.find(item => item.kind === 'expected')!.sha256 = hash(readFileSync(expectedFile))
     writeFileSync(input.file, JSON.stringify(original))
     const unsupported = run(project, [
       'fixture',
@@ -495,8 +480,8 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const project = sandbox()
     const input = candidate(project)
     const scenarioFile = join(input.dir, 'content-live.scenario.json')
-    const original = JSON.parse(readFileSync(scenarioFile, 'utf8'))
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const original: { exchanges: { response: { file: string } }[], evidence?: unknown } = JSON.parse(readFileSync(scenarioFile, 'utf8'))
+    const manifest = readManifest(input.file)
     for (const provenance of ['historical', 'synthetic', 'unknown']) {
       const scenario = structuredClone(original)
       scenario.evidence = {
@@ -511,7 +496,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
         })),
       }
       writeFileSync(scenarioFile, JSON.stringify(scenario))
-      manifest.evidence.materials.find(item => item.kind === 'scenario').sha256 = hash(readFileSync(scenarioFile))
+      manifest.evidence.materials.find(item => item.kind === 'scenario')!.sha256 = hash(readFileSync(scenarioFile))
       writeFileSync(input.file, JSON.stringify(manifest))
       const output = join(project, `conflict-${provenance}`)
       const frozen = run(project, [
@@ -531,7 +516,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     matching.evidence.materials[0].provenance = 'historical'
     writeFileSync(scenarioFile, JSON.stringify(matching))
     manifest.evidence.materials[0].provenance = 'historical'
-    manifest.evidence.materials.find(item => item.kind === 'scenario').sha256 = hash(readFileSync(scenarioFile))
+    manifest.evidence.materials.find(item => item.kind === 'scenario')!.sha256 = hash(readFileSync(scenarioFile))
     writeFileSync(input.file, JSON.stringify(manifest))
     const frozen = run(project, [
       'fixture',
@@ -542,8 +527,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       join(project, 'matching'),
     ])
     expect(frozen.exit).toBe(0)
-    const verified = run(project, [
-      'verify',
+    const verified = runVerify(project, [
       'fqsk',
       '--scenario',
       frozen.report.path,
@@ -564,7 +548,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const input = candidate(project)
     const responseFile = 'content-live-response.html'
     const response = readFileSync(join(input.dir, responseFile))
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const manifest = readManifest(input.file)
     const material = manifest.evidence.materials.find(item => item.file === responseFile)
     manifest.evidence.materials = manifest.evidence.materials.filter(item => item.file !== responseFile)
     writeFileSync(input.file, JSON.stringify(manifest))
@@ -597,7 +581,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const expected = JSON.parse(readFileSync(expectedFile, 'utf8'))
     expected.responseSha256['content-live-entry.html'] = '0'.repeat(64)
     writeFileSync(expectedFile, JSON.stringify(expected))
-    manifest.evidence.materials.find(item => item.kind === 'expected').sha256 = hash(readFileSync(expectedFile))
+    manifest.evidence.materials.find(item => item.kind === 'expected')!.sha256 = hash(readFileSync(expectedFile))
     writeFileSync(input.file, JSON.stringify(manifest))
     const rejected = run(project, [
       'import',
@@ -620,8 +604,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       output,
     ])
     expect(frozen.exit).toBe(0)
-    expect(run(project, [
-      'verify',
+    expect(runVerify(project, [
       'fqsk',
       '--scenario',
       frozen.report.path,
@@ -664,7 +647,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       },
     })
     writeFileSync(expectedFile, JSON.stringify(expected))
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const manifest = readManifest(input.file)
     manifest.evidence.materials = manifest.evidence.materials.filter(item => item.file !== 'content-live-response.html')
     for (const item of manifest.evidence.materials) {
       item.sha256 = hash(readFileSync(join(input.dir, item.file)))
@@ -700,8 +683,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       '--details',
     ]
     expect(run(project, operation).report.data).toBe('我的')
-    const verified = run(project, [
-      'verify',
+    const verified = runVerify(project, [
       'fqsk',
       '--scenario',
       frozen.report.path,
@@ -754,7 +736,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     })
     expected.oracle.normalization = 'trim-lines-preserve-whitespace'
     writeFileSync(expectedFile, JSON.stringify(expected))
-    const manifest = JSON.parse(readFileSync(input.file, 'utf8'))
+    const manifest = readManifest(input.file)
     manifest.evidence.materials = manifest.evidence.materials.filter(item => item.file !== 'content-live-response.html')
     for (const item of manifest.evidence.materials) {
       item.sha256 = hash(readFileSync(join(input.dir, item.file)))
@@ -771,12 +753,11 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     ])
     expect(frozen.exit).toBe(0)
     const args = [
-      'verify',
       'fqsk',
       '--scenario',
       frozen.report.path,
     ]
-    const accepted = run(project, args)
+    const accepted = runVerify(project, args)
     expect(accepted.exit).toBe(0)
     expect(accepted.report.runs[0].evidence).toMatchObject({ expected: 'passed', appExpected: 'passed' })
     const frozenExpected = frozen.report.path.replace('.scenario.json', '.expected.json')
@@ -787,15 +768,15 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       semanticSha256: hash(lostSpace),
     })
     writeFileSync(frozenExpected, JSON.stringify(wrong))
-    const rejected = run(project, args)
+    const rejected = runVerify(project, args)
     expect(rejected.exit).toBe(1)
     expect(rejected.report.runs[0].evidence).toMatchObject({ expected: 'failed', appExpected: 'failed' })
     wrong.oracle.normalization = 'unknown'
     writeFileSync(frozenExpected, JSON.stringify(wrong))
-    const unsupported = run(project, [...args, '--require-evidence'])
+    const unsupported = runVerify(project, [...args, '--require-evidence'])
     expect(unsupported.exit).toBe(1)
     expect(unsupported.report.status).toBe('incomplete')
-    expect(unsupported.report.runs[0].evidence.missing).toContain('expected.normalization')
+    expect(unsupported.report.runs[0].evidence?.missing).toContain('expected.normalization')
   })
 
   it('无源部分材料补齐后生成 TODO 骨架，同一冻结输入定位并修复正文污染', () => {
@@ -852,17 +833,16 @@ export default defineSource({
 })
 `)
     const args = [
-      'verify',
       'fqsk',
       '--scenario',
       frozen.report.path,
       '--require-evidence',
     ]
-    const failed = run(project, args)
+    const failed = runVerify(project, args)
     expect(failed.report.checks.some(check => check.diagnostic?.field === 'evidence.content')).toBe(true)
     expect(failed.report.runs[0].evidence).toMatchObject({ expected: 'failed', appExpected: 'failed' })
     writeFileSync(join(project, 'src/fqsk.ts'), workingSource)
-    expect(run(project, args).report.status).toBe('passed')
+    expect(runVerify(project, args).report.status).toBe('passed')
     expect(hash(readFileSync(join(full.dir, 'content-live-entry.html')))).toBe(full.evidence.materials[0].sha256)
     expect(JSON.parse(readFileSync(join(partialResult.report.path, 'sample.json'), 'utf8')).evidence.scenarioFile).toBeNull()
   })

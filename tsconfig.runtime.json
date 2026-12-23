@@ -1,20 +1,15 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "strict": true
-  },
   "include": [
-    "playground/src/**/*.ts",
-    "playground/**/*.tsx",
-    "source-kit/src/types/**/*.ts",
-    "source-kit/src/core/**/*.ts",
-    "source-kit/src/app/**/*.ts",
+    "playground/src/**/*",
+    "playground/data.ts",
+    "source-kit/src/types/**/*",
+    "source-kit/src/core/**/*",
+    "source-kit/src/presentation/**/*",
+    "source-kit/src/app/**/*",
+    "source-kit/src/ui/**/*",
     "source-kit/src/index.ts",
-    "source-kit/src/ui/**/*.ts",
-    "source-kit/src/ui/**/*.tsx",
-    "sources/src/**/*.tsx",
-    "source-kit/tests/types/**/*.ts",
-    "sources/src/**/*.ts",
-    "sources/qysg.config.ts"
+    "source-kit/tests/types/**/*",
+    "sources/src/**/*"
   ]
 }

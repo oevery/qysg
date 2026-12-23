@@ -186,7 +186,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       'fqsk.json',
       'po18x.json',
     ])
-    const all = JSON.parse(readFileSync(join(outputDir, 'json', 'all.json'), 'utf8'))
+    const all: { html: string }[] = JSON.parse(readFileSync(join(outputDir, 'json', 'all.json'), 'utf8'))
     expect(all).toHaveLength(4)
     for (const id of ids) {
       const single = JSON.parse(readFileSync(join(outputDir, 'json', `${id}.json`), 'utf8'))
@@ -321,7 +321,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
           : '<ul class="chapters"><li><a href="/read/2">第二章</a></li></ul>')
       })
       runInContext('delete Array.prototype.at', page.context)
-      const chapters = JSON.parse(await page.scope.chapter('https://wap.po18x.vip/catalog/a'))
+      const chapters: { name: string }[] = JSON.parse(await page.scope.chapter('https://wap.po18x.vip/catalog/a'))
       expect(chapters.map(item => item.name)).toEqual(pagination.includes('/last')
         ? ['第一章', '第二章']
         : ['第一章'])

@@ -86,7 +86,7 @@ export async function operationMain(argv: string[], recording = false) {
       process.stdout.write(`${JSON.stringify(help)}\n`)
       return
     }
-    const budgetFlags = ['request-ms', 'operation-ms', 'max-pages']
+    const budgetFlags = ['request-ms', 'operation-ms', 'max-pages'] as const
     const executionFlags = [
       'scenario',
       'network',
@@ -205,7 +205,7 @@ export async function operationMain(argv: string[], recording = false) {
           'status',
           'charset',
           'captured-at',
-        ].some(key => values[key] !== undefined)) {
+        ].some(key => Object.hasOwn(values, key))) {
           throw new Error('证据元数据以清单为准')
         }
         field = 'evidence.import'
@@ -234,7 +234,7 @@ export async function operationMain(argv: string[], recording = false) {
     }
     if (command === 'fixture') {
       field = 'evidence.fixture'
-      const result = freezeFixture(id, values.name, { preview: values.preview, outdir: values.outdir })
+      const result = freezeFixture(id, values.name ?? '', { preview: values.preview, outdir: values.outdir })
       process.stdout.write(`${JSON.stringify(result)}\n`)
       if (result.status === 'incomplete')
         process.exitCode = 1
@@ -327,7 +327,7 @@ export async function operationMain(argv: string[], recording = false) {
   catch (error) {
     const code = controller.signal.aborted
       ? 'cancelled'
-      : typeof error?.code === 'string' && [
+      : error instanceof Error && 'code' in error && typeof error.code === 'string' && [
         'EACCES',
         'EPERM',
         'ENOENT',

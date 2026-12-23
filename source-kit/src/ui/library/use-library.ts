@@ -86,7 +86,7 @@ export function useLibrary(options: LibraryOptions) {
   useEffect(() => {
     if (!search?.only && !current.current!.keyword)
       void load()
-  }, [])
+  }, [load, search?.only])
   function select(keyword: string, scope: string, values?: Values) {
     const previous = current.current!
     if (!values)

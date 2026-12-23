@@ -55,7 +55,7 @@ function Comments({ load, sort, parent, initial, toolbar }: Pick<Props, 'load'> 
   const next = usePager(() => pager)
   useEffect(() => {
     void next()
-  }, [])
+  }, [next])
   const rows = mergeReplies(initial, pager.items)
   return (
     <>

@@ -378,7 +378,7 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
           }
           catch (error) {
             if (error instanceof SourceError && error.code === 'timeout')
-              stop('timeout', error.context.field, requestId)
+              stop('timeout', error.context.field ?? 'request.deadline', requestId)
             throw error
           }
         },

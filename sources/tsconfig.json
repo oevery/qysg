@@ -3,10 +3,11 @@
     "target": "ES2022",
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["node"],
+    "types": [],
     "allowImportingTsExtensions": true,
     "strict": true,
     "noEmit": true,
@@ -15,7 +16,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "src/**/*.tsx",
-    "qysg.config.ts"
+    "src/**/*.tsx"
   ]
 }

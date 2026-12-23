@@ -25,7 +25,7 @@ This project pins RSP `4.2.0` in `.rsp/version`. For every CLI operation use `np
 
 | 修改范围 | 检查 |
 | --- | --- |
-| 公共能力或跨源行为 | `pnpm test`。`pnpm typecheck:runtime` 严格检查运行时、源和定义契约，`pnpm typecheck:tools` 检查 Node 工具及相应测试 |
+| 公共能力或跨源行为 | `pnpm check` 与 CI 共用，依次运行 `pnpm lint`、`pnpm typecheck` 和 `pnpm test`。可单跑 `pnpm typecheck:runtime` 检查运行时、源和页面，`pnpm typecheck:tools` 检查 Node 工具、配置及测试 |
 | 桥接、注册、模板或构建 | 另运行 `pnpm build`，核对源数量、HTML 与 JSON。使用专用输出目录，生成产物不手改、不默认提交 |
 | TS/JS 文件 | `pnpm exec eslint <paths>`，全量检查用 `pnpm lint`，修复仅限相关文件 |
 

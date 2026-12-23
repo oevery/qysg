@@ -41,7 +41,7 @@ interface Material {
   sha256: string
   metadata?: { url: string | null, statusCode: number | null, charset: string | null, capturedAt: string | null }
 }
-interface Manifest {
+export interface Manifest {
   version: 1
   kind: 'import'
   status: 'candidate'
@@ -198,7 +198,7 @@ function candidate(file: string) {
   requireEvidence(data?.version === 1 && data.kind === 'import' && data.status === 'candidate' && data.evidence?.version === 1 && Array.isArray(data.evidence.materials), 'evidence.manifest')
   requireEvidence(data.sourceId == null || (typeof data.sourceId === 'string' && /^[a-z0-9]+$/i.test(data.sourceId) && data.sourceId.toLowerCase() !== 'all'), 'evidence.identity')
   requireEvidence(data.evidence.handoff == null || ['login', 'verification'].includes(data.evidence.handoff), 'evidence.handoff')
-  requireEvidence(data.evidence.transformations == null || (Array.isArray(data.evidence.transformations) && data.evidence.transformations.every(value => typeof value === 'string')), 'evidence.transformations')
+  requireEvidence(data.evidence.transformations == null || (Array.isArray(data.evidence.transformations) && data.evidence.transformations.every((value: unknown) => typeof value === 'string')), 'evidence.transformations')
   const bytes = new Map<string, Buffer>()
   const names = new Set<string>()
   const materials: Material[] = data.evidence.materials.map((item: Material) => {
@@ -282,7 +282,9 @@ function candidate(file: string) {
     const responses = new Map<string, Buffer>()
     for (const [index, exchange] of scenario.exchanges.entries()) {
       const name = (exchange.response as typeof exchange.response & { file?: string }).file
-      const input = name && materials.find(item => item.file === relative(root, join(dirname(join(root, scenarioFile)), name)).split(sep).join('/'))
+      const input = name
+        ? materials.find(item => item.file === relative(root, join(dirname(join(root, scenarioFile)), name)).split(sep).join('/'))
+        : undefined
       if (!input || input.kind !== materialKind(exchange.request.method))
         missing.push('scenario.responses')
       else responses.set(name!, bytes.get(input.file)!)

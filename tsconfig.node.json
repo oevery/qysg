@@ -1,12 +1,25 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true
+  },
   "include": [
-    "playground/vite.config.ts",
-    "vitest.browser.ts",
+    "vitest*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "playground/*.config.ts",
+    "playground/tests/**/*.ts",
+    "playground/tests/**/*.tsx",
     "source-kit/tsdown.config.ts",
     "source-kit/src/node/**/*.ts",
-    "source-kit/tests/node/**/*.ts",
-    "sources/tests/node/**/*.ts",
-    "sources/tests/seeds/**/*.ts"
+    "source-kit/src/vite/**/*.ts",
+    "source-kit/src/testing.ts",
+    "source-kit/tests/**/*.ts",
+    "source-kit/tests/**/*.tsx",
+    "sources/qysg.config.ts",
+    "sources/tests/**/*.ts",
+    "sources/tests/**/*.tsx"
   ]
 }

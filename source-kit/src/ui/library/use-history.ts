@@ -12,6 +12,9 @@ export function useHistory({ cache, notify }: PageContext, setting: boolean | st
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [historyError, setError] = useState('')
   const edit = useRef<(change: Edit) => void>()
+  // 选项和回调可随渲染更新，只有存储或键变化才重新读取历史。
+  const latest = useRef({ scopes, notify })
+  latest.current = { scopes, notify }
   const key = setting === true
     ? 'qysg.library.history'
     : setting
@@ -31,7 +34,7 @@ export function useHistory({ cache, notify }: PageContext, setting: boolean | st
           setError('')
       }).catch(() => {
         if (active)
-          notify('搜索记录仅在本页有效')
+          latest.current.notify('搜索记录仅在本页有效')
       })
     }
 
@@ -48,7 +51,7 @@ export function useHistory({ cache, notify }: PageContext, setting: boolean | st
           : []
         if (!Array.isArray(parsed))
           throw new TypeError('history')
-        stored = parsed.filter(item => typeof item?.word === 'string' && typeof item.scope === 'string' && Object.hasOwn(scopes, item.scope)).slice(0, 10)
+        stored = parsed.filter(item => typeof item?.word === 'string' && typeof item.scope === 'string' && Object.hasOwn(latest.current.scopes, item.scope)).slice(0, 10)
       }
       catch {
         if (active)

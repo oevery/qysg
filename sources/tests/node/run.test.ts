@@ -570,9 +570,9 @@ describe('操作执行、匹配和诊断', () => {
       operations: {
         async search(ctx, { keyword, page }) {
           if (page === 3) {
-          // @ts-expect-error 非 TypeScript 消费者的运行时输入也必须拒绝。
             await ctx.http.post(url, {
               body: 'raw=1',
+              // @ts-expect-error 非 TypeScript 消费者的运行时输入也必须拒绝。
               form: { q: keyword },
             })
           }
@@ -820,7 +820,10 @@ describe('目录完整性与执行预算', () => {
   })
 
   it('并发本地操作使用不同 DOM，不残留全局 document/http', async () => {
-    const before = [globalThis.document, globalThis.http]
+    const before = [
+      globalThis.document,
+      Reflect.get(globalThis, 'http'),
+    ]
     const documents: Document[] = []
     const source = defineSource({
       id: 'isolated',
@@ -844,7 +847,10 @@ describe('目录完整性与执行预算', () => {
     })))
     expect(results.map(result => result.data)).toEqual(['甲', '乙'])
     expect(documents[0]).not.toBe(documents[1])
-    expect([globalThis.document, globalThis.http]).toEqual(before)
+    expect([
+      globalThis.document,
+      Reflect.get(globalThis, 'http'),
+    ]).toEqual(before)
   })
 
   it('操作截止时间不会随连续请求重新计时，不接受部分目录', async () => {

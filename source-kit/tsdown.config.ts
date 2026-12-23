@@ -11,6 +11,7 @@ export default defineConfig({
     'src/app/{install,page,document}.ts',
   ],
   root: 'src',
+  tsconfig: '../tsconfig.node.json',
   format: 'esm',
   fixedExtension: false,
   unbundle: true,

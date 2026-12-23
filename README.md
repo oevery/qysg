@@ -10,9 +10,11 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm test
+pnpm check
 pnpm build
 ```
+
+`pnpm check` 与 CI 共用，依次运行 ESLint、两项严格类型检查和离线测试。根 `tsconfig.json` 为编辑器关联运行时和工具项目，完整类型检查运行 `pnpm typecheck`。开发时可单跑 `pnpm lint` 或 `pnpm test`。
 
 `source-kit/` 是可独立打包的库。`sources/` 通过相同的公共 API 实现四个站点，根目录构建会将示例合集写入 `dist/json/all.json`，每个书源的页面写入 `dist/html/`。
 

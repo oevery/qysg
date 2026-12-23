@@ -14,13 +14,15 @@
     "new": "qysg --project sources new",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "typecheck": "pnpm typecheck:runtime && pnpm typecheck:tools",
     "typecheck:runtime": "tsc -p tsconfig.runtime.json",
+    "typecheck:tools": "tsc -p tsconfig.node.json",
     "record": "qysg --project sources record",
     "source": "qysg --project sources source",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "prepare": "simple-git-hooks",
-    "typecheck:tools": "tsc -p tsconfig.node.json",
     "dev": "vite playground",
     "build:probe": "node playground/build.mjs",
     "build:kit": "pnpm --filter @oevery/qysg-source-kit build",
@@ -29,10 +31,12 @@
   "devDependencies": {
     "@antfu/eslint-config": "catalog:lint",
     "@oevery/qysg-source-kit": "workspace:*",
+    "@types/ejs": "catalog:development",
     "@types/node": "catalog:development",
     "@vitest/browser-playwright": "catalog:development",
     "esbuild": "catalog:runtime",
     "eslint": "catalog:lint",
+    "eslint-plugin-react-hooks": "catalog:lint",
     "happy-dom": "catalog:runtime",
     "lint-staged": "catalog:lint",
     "playwright": "catalog:development",
@@ -47,6 +51,6 @@
     "pre-commit": "pnpm lint-staged"
   },
   "lint-staged": {
-    "*": "eslint --fix"
+    "*.{js,mjs,cjs,ts,tsx,mts,cts,json,yaml,yml,md}": "eslint --fix --no-warn-ignored"
   }
 }

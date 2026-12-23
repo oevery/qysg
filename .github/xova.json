@@ -7,7 +7,7 @@
     "cache": { "pnpm": "pnpm-lock.yaml" }
   },
   "checks": {
-    "full": "pnpm -w lint && pnpm -w typecheck:runtime && pnpm -w typecheck:tools && pnpm -w test"
+    "full": "pnpm -w check"
   },
   "npm": {
     "package-manager": "pnpm",

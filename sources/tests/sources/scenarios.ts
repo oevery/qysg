@@ -1,5 +1,4 @@
-import type { HttpOptions } from '@oevery/qysg-source-kit'
-import type { Operation, Scenario } from '@oevery/qysg-source-kit/testing'
+import type { Operation, Scenario, TransportOptions } from '@oevery/qysg-source-kit/testing'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +10,7 @@ export function fixture(id: string, name: string) {
     : id, `${name}.html`), 'utf8')
 }
 
-export function exchange(method: string, url: string, data: string, opts?: HttpOptions, statusCode = 200) {
+export function exchange(method: string, url: string, data: string, opts?: TransportOptions, statusCode = 200) {
   return {
     request: identifyRequest(method, url, opts),
     response: {

@@ -3,23 +3,30 @@
     "target": "ES2022",
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["node"],
+    "types": [],
     "allowImportingTsExtensions": true,
-    "strict": false,
+    "strict": true,
     "noEmit": true,
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": [
-    "source-kit/**/*.ts",
-    "sources/**/*.ts"
+  "references": [
+    {
+      "path": "./tsconfig.runtime.json"
+    },
+    {
+      "path": "./tsconfig.node.json"
+    }
   ],
+  "files": [],
   "exclude": [
     "**/node_modules",
     "**/dist",
-    "**/fixtures"
+    "**/fixtures",
+    "source-kit/skills"
   ]
 }

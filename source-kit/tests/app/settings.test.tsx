@@ -1,3 +1,4 @@
+import type { HTMLButtonElement, HTMLInputElement, HTMLElement as TestElement } from 'happy-dom'
 import type { OpenSettingsOptions } from '../../src/index.ts'
 // @vitest-environment node
 import { Buffer } from 'node:buffer'
@@ -32,7 +33,7 @@ const settings = find.settings({
   }),
 })
 
-function setup(options: Partial<OpenSettingsOptions<typeof settings.fields>> = {}) {
+function setup(options: Partial<Omit<OpenSettingsOptions<typeof settings.fields>, 'page'>> = {}) {
   const cache = new Map([
     ['其他', '保留'],
   ])
@@ -53,7 +54,7 @@ function setup(options: Partial<OpenSettingsOptions<typeof settings.fields>> = {
     if (name === 'startBrowser') {
       const html = Buffer.from(key.split(',')[1], 'base64').toString()
       document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
-      const root = document.getElementById('qysg-page')!
+      const root = document.querySelector<TestElement>('#qysg-page')!
       const input = JSON.parse(root.dataset.input!)
       render(<SourceProvider value={{ input } as import('../../src/ui').PageContext}><SettingsPage /></SourceProvider>, root as unknown as HTMLElement)
       return edit()
@@ -122,7 +123,7 @@ it('原生读写与网页共用标题键，条件字段校验、开关、取消�
     document.querySelector<HTMLButtonElement>('[name=route]')!.click()
     document.querySelector<HTMLButtonElement>('dialog[open] [value=自定义]')!.click()
     change('address', address)
-    document.querySelector('[role=switch]')!.click()
+    document.querySelector<HTMLInputElement>('[role=switch]')!.click()
     return document.body.innerHTML
   })
   await open()
@@ -142,7 +143,7 @@ it('原生读写与网页共用标题键，条件字段校验、开关、取消�
   edit.mockReturnValueOnce('')
   await open()
   expect(document.querySelector('img')).toBeNull()
-  expect(document.querySelector('[name=address]')?.closest('fieldset')?.hidden).toBe(true)
+  expect(document.querySelector('[name=address]')?.closest('fieldset')?.hasAttribute('hidden')).toBe(true)
   expect(document.querySelector<HTMLInputElement>('[name=address]')?.value).toBe(address)
   edit.mockImplementationOnce(() => {
     document.querySelector<HTMLButtonElement>('[data-action=reset]')!.click()
@@ -335,7 +336,7 @@ it('网页提交期间触发原生恢复，按顺序完成并保留无关缓存'
   cache.set('数量', '11')
   edit.mockImplementation(() => {
     change('count', '15')
-    document.querySelector('[role=switch]')!.click()
+    document.querySelector<HTMLInputElement>('[role=switch]')!.click()
     return document.body.innerHTML
   })
   const handler = callHandler.getMockImplementation()!
@@ -378,7 +379,7 @@ it('读取失败不打开，部分写入失败回滚，重试后刷新失败只�
   cache.set('数量', '11')
   edit.mockImplementation(() => {
     change('count', '15')
-    document.querySelector('[role=switch]')!.click()
+    document.querySelector<HTMLInputElement>('[role=switch]')!.click()
     return document.body.innerHTML
   })
   fail = 'cache.set'
@@ -431,7 +432,7 @@ it.each(['写入', '并发修改', '刷新'])('%s 等待超时时保留正确的
   cache.set('数量', '11')
   edit.mockImplementation(() => {
     change('count', '15')
-    document.querySelector('[role=switch]')!.click()
+    document.querySelector<HTMLInputElement>('[role=switch]')!.click()
     return document.body.innerHTML
   })
   const action = open()

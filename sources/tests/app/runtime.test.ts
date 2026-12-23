@@ -176,7 +176,12 @@ describe('源契约与 App 适配', () => {
     expect(await target.content(url)).toBe('/next|AA==')
     expect(await target.content(url)).toBe('')
     expect(await target.content(url)).toBe('')
-    expect(callHandler.mock.calls.filter(([handler]) => handler === 'log').map(([, diagnostic]) => JSON.parse(diagnostic))).toEqual([
+    const logs = callHandler.mock.calls.filter(([handler]) => handler === 'log')
+    expect(logs.map(([, diagnostic]) => {
+      if (typeof diagnostic !== 'string')
+        throw new TypeError('log 需要 JSON 字符串')
+      return JSON.parse(diagnostic)
+    })).toEqual([
       {
         code: 'response',
         field: 'response.metadata',
