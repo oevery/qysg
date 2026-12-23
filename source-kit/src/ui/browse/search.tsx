@@ -1,11 +1,11 @@
 import type { JSX } from 'preact'
-import type { useLibrary } from './use-library.ts'
+import type { useBrowse } from './use-browse.ts'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Select } from '../select.tsx'
-import styles from './library.module.css'
+import styles from './browse.module.css'
 
-export function SearchBar({ library }: { library: ReturnType<typeof useLibrary> }) {
-  const { search, scopes, draft, setDraft, keyword, scope, select, history, historyError, removeHistory, clearHistory } = library
+export function SearchBar({ browse }: { browse: ReturnType<typeof useBrowse> }) {
+  const { search, scopes, draft, setDraft, keyword, scope, select, history, historyError, removeHistory, clearHistory } = browse
   const [focused, setFocused] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const container = useRef<HTMLDivElement>(null)
@@ -20,7 +20,7 @@ export function SearchBar({ library }: { library: ReturnType<typeof useLibrary> 
   function submit(word: string, field: string) {
     setFocused(false)
     input.current!.blur()
-    library.submit(word, field)
+    browse.submit(word, field)
   }
   function onSubmit(event: JSX.TargetedSubmitEvent<HTMLFormElement>) {
     event.preventDefault()

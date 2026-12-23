@@ -10,25 +10,25 @@
 | --- | --- | --- |
 | [爱丽丝书屋](https://www.alicesw.com) | [JSON API、WebView 正文与评论](src/alicesw/index.ts) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
-| [PO18文学](https://www.po18dd.com) | [书名与作者搜索、单页完整目录](src/po18x.ts) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
+| [PO18文学](https://www.po18dd.com) | [书名与作者搜索、单页完整目录](src/po18x/index.ts) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
 | [疯情书库](https://aabook.xyz) | [静态正文和两次请求的动态正文](src/fqsk.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |
 
 ### 站点回归约定
 
 - `alicesw` 的详情和目录使用 HTTP。登录检查调用当前用户接口，401 返回 `false`。
-  - **发现**　[排行榜、分类周榜和分类](src/alicesw/discovery.ts)在本地生成，书单实时分页。点右侧筛选按钮，在排行榜上方切换线路或打开「书源设置」。自定义仅接受 HTTPS 根地址，确认保存后可在下拉中复用。地址失效时可点「修复自定义地址」或「恢复默认」。切线后点右上角刷新当前书单。
+  - **发现**　[找书、作品榜和作者榜](src/alicesw/pages/discover.tsx)共用发现页。找书支持五种搜索范围、分类、状态、来源、分级、标签多选及排序。六种作品榜可选分类，五种作者榜可进入作者作品，周期随榜单变化。点右侧筛选按钮切换线路或打开「书源设置」。自定义仅接受 HTTPS 根地址，确认保存后可在下拉中复用。地址失效时可点「修复自定义地址」或「恢复默认」。切线后重新打开独立页面，原生书单点右上角刷新。
   - **线路**　按[官方发布页](https://www.alicesw.me/)顺序提供 [01 大陆推荐地址](https://www.alicesw.homes/)（默认）、[02 海外永久地址](https://www.alicesw.com/)、[03 大陆备用地址](https://www.alicesw5.homes/) 和 [04 大陆备用地址](https://www.alicesw8.homes/)。书源设置中可查看所选地址或填写自定义 HTTPS 根地址。书架链接使用官方主站标识，登录会话按实际站点隔离。
   - **正文**　App 从[阅读页](src/alicesw/reader.ts)同步提取当前章，缺少目标文章时报告 `content.article`。插图独立成段。Node 离线回放使用普通章和插图章的渲染 DOM，在线正文采样需使用浏览器。
   - **交互**　简介中的作者、分类和去重标签可点击。简介书评和章末 SVG 章评[分别按需加载](src/alicesw/pages/comments.tsx)。
-  - **缓存**　实例内最多缓存 256 对书号与内部 ID，发现导航按源、语言和种类缓存 30 分钟。失效或缓存不可用时重新请求，取消、预算和超时继续传播。
+  - **缓存**　实例内最多缓存 256 对书号与内部 ID，发现入口在本地生成。缓存未命中时按书号请求，取消、预算和超时继续传播。
 - `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。`fqsk` 在动态正文中移除 `aria-hidden="true"` 子树，并检查已知的加载或受限页面，正常叙述中出现提示词仍可阅读。
-- `po18x` 沿用订阅标识，旧站书籍需重新搜索并换源。默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
+- `po18x` 沿用订阅标识，旧站书籍需重新搜索并换源。[找书](src/po18x/pages/browse.tsx)支持分类、字数和十种排序，书名与作者独立搜索，清空后恢复列表。原生搜索默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
 
 ## 维护示例
 
 单文件书源可直接放在 `src/<id>.ts`。需要多个业务模块时使用 `src/<id>/index.ts`，前台组件放在同级 `pages/`，由入口的 `pages` 声明相对路径。参考 [AliceSW 主源](src/alicesw/index.ts)与[前台页面](src/alicesw/pages/)。
 
-运行 `pnpm --silent source inspect alicesw --json` 核对操作和入口，运行 `pnpm dev` 选择该源。书源设置走主源提交，书评和章评使用[本地样本](../playground/offline.js)模拟站点响应。
+运行 `pnpm --silent source inspect alicesw --json` 核对操作和入口，运行 `pnpm dev` 选择该源。书源设置走主源提交，两源的发现页面、书评和章评使用[本地样本](../playground/offline.js)模拟站点响应。
 
 以下命令均从 **qysg 仓库根目录** 运行。例如，运行 `fqsk` 的回归用例：
 

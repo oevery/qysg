@@ -71,7 +71,7 @@ describe('alicesw API', () => {
     })
     const first = runtime()
     const finds = await first.execute('getDiscoveryEntries')
-    const category = finds.find(item => item.title === '科幻')!
+    const category = finds.find(item => item.title === '最近更新')!
     const [book] = await first.execute('browse', { url: category.url!, page: 2 })
     expect(await first.execute('getBook', { bookUrl: book.bookUrl })).toMatchObject({ name: row.title, tocUrl: book.tocUrl })
     expect(await first.execute('getChapters', { tocUrl: book.tocUrl })).toHaveLength(99)
@@ -81,7 +81,7 @@ describe('alicesw API', () => {
     expect(store.size).toBe(0)
   })
 
-  it('两层发现按顺序展示全站榜和全部分类周榜，各入口保留筛选条件翻页', async () => {
+  it('发现提供三个页面和常用书单，已有分类与榜单地址保留条件翻页', async () => {
     const responses = new Map(Object.entries({
       '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=2&page_size=12': examples.category2,
       '/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page=36&page_size=12': examples['category-past-end'],
@@ -109,25 +109,24 @@ describe('alicesw API', () => {
     })
     const finds = await runtime.execute('getDiscoveryEntries')
     expect(request).not.toHaveBeenCalled()
-    expect(finds.filter(item => item.kind === 'group').map(item => item.title)).toEqual(['排行榜', '分类周榜', '分类'])
-    const categoryNames = examples.categories.filter((item: { id: number }) => item.id !== 8).map((item: { name: string }) => item.name)
+    expect(finds.filter(item => item.kind === 'group').map(item => item.title)).toEqual(['发现', '快捷访问'])
     const titles = finds.map(item => item.title)
-    const globalRankings = [
+    expect(titles.slice(titles.indexOf('恢复默认') + 1)).toEqual([
+      '找书',
+      '作品榜',
+      '作者榜',
+      '快捷访问',
       '热度周榜',
-      '新书周榜',
       '飙升周榜',
-      '收藏总榜',
-      '字数榜',
-      '热度日榜',
-      '热度月榜',
-    ]
-    expect(finds.find(item => item.kind === 'list' || item.kind === 'webview')?.title).toBe('热度周榜')
-    expect(titles.slice(titles.indexOf('恢复默认') + 1, titles.indexOf('分类周榜'))).toEqual(globalRankings)
-    expect(titles.slice(titles.indexOf('分类周榜') + 1, titles.indexOf('分类'))).toEqual([
-      ...categoryNames.map((name: string) => `${name}周榜`),
+      '最近更新',
     ])
-    expect(titles.slice(titles.indexOf('分类') + 1)).toEqual(['全部', ...categoryNames])
-    const urlFor = (title: string) => finds.find(item => item.title === title)!.url!
+    const urls: Record<string, string> = {
+      科幻: `${base}/api/v1/books?category_id=25&sort_by=last_chapter_at&sort_order=desc&page={{page}}&page_size=12&zh=hans`,
+      科幻周榜: `${base}/api/v1/operations/blocks/18/books?period=week&category_id=25&page={{page}}&page_size=12&zh=hans`,
+      热度日榜: `${base}/api/v1/operations/blocks/18/books?period=day&page={{page}}&page_size=12&zh=hans`,
+      最近更新: finds.find(item => item.title === '最近更新')!.url!,
+    }
+    const urlFor = (title: string) => urls[title]
     expect(await runtime.execute('browse', {
       url: urlFor('科幻周榜'),
       page: 2,
@@ -136,7 +135,7 @@ describe('alicesw API', () => {
     for (const [title, page, number] of [
       ['科幻', 2, 647865],
       ['热度日榜', 2, 664801],
-      ['全部', 1, 980071],
+      ['最近更新', 1, 980071],
     ] as const) {
       const [first] = await runtime.execute('browse', {
         url: urlFor(title),
@@ -383,9 +382,16 @@ describe('alicesw API', () => {
     })
     const entries = await runtime.execute('getDiscoveryEntries')
     const lists = entries.filter(entry => entry.kind === 'list')
-    expect(lists).toHaveLength(62)
+    expect(lists).toHaveLength(3)
     expect(entries.some(entry => entry.kind === 'select')).toBe(false)
-    expect(entries.filter(entry => entry.kind === 'button').map(entry => entry.title)).toEqual(['书源设置', '官方发布页', '恢复默认'])
+    expect(entries.filter(entry => entry.kind === 'button').map(entry => entry.title)).toEqual([
+      '书源设置',
+      '官方发布页',
+      '恢复默认',
+      '找书',
+      '作品榜',
+      '作者榜',
+    ])
     expect(notify).toHaveBeenCalledExactlyOnceWith('无法读取线路设置，请刷新发现页重试')
     await expect(runtime.execute('browse', { url: lists[0].url, page: 1 })).rejects.toMatchObject({
       code: 'transport',

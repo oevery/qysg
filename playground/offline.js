@@ -12,14 +12,97 @@ if (window.preview.id === 'alicesw') {
       name: 'chapter',
       input: { number: '202', title: '第二章 · 章评' },
     },
+    { label: '找书', name: 'discover', input: 'browse' },
+    { label: '作品榜', name: 'discover', input: 'books' },
+    { label: '作者榜', name: 'discover', input: 'authors' },
+  ]
+}
+if (window.preview.id === 'po18x') {
+  window.preview.actions = [
+    { label: '找书', name: 'browse' },
   ]
 }
 
-window.offlineFetch = async (request) => {
+window.offlineFetch = async (request, body) => {
   const url = new URL(request.url ?? request, location.href)
   const page = Number(url.searchParams.get('page') ?? 1)
   const reply = /^\/api\/v1\/comments\/\d+\/replies$/.test(url.pathname)
-  window.recordCall(`GET ${url.pathname} · 第 ${page} 页`)
+  const method = typeof body === 'string' && body
+    ? 'POST'
+    : 'GET'
+  window.recordCall(`${method} ${url.pathname}${decodeURI(url.search)}`)
+  if (window.preview.id === 'po18x') {
+    if (url.pathname.startsWith('/sort/')) {
+      return new Response(`<div class="filterbook"><dl>
+        <dd class="bookname"><a href="/info/7.html">云海来信</a><span>作者：青山</span></dd>
+        <dd class="bookintro">少年在一封来信里读到了未来。</dd>
+      </dl></div><div id="pagelink"><strong>1/1</strong></div>`)
+    }
+    if (url.pathname.endsWith('/search.php')) {
+      const params = new URLSearchParams(body || url.search)
+      const keyword = params.get('searchkey') ?? ''
+      const text = document.createElement('span')
+      text.textContent = keyword
+      return new Response(`<div class="c_nav"><span class="hot">${text.innerHTML}</span></div>
+        <div id="jieqi_page_contents"><div class="c_row"><div class="c_subject">
+        <a href="/info/8.html">${params.get('searchtype') === 'author'
+          ? '青山作品'
+          : '书名匹配'}</a></div></div></div>`)
+    }
+  }
+  if (window.preview.id === 'alicesw' && url.pathname === '/api/v1/tags') {
+    return Response.json({
+      data: [
+        { name: '冒险' },
+        { name: '成长' },
+        { name: '纯爱' },
+        { name: '青梅竹马' },
+        { name: '校园生活' },
+      ],
+    })
+  }
+  if (window.preview.id === 'alicesw' && url.pathname === '/api/v1/authors/rankings') {
+    const author = {
+      user_no: 42,
+      name: '青山',
+      value: 0.25,
+      rank: 1,
+      works: 2,
+      followers: 30,
+    }
+    return Response.json({
+      data: {
+        items: [author],
+        has_more: false,
+      },
+    })
+  }
+  if (window.preview.id === 'alicesw' && url.pathname.endsWith('/books')) {
+    const name = url.searchParams.has('author_id')
+      ? '青山作品'
+      : '云海来信'
+    const book = {
+      book_no: 700 + page,
+      id: page,
+      title: name,
+      author_name: '青山',
+      synopsis: '少年在一封来信里读到了未来。',
+      category: { name: '科幻' },
+      status: url.searchParams.get('status') || 'published',
+      word_count: 650000,
+    }
+    const items = url.pathname.includes('/search/')
+      ? 'items'
+      : 'books'
+    return Response.json({
+      data: {
+        [items]: [book],
+        page,
+        total_pages: 2,
+        total: 2,
+      },
+    })
+  }
   if (window.preview.id !== 'alicesw' || (!reply && url.pathname !== '/api/v1/comments'))
     return new Response('未匹配离线请求', { status: 404 })
   const response = document.querySelector('#response').value

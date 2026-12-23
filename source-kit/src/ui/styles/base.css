@@ -5,7 +5,7 @@
 body {
   margin: auto;
   max-width: 720px;
-  padding: calc(8px + env(safe-area-inset-top)) max(var(--qysg-page-padding),env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(var(--qysg-page-padding),env(safe-area-inset-left));
+  padding: calc(var(--qysg-item-gap) + env(safe-area-inset-top)) max(var(--qysg-page-padding),env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(var(--qysg-page-padding),env(safe-area-inset-left));
   background: var(--qysg-bg);
   color: var(--qysg-text);
   font: var(--qysg-font-body)/1.5 system-ui, sans-serif;

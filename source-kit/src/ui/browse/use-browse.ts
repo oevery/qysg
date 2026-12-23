@@ -1,38 +1,43 @@
 import type { ComponentChildren } from 'preact'
 import type { PageContext } from '../../app/page.ts'
 import type { ResultPage } from '../pager.ts'
-import type { BookActions, LibraryBook } from './books.tsx'
-import type { FilterGroup, SearchOptions } from './filters.tsx'
+import type { BookItem, BooksProps } from './books.tsx'
+import type { FilterGroup, SearchOptions, SingleChoice, Values } from './filters.tsx'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useSource } from '../context.tsx'
 import { createPager, usePager } from '../pager.ts'
-import { initialValue } from './filters.tsx'
+import { initialValue, normalize } from './filters.tsx'
 import { useHistory } from './use-history.ts'
 
-export interface LibraryQuery {
+export interface BrowseQuery {
   keyword: string
   scope: string
   filters: Record<string, string>
+  selections: Record<string, readonly string[]>
   sort?: string
   page: number
 }
 
-export interface LibraryOptions {
-  title?: string
+export interface BrowseOptions<T extends BookItem = BookItem> {
+  queryKey?: readonly (string | number | boolean | null)[]
+  subtitle?: ComponentChildren
+  actions?: ComponentChildren
+  onFilterOpen?: () => void
+  hideRefresh?: boolean
+  fixedLayout?: boolean
+  title?: ComponentChildren
   header?: ComponentChildren
   footer?: ComponentChildren
   search?: SearchOptions | boolean
   filters?: readonly FilterGroup[]
-  sort?: Omit<FilterGroup, 'key'>
-  grid?: boolean
-  card?: (book: LibraryBook, actions: BookActions) => ComponentChildren
-  load: (ctx: PageContext, query: LibraryQuery) => Promise<ResultPage<LibraryBook>>
+  sort?: SingleChoice
+  layout?: 'list' | 'grid'
+  card?: BooksProps<T>['card']
+  load: (ctx: PageContext, query: BrowseQuery) => Promise<ResultPage<T>>
   open?: (ctx: PageContext, url: string) => Promise<void>
 }
 
-type Values = Record<string, string>
-
-export function useLibrary(options: LibraryOptions) {
+export function useBrowse<T extends BookItem>(options: BrowseOptions<T>) {
   const ctx = useSource()
   const search = options.search === true
     ? {}
@@ -47,26 +52,38 @@ export function useLibrary(options: LibraryOptions) {
     groups.push({ ...options.sort, key: 'sort' })
   if (options.filters?.some(group => !group.key || group.key === 'sort') || new Set(groups.map(group => group.key)).size !== groups.length)
     throw new TypeError('filter.key')
-  const defaults = Object.fromEntries(groups.map(group => [
-    group.key,
-    initialValue(group),
-  ]))
+  const defaults = normalize(groups, {})
+  const queryKey = JSON.stringify(options.queryKey)
+  const latest = useRef(options.load)
+  latest.current = options.load
   const mode = search?.mode ?? 'combined'
+  function available(keyword: string) {
+    return groups.filter(group => !keyword || mode === 'combined' || (mode !== 'independent' && mode.includes(group.key)))
+  }
   function session(keyword: string, scope: string, values: Values) {
-    const active = groups.filter(group => !keyword || mode === 'combined' || (mode !== 'independent' && mode.includes(group.key)))
-    const filters = Object.fromEntries(active.filter(group => group.key !== 'sort').map(group => [group.key, values[group.key]]))
-    const sort = active.some(group => group.key === 'sort')
+    const active = available(keyword)
+    const filters: BrowseQuery['filters'] = {}
+    const selections: BrowseQuery['selections'] = {}
+    for (const { key } of active) {
+      const value = values[key]
+      if (Array.isArray(value))
+        selections[key] = value
+      else if (key !== 'sort')
+        filters[key] = value
+    }
+    const sort = active.some(group => group.key === 'sort') && typeof values.sort === 'string'
       ? values.sort
       : undefined
     const query = {
       keyword,
       scope,
       values,
-      active,
-      pager: createPager((page): Promise<ResultPage<LibraryBook>> => options.load(ctx, {
+      queryKey,
+      pager: createPager((page): Promise<ResultPage<T>> => latest.current(ctx, {
         keyword,
         scope: query.scope,
         filters: { ...filters },
+        selections: { ...selections },
         sort,
         page,
       }), book => book.bookUrl),
@@ -82,13 +99,22 @@ export function useLibrary(options: LibraryOptions) {
   const [draft, setDraft] = useState('')
   const saved = useRef<{ query: ReturnType<typeof session>, scroll: number } | null>(null)
   const [, update] = useState(0)
+  const previous = current.current
+  const valid = normalize(groups, previous.values)
+  if (previous.queryKey !== queryKey || JSON.stringify(valid) !== JSON.stringify(previous.values)) {
+    current.current = session(previous.keyword, previous.scope, valid)
+    saved.current = null
+  }
+  const pager = current.current.pager
   const load = usePager(() => current.current!.pager)
   useEffect(() => {
-    if (!search?.only && !current.current!.keyword)
+    if (!pager.page && !pager.failed && (!search?.only || current.current!.keyword))
       void load()
-  }, [load, search?.only])
+  }, [load, pager, search?.only])
   function select(keyword: string, scope: string, values?: Values) {
     const previous = current.current!
+    if (values && JSON.stringify(values) === JSON.stringify(previous.values))
+      return
     if (!values)
       setDraft(keyword)
     if (!keyword && !previous.keyword && !values) {
@@ -118,10 +144,9 @@ export function useLibrary(options: LibraryOptions) {
       saved.current = { query: previous, scroll: window.scrollY }
     current.current = session(keyword, scope, values ?? previous.values)
     window.scrollTo(0, 0)
+    update(value => value + 1)
     if (keyword || !search?.only)
       void load()
-    else
-      update(value => value + 1)
   }
   const { add, ...history } = useHistory(ctx, search?.history, scopes)
   function submit(word: string, field: string) {
@@ -135,6 +160,7 @@ export function useLibrary(options: LibraryOptions) {
     setDraft,
     ...history,
     ...current.current,
+    active: available(current.current.keyword),
     select,
     load,
     search,

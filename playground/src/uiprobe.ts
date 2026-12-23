@@ -26,10 +26,10 @@ function theme({ mode }: Awaited<ReturnType<typeof preferences.read>>) {
 }
 
 const screens = {
-  combined: '组合书库',
+  combined: '组合浏览',
   independent: '独立搜索',
   partial: '部分组合',
-  library: '分类书库',
+  browse: '分类浏览',
   search: '纯搜索',
   retry: '翻页重试',
   components: '组件预览',
@@ -44,7 +44,7 @@ export default defineSource({
   pages: {
     report: './report.tsx',
     components: './components.tsx',
-    library: './library.tsx',
+    browse: './browse.tsx',
     settings: './settings.tsx',
     comments: './comments.tsx',
   },
@@ -57,7 +57,7 @@ export default defineSource({
       const settings = await preferences.read(ctx)
       await ctx.page.open(input === 'components'
         ? 'components'
-        : 'library', {
+        : 'browse', {
         title: label,
         input: {
           screen: input,
@@ -100,11 +100,11 @@ export default defineSource({
   operations: {
     async getDiscoveryEntries() {
       return [
-        ...find.group('统一书库', [
+        ...find.group('浏览页', [
           entry('combined'),
           entry('independent'),
           entry('partial'),
-          entry('library'),
+          entry('browse'),
           entry('search'),
           entry('retry'),
         ]),

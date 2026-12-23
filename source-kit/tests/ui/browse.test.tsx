@@ -1,10 +1,10 @@
 import { createBook } from '@oevery/qysg-source-kit'
-import { BookCard, createPager, LibraryPage, SourceProvider } from '@oevery/qysg-source-kit/ui'
+import { BookCard, BrowsePage, createPager, SourceProvider } from '@oevery/qysg-source-kit/ui'
 import { render } from 'preact'
 import { afterEach, expect, it, vi } from 'vitest'
 import { startPage } from '../../src/app/page.ts'
 
-const source = { id: 'test', name: '书库', url: 'https://test.invalid' }
+const source = { id: 'test', name: '浏览', url: 'https://test.invalid' }
 const book = (name: string) => createBook({ name, bookUrl: `${source.url}/${name}` })
 
 afterEach(() => {
@@ -74,7 +74,7 @@ it('前台从原生 HTTP 解析文本，独立搜索忽略迟到响应并还原�
   })
   await startPage(({ root, ...ctx }) => render(
     <SourceProvider value={ctx}>
-      <LibraryPage {...{
+      <BrowsePage {...{
         search: { mode: 'independent' },
         filters: [
           {
@@ -128,7 +128,7 @@ it('自定义卡片保留扩展内容、作者检索及详情回调', async () =
   }))
   await startPage(({ root, ...ctx }) => render(
     <SourceProvider value={ctx}>
-      <LibraryPage
+      <BrowsePage
         search={{
           scopes: { title: '书名', author: '作者' },
           authorScope: 'author',
@@ -157,18 +157,18 @@ it.each(['合并', '删除', '清空', '读取失败'] as const)('历史慢读�
   const callHandler = vi.fn(async (name: string, key: string, data: string) => {
     if (name === 'cache.get')
       return read
-    if (name === 'cache.set' && key === 'qysg.library.history')
+    if (name === 'cache.set' && key === 'qysg.browse.history')
       writes.push(JSON.parse(data).map((item: { word: string }) => item.word))
   })
   vi.stubGlobal('flutter_inappwebview', { callHandler })
   const load = vi.fn(async () => ({ items: [], hasMore: false }))
   await startPage(({ root, ...ctx }) => render(
     <SourceProvider value={ctx}>
-      <LibraryPage search={{ only: true, history: true }} load={load} />
+      <BrowsePage search={{ only: true, history: true }} load={load} />
     </SourceProvider>,
     root,
   ), source, 'probe')
-  await vi.waitFor(() => expect(callHandler).toHaveBeenCalledWith('cache.get', 'qysg.library.history'))
+  await vi.waitFor(() => expect(callHandler).toHaveBeenCalledWith('cache.get', 'qysg.browse.history'))
   const input = document.querySelector<HTMLInputElement>('[name=keyword]')!
   for (const word of ['云海', '来信', '云海']) {
     input.value = word
@@ -197,4 +197,65 @@ it.each(['合并', '删除', '清空', '读取失败'] as const)('历史慢读�
     清空: [],
   }
   await vi.waitFor(() => expect(writes).toEqual([expected[operation]]))
+})
+
+it('动态条件保留有效多选、剔除失效项并隔离上个榜单的迟到结果', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  vi.stubGlobal('flutter_inappwebview', {
+    callHandler: vi.fn(),
+  })
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const requests: string[] = []
+  let change!: (board: string, tags: Record<string, string>) => void
+  await startPage(({ root, ...ctx }) => {
+    change = (board, tags) => render(
+      <SourceProvider value={ctx}>
+        <BrowsePage
+          queryKey={[board]}
+          filters={[
+            {
+              key: 'tags',
+              label: '标签',
+              multiple: true,
+              max: 2,
+              options: tags,
+            },
+          ]}
+          load={async (_, query) => {
+            const title = [board, query.page, ...query.selections.tags].join('/')
+            requests.push(title)
+            if (title === '周榜/1/a/b')
+              await pending
+            return {
+              items: [
+                book(title),
+              ],
+              hasMore: false,
+            }
+          }}
+        />
+      </SourceProvider>,
+      root,
+    )
+    change('周榜', { a: '甲', b: '乙', c: '丙' })
+  }, source, 'probe')
+  const current = () => document.querySelector('[data-book]')?.textContent
+  const button = (text: string) => Array.from(document.querySelectorAll('button')).find(item => item.textContent?.trim() === text)!
+  await vi.waitFor(() => expect(current()).toBe('周榜/1'))
+  button('筛选').click()
+  button('甲').click()
+  await vi.waitFor(() => expect(button('甲').getAttribute('aria-pressed')).toBe('true'))
+  button('乙').click()
+  await vi.waitFor(() => expect(button('丙').disabled).toBe(true))
+  button('确认').click()
+  await vi.waitFor(() => expect(requests).toContain('周榜/1/a/b'))
+  change('月榜', { b: '乙', c: '丙' })
+  await vi.waitFor(() => expect(current()).toBe('月榜/1/b'))
+  release()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(current()).toBe('月榜/1/b')
+  expect(requests).toEqual(['周榜/1', '周榜/1/a/b', '月榜/1/b'])
 })

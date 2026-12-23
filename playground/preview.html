@@ -104,7 +104,7 @@
     document.querySelector('#message').showModal()
   }
   window.flutter_inappwebview = {
-    async callHandler(name, key, value) {
+    async callHandler(name, key, value, body) {
       calls.push(name)
       switch (name) {
         case 'cache.get': return cache.get(key) ?? ''
@@ -118,14 +118,18 @@
           display(value, true)
           return null
         case 'http': {
-          if (!window.offlineFetch || key !== 'get') throw new Error('未匹配离线请求')
-          const response = await window.offlineFetch(value)
+          if (!window.offlineFetch || !['get', 'post'].includes(key)) throw new Error('未匹配离线请求')
+          const response = await window.offlineFetch(value, body)
           return { data: await response.text(), body: '', headers: {}, method: key, statusCode: response.status, statusMessage: response.statusText }
         }
         case 'log':
           window.recordCall(String(key).slice(0, 240))
           return null
         case 'addbook': {
+          if (window.preview?.id === 'alicesw' || window.preview?.id === 'po18x') {
+            show('打开书籍详情\n' + key)
+            return null
+          }
           const book = JSON.parse(await window.info(key))
           const chapters = JSON.parse(await window.chapter(book.tocUrl, key))
           show([book.name, book.author, ...chapters.map(item => item.name)].join('\n'))
@@ -184,7 +188,7 @@
       }
     }
     for (const action of window.preview?.actions ?? []) {
-      const payload = [action.name, JSON.stringify(action.input) ?? '']
+      const payload = [action.name, typeof action.input === 'string' ? action.input : JSON.stringify(action.input) ?? '']
       screens.add(new Option(action.label, encodeURIComponent(JSON.stringify(payload))))
     }
     for (const page of window.preview?.pages ?? [])

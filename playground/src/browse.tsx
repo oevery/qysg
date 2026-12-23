@@ -1,8 +1,8 @@
-import type { LibraryOptions, SearchOptions } from '@oevery/qysg-source-kit/ui'
-import { LibraryPage, useSource } from '@oevery/qysg-source-kit/ui'
+import type { BrowseOptions, SearchOptions } from '@oevery/qysg-source-kit/ui'
+import { BrowsePage, useSource } from '@oevery/qysg-source-kit/ui'
 import { books, categories, trace } from '../data.ts'
 
-export default function Library() {
+export default function Browse() {
   const { input: data, cache } = useSource()
   const { screen: input = 'combined', layout, history } = (data ?? {}) as { screen?: string, layout?: string, history?: string }
   let queue = Promise.resolve()
@@ -25,16 +25,16 @@ export default function Library() {
   }
   const only = input === 'search'
   const labels: Record<string, string> = {
-    combined: '探索书库',
+    combined: '找书',
     independent: '独立搜索',
     partial: '部分组合',
-    library: '分类书库',
+    browse: '分类浏览',
     search: '搜索作品',
     retry: '翻页重试',
   }
-  const options: LibraryOptions = {
+  const options: BrowseOptions = {
     title: labels[input],
-    search: input === 'library'
+    search: input === 'browse'
       ? undefined
       : search,
     filters: only
@@ -70,7 +70,9 @@ export default function Library() {
           label: '排序',
           options: { updated: '最近更新', words: '字数最多', new: '最新入库' },
         },
-    grid: layout === '网格',
+    layout: layout === '网格'
+      ? 'grid'
+      : 'list',
     async load(_ctx, { keyword, scope, filters, sort, page }) {
       log(`${scope} P${page} ${sort ?? ''} ${Object.values(filters).join('/')}`)
       await new Promise(resolve => setTimeout(resolve, input === 'retry'
@@ -120,5 +122,5 @@ export default function Library() {
       }
     },
   }
-  return <LibraryPage {...options} />
+  return <BrowsePage {...options} />
 }

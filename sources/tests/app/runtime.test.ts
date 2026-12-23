@@ -68,7 +68,7 @@ describe('源契约与 App 适配', () => {
     const script = [
       'const keys = ["window", "http", "flutterBridge", "cache", "cookie", "search"];',
       'const before = keys.map(key => globalThis[key]);',
-      'for (const name of ["fqsk", "alicesw/index", "69xku", "po18x"]) await import("./src/" + name + ".ts");',
+      'for (const name of ["fqsk", "alicesw/index", "69xku", "po18x/index"]) await import("./src/" + name + ".ts");',
       'await import("../source-kit/src/app/bridge.ts");',
       'if (keys.some((key, index) => globalThis[key] !== before[index])) throw new Error("unexpected globals");',
     ].join('\n')

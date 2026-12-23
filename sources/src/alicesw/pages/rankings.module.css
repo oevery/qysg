@@ -1,0 +1,36 @@
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qysg-inline-gap);
+  margin-bottom: var(--qysg-inline-gap);
+}
+
+.rank {
+  min-width: 2em;
+  text-align: center;
+  color: var(--qysg-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.author {
+  display: flex;
+  width: 100%;
+  gap: var(--qysg-item-gap);
+  align-items: center;
+  padding: var(--qysg-book-padding) 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid var(--qysg-border);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.author span { flex: 1; overflow-wrap: anywhere }
+.author small, .description {
+  display: block;
+  color: var(--qysg-text-muted);
+  font-size: var(--qysg-font-secondary);
+  margin: var(--qysg-inline-gap) 0 0;
+}

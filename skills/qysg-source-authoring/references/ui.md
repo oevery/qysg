@@ -45,17 +45,17 @@ export default defineSource({
   id: 'demo',
   name: '示例',
   url: 'https://example.org',
-  pages: { library: './library.tsx', comments: './comments.tsx' },
+  pages: { browse: './browse.tsx', comments: './comments.tsx' },
   operations: {
     async getDiscoveryEntries() {
       return [
-        find.button('书库', action('library'))
+        find.button('浏览', action('browse'))
       ]
     },
   },
   actions: {
-    async library(ctx) {
-      await ctx.page.open('library', { title: '书库' })
+    async browse(ctx) {
+      await ctx.page.open('browse', { title: '浏览' })
     },
     async comments(ctx, id) {
       if (/^\d+$/.test(id)) {
@@ -78,23 +78,23 @@ export default defineSource({
 
 自定义表单使用 `qysg-input`、`qysg-button`、`qysg-link` 和 `qysg-switch`。单选和复选将原生输入与文字放进 `<label class="qysg-choice">`。滑块、进度和折叠说明分别给原生元素加 `qysg-range`、`qysg-progress`、`qysg-details`。主操作使用表单的提交按钮。
 
-在 TSX 导入的 CSS 里通过 `:root` 或容器覆盖 `--qysg-control-height`、`--qysg-page-padding`、`--qysg-item-gap`、`--qysg-book-padding` 和 `--qysg-cover-width`。调整强调色时同时检查 `--qysg-accent`、`--qysg-on-accent` 和 `--qysg-accent-soft` 在明暗背景上的可读性。多个页面合并编译，局部调整使用容器限定范围。
+在 TSX 导入的 CSS 里通过 `:root` 或容器覆盖 `--qysg-control-height`、`--qysg-control-height-sm`、`--qysg-page-padding`、`--qysg-item-gap`、`--qysg-book-padding` 和 `--qysg-cover-width`。调整强调色时同时检查 `--qysg-accent`、`--qysg-on-accent` 和 `--qysg-accent-soft` 在明暗背景上的可读性。多个页面合并编译，局部调整使用容器限定范围。
 
-## 统一书库
+## 浏览页
 
-在主源旁创建 `library.tsx`。默认卡片点击时调用 `app.openBook(bookUrl)`，主源还需实现对应的详情、目录和正文操作。用 `createBook` 构造数据，按站点实际返回值设置 `hasMore`。失败抛错，空结果返回空数组。
+在主源旁创建 `browse.tsx`。默认卡片点击时调用 `app.openBook(bookUrl)`，主源还需实现对应的详情、目录和正文操作。用 `createBook` 构造数据，按站点实际返回值设置 `hasMore`。失败抛错，空结果返回空数组。
 
 ```tsx
 import { createBook } from '@oevery/qysg-source-kit'
-import { LibraryPage } from '@oevery/qysg-source-kit/ui'
+import { BrowsePage } from '@oevery/qysg-source-kit/ui'
 
 const books = [
   createBook({ name: '云海来信', bookUrl: 'https://example.org/1' })
 ]
 
-export default function Library() {
+export default function Browse() {
   return (
-    <LibraryPage
+    <BrowsePage
       search={{ mode: 'independent', history: true }}
       load={async (_ctx, { keyword }) => ({
         items: books.filter(book => book.name.includes(keyword)),
@@ -106,6 +106,10 @@ export default function Library() {
 ```
 
 组合查询用 `mode: 'combined'`，独立搜索用 `'independent'`，只保留指定条件用键数组。筛选键与排序保留键 `sort` 分开。正文请求函数可以在主源和页面共享，内存和 DOM 各自独立。
+
+单选值从 `filters` 读取，多选组加 `multiple: true`，从 `selections` 读取数组。用 `onFilterOpen` 按需拉取标签，给多选组传 `options`、`loading`、`retry`。外部条件通过 `queryKey={[board, period]}` 触发重载。真实数量可通过 `total` 返回。
+
+用 `PageHeader` 组织标题、副标题和操作，`Segmented` 切换周期，`Tabs` 管理面板。带排名的书籍用 `BookCard` 的 `leading`，角标用 `badge`。作者等非书籍列表使用 `PagedList` 的 `load(page)`、`itemKey` 和 `renderItem`。仓内可参考 PO18 找书、AliceSW 作品榜和作者榜。
 
 ## 按需加载评论
 
@@ -138,7 +142,7 @@ export default function Comments() {
 
 ## 页面操作与反馈
 
-`LibraryPage` 的 `card(book, actions)` 可返回 `<BookCard book={book} {...actions}>…</BookCard>`，子元素放进度或自定义操作。透传 `actions` 可复用作者搜索和带慢调用提示的详情入口。独立卡片自定义 `onOpen` 时由回调负责互斥和失败提示。
+`BrowsePage` 的 `card(book, actions)` 可返回 `<BookCard book={book} {...actions}>…</BookCard>`，子元素放进度或自定义操作。透传 `actions` 可复用作者搜索和带慢调用提示的详情入口。独立卡片自定义 `onOpen` 时由回调负责互斥和失败提示。
 
 底部菜单用 `Sheet`，长内容在标题和 `footer` 之间滚动。用 `notify` 给出当前页提示，需要提前结束时调用它返回的函数。
 

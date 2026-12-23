@@ -46,9 +46,9 @@ it('静态导入、转导出和动态引用遵循模块边界', async () => {
 it('主源按解析目标区分页面与同名业务模块', async ({ onTestFinished }) => {
   const main = 'playground/src/uiprobe.ts'
   for (const suffix of ['', '.js', '.jsx', '.tsx']) {
-    expect(await rules(main, `import './library${suffix}'`), suffix).toEqual(['qysg/boundary'])
+    expect(await rules(main, `import './browse${suffix}'`), suffix).toEqual(['qysg/boundary'])
   }
-  expect(await rules(main, 'import type Library from \'./library.js\'')).toEqual([])
+  expect(await rules(main, 'import type Browse from \'./browse.js\'')).toEqual([])
   expect(await rules(main, 'import \'../data.js\'')).toEqual([])
 
   const dirs = temporaryDirectories('qysg-imports-')

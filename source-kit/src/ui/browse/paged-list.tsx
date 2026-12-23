@@ -1,0 +1,55 @@
+import type { ComponentChildren } from 'preact'
+import type { ResultPage } from '../pager.ts'
+import type { BrowseOptions } from './use-browse.ts'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { createPager, usePager } from '../pager.ts'
+
+type Pager<T> = ReturnType<typeof createPager<T>>
+
+export function ListStatus<T>({ pager, load, empty }: {
+  pager: Pager<T>
+  load: () => Promise<void>
+  empty: ComponentChildren
+}) {
+  if (pager.loading || (!pager.page && !pager.failed)) {
+    return (
+      <div class="qysg-status" role="status">
+        正在加载…
+        {!pager.page && <div class="qysg-skeleton" aria-hidden="true" />}
+      </div>
+    )
+  }
+  if (pager.failed)
+    return <button class="qysg-link qysg-more" onClick={() => load()}>加载失败，点击重试</button>
+  if (pager.hasMore)
+    return <button class="qysg-link qysg-more" onClick={() => load()}>加载更多</button>
+  return <div class="qysg-status">{pager.items.length ? '已全部加载' : empty}</div>
+}
+
+interface ListProps<T> {
+  queryKey?: BrowseOptions['queryKey']
+  load: (page: number) => Promise<ResultPage<T>>
+  itemKey: (item: T) => string
+  renderItem: (item: T, index: number) => ComponentChildren
+  empty?: ComponentChildren
+}
+
+export function PagedList<T>(props: ListProps<T>) {
+  return <ListSession key={JSON.stringify(props.queryKey)} {...props} />
+}
+
+function ListSession<T>(props: ListProps<T>) {
+  const latest = useRef(props)
+  latest.current = props
+  const [pager] = useState(() => createPager<T>(page => latest.current.load(page), item => latest.current.itemKey(item)))
+  const load = usePager(() => pager)
+  useEffect(() => {
+    void load()
+  }, [pager, load])
+  return (
+    <>
+      {pager.items.map((item, index) => <div key={props.itemKey(item)}>{props.renderItem(item, index)}</div>)}
+      <ListStatus pager={pager} load={load} empty={props.empty ?? '暂无内容'} />
+    </>
+  )
+}

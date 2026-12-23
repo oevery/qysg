@@ -23,6 +23,6 @@ export default defineConfig({
   copy: [
     { from: 'src/ui/*.module.css', to: 'dist/ui', flatten: true },
     { from: 'src/ui/styles/*', to: 'dist/ui/styles', flatten: true },
-    { from: 'src/ui/library/*.css', to: 'dist/ui/library', flatten: true },
+    { from: 'src/ui/browse/*.css', to: 'dist/ui/browse', flatten: true },
   ],
 })

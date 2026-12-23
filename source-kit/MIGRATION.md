@@ -4,18 +4,19 @@
 
 根入口的 `findGroup` 已移除。将元组分组改为 `find.group('分类', [find.list('全部', '/all')])`。
 
-本次开发版调整了公共入口。普通源从根入口导入 `bookIntro`、`action`、`chapterTag`、`chapterComments`、`commentBubble`、格式化函数和 `openSettings`。独立页面项目安装 `preact@10` 并按 [书库示例](README.md#统一书库与独立页面)配置 TSX。
+本次开发版调整了公共入口。普通源从根入口导入 `bookIntro`、`action`、`chapterTag`、`chapterComments`、`commentBubble`、格式化函数和 `openSettings`。独立页面项目安装 `preact@10` 并按 [浏览页示例](README.md#浏览页与独立页面)配置 TSX。
 
 | 旧调用 | 迁移操作 |
 | --- | --- |
 | `pages/<id>.ts` 和 `openPage(ctx, options)` | 在主源 `pages` 中声明 TSX 相对路径，调用 `ctx.page.open(name, options)` |
-| `PageEntry`、`mountLibrary`、`libraryPage` | 默认导出 Preact 函数，使用 `LibraryPage` 与 `useSource()` |
+| `PageEntry`、`mountLibrary`、`libraryPage` | 默认导出 Preact 函数，使用 `BrowsePage` 与 `useSource()` |
+| `LibraryPage`、`useLibrary`、`LibraryOptions`、`LibraryQuery`、`LibraryBook` | 改用 `BrowsePage`、`useBrowse`、`BrowseOptions`、`BrowseQuery`、`BookItem`。模板的 `grid` 改为 `layout="grid"`，搜索栏与筛选组件接收 `browse`。默认历史键为 `qysg.browse.history` |
 | `ctx.openBook`、`ctx.searchBooks` | 页面使用 `ctx.app.openBook`、`ctx.app.searchBooks` |
 | HTML 片段、脚本、`tabs` | 改用 JSX、事件属性与 `Tabs`，文本直接放入 JSX |
 | `communityPage` | 在 TSX 中组合 `Tabs`、`CommunityPage`，通过 `load` 传入加载器 |
 | `openSettings` 自定义布局脚本 | 注册 `SettingsPage`，指定 `page`、`panels` 与 `descriptions` |
 | `sheet`、操作菜单、提示 | 用 `Sheet` 放置表单或菜单按钮，使用 `useSource().notify(message)` 显示轻提示，返回值可提前关闭提示 |
-| 表单、确认框、折叠内容和加载状态 | 使用原生 JSX 表单、`dialog`、`details`，自定义加载区使用 `qysg-skeleton`，空态和重试可交给 `LibraryPage` |
+| 表单、确认框、折叠内容和加载状态 | 使用原生 JSX 表单、`dialog`、`details`，自定义加载区使用 `qysg-skeleton`，空态和重试可交给 `BrowsePage` |
 | `bookCard.extra` | 将额外内容放进 `<BookCard book={book} {...actions}>`，通过 `card(book, actions)` 复用详情和作者搜索 |
 | 主题色、深色主题色、圆角和密度 | 在页面 CSS 中按主题覆盖 `--qysg-accent`、`--qysg-control-radius`、`--qysg-control-height` 和间距变量 |
 

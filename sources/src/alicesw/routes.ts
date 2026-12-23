@@ -2,7 +2,8 @@ import type { Find, SourceContext } from '@oevery/qysg-source-kit'
 import type { AliceContext } from './index.ts'
 import { action, find, openSettings, SourceError } from '@oevery/qysg-source-kit'
 
-export const baseUrl = 'https://www.alicesw.com'
+import { baseUrl } from './books.ts'
+
 const origins = {
   '01 大陆推荐地址': 'https://www.alicesw.homes',
   '02 海外永久地址': baseUrl,

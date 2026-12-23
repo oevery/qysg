@@ -16,7 +16,7 @@ export function useHistory({ cache, notify }: PageContext, setting: boolean | st
   const latest = useRef({ scopes, notify })
   latest.current = { scopes, notify }
   const key = setting === true
-    ? 'qysg.library.history'
+    ? 'qysg.browse.history'
     : setting
   useLayoutEffect(() => {
     setHistory([])

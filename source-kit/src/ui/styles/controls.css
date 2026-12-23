@@ -21,6 +21,10 @@
   line-height: 1.4;
 }
 .qysg-link, .qysg-button, .qysg-select { cursor: pointer }
+.qysg-button:where(:not([type=submit])) {
+  min-height: var(--qysg-control-height-sm);
+  padding: 4px 8px;
+}
 .qysg-link { background: transparent; color: var(--qysg-accent); padding-inline: 4px }
 .qysg-input { width: 100%; font-size: var(--qysg-font-body); border-color: var(--qysg-border); background: var(--qysg-surface) }
 .qysg-input[aria-invalid=true] { border-color: var(--qysg-error) }

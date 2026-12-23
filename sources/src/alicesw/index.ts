@@ -1,15 +1,11 @@
-import type { Book, HttpClient, SessionResponse, SourceContext } from '@oevery/qysg-source-kit'
-import { action, bookIntro, chapterTag, createBook, createBookDetail, createChapter, defineSource, resolveUrl, SourceError } from '@oevery/qysg-source-kit'
-import { discoveryEntries, findTarget, pageSize } from './discovery.ts'
+import type { HttpClient, SourceContext } from '@oevery/qysg-source-kit'
+import type { ApiBook } from './books.ts'
+import { action, bookIntro, chapterTag, createBookDetail, createChapter, defineSource, SourceError } from '@oevery/qysg-source-kit'
+import { apiDefaults, baseUrl, data, pageSize, rememberBook, toBook, validId } from './books.ts'
+import { discoveryEntries, findTarget } from './discovery.ts'
 import { readPage } from './reader.ts'
-import { baseUrl, originFor, routeActions } from './routes.ts'
+import { originFor, routeActions } from './routes.ts'
 
-function apiDefaults(origin: string) {
-  return {
-    baseUrl: `${origin}/api/v1`,
-    query: { zh: 'hans' },
-  }
-}
 function siteSession(origin: string, retryUnauthorizedAsGuest = false) {
   return {
     origin,
@@ -17,34 +13,6 @@ function siteSession(origin: string, retryUnauthorizedAsGuest = false) {
     tokenKey: 'access_token',
     retryUnauthorizedAsGuest,
   }
-}
-
-function data<T>(ctx: SourceContext, response: SessionResponse, field = 'api.data'): T {
-  const result = ctx.parseJson(response, field) as { data: T, code?: unknown }
-  ctx.require(result?.data != null && (result.code === undefined || result.code === 0 || result.code === 200), field, 'parse', response)
-  return result.data
-}
-
-function validId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
-
-interface ApiBook {
-  id: number
-  book_no: number
-  title: string
-  author_name?: string
-  author?: { pen_name: string }
-  original_author?: string
-  is_imported?: boolean
-  category?: { id?: number, name: string }
-  synopsis?: string
-  tags?: { name?: string, is_active?: boolean }[]
-  last_chapter_at?: string
-  chapter_count?: number
-  comment_count?: number
-  cover_url?: string
-  word_count?: number
 }
 
 function detailIntro(origin: string, row: ApiBook, author: string) {
@@ -80,31 +48,6 @@ function detailIntro(origin: string, row: ApiBook, author: string) {
   })
 }
 
-function rememberBook(ctx: SourceContext, origin: string, number: number | string, id: number) {
-  const { memory } = ctx.cache
-  memory.set(`${origin}/${number}`, String(id))
-  if (memory.size > 256)
-    memory.delete(memory.keys().next().value!)
-}
-
-function toBook(ctx: SourceContext, origin: string, row: ApiBook, bookUrl = `${baseUrl}/books/${row.book_no}`): Book {
-  ctx.require(validId(row.id) && validId(row.book_no) && typeof row.title === 'string' && row.title.trim(), 'book.identity')
-  rememberBook(ctx, origin, row.book_no, row.id)
-  const cover = resolveUrl(origin, row.cover_url ?? '')
-  return createBook({
-    bookUrl,
-    name: row.title,
-    author: (row.is_imported && row.original_author) || row.author_name || row.author?.pen_name || row.original_author || '',
-    intro: row.synopsis ?? '',
-    kind: row.category?.name ?? '',
-    coverUrl: cover.startsWith(`${baseUrl}/`)
-      ? origin + cover.slice(baseUrl.length)
-      : cover,
-    wordCount: String(row.word_count ?? ''),
-    tocUrl: `${baseUrl}/api/v1/books/${row.id}/chapters?zh=hans`,
-  })
-}
-
 async function canonicalPath(ctx: SourceContext, origin: string, input: string, legacy: RegExp) {
   let url = new URL(input, baseUrl)
   ctx.require(url.origin === baseUrl, 'source.url')
@@ -136,7 +79,7 @@ async function bookId(ctx: SourceContext, origin: string, api: HttpClient, input
 
 interface ApiChapter { word_count?: number, published_at?: string, chapter_no: number, display_title?: string, title: string, is_free: boolean, is_unlocked: boolean }
 
-const pages = { settings: './pages/settings.tsx', comments: './pages/comments.tsx' } as const
+const pages = { discover: './pages/discover.tsx', settings: './pages/settings.tsx', comments: './pages/comments.tsx' } as const
 export type AliceContext = SourceContext<keyof typeof pages>
 
 function openComments(ctx: AliceContext, site: string, kind: 'chapter' | 'book', id: string, name?: string) {
@@ -159,6 +102,13 @@ export default defineSource({
   pages,
   actions: {
     ...routeActions,
+    async discover(ctx, tab) {
+      const origin = await originFor(ctx)
+      await ctx.page.open('discover', {
+        title: '发现',
+        input: { origin, tab },
+      })
+    },
     async book(ctx, input) {
       const { id, title } = JSON.parse(input)
       ctx.require(validId(id) && typeof title === 'string', 'comment.book')

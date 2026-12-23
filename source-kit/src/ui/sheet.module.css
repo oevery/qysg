@@ -19,6 +19,7 @@ body:has(.sheet[open]) { overflow: hidden }
 .sheet > header, .sheet > footer { flex: none; padding-block: var(--qysg-item-gap) }
 .sheet > header { display: flex; align-items: center; justify-content: space-between }
 .content { overflow: auto; overscroll-behavior: contain }
+.sheet > footer button { min-height: var(--qysg-control-height) }
 .sheet > footer { border-top: 1px solid var(--qysg-border); padding-bottom: calc(var(--qysg-item-gap) + env(safe-area-inset-bottom)) }
 @media (prefers-reduced-motion: no-preference) {
   .sheet[open] { animation: rise .16s ease-out }

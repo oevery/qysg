@@ -85,7 +85,14 @@ export function Tabs({ items, initial, active, onSelect, restoreScroll = false, 
         </nav>
       )}
       {items.map(({ id, content }) => (
-        <section key={id} data-tab={id} hidden={current !== id}>
+        <section
+          key={id}
+          style={parent === null && items.length > 1
+            ? { '--qysg-tabs-offset': 'calc(var(--qysg-control-height) + 1px)' }
+            : undefined}
+          data-tab={id}
+          hidden={current !== id}
+        >
           <Visibility.Provider value={visible && current === id}>{visited.current.has(id) && content}</Visibility.Provider>
         </section>
       ))}

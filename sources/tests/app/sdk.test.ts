@@ -21,7 +21,7 @@ it('原生发现离线生成，重装后读取当前线路和已保存的自定�
     return target
   }
   const cold = await install().getfinds()
-  expect(JSON.parse(cold).map((item: { title: string }) => item.title)).toContain('科幻')
+  expect(JSON.parse(cold).map((item: { title: string }) => item.title)).toContain('作品榜')
   expect(await install().getfinds()).toBe(cold)
   stored.set('访问线路', '自定义')
   stored.set('自定义地址', 'https://alice.example/')

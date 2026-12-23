@@ -28,13 +28,13 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui 提供 Preact 组件和独立 WebView 页面。统一书库、评论与设置复用主题和控件，书库管理查询、历史读写、分页、筛选草稿与详情互斥，Select 复用 Sheet 的弹层和滚动区，评论和自定义页面共享只读 Rating。"
+      "description": "source-kit/src/ui 提供 Preact 组件和独立 WebView 页面。浏览页、评论与设置复用主题和控件，BrowsePage 管理查询、历史、筛选与书籍详情操作，和 PagedList 共用分页及加载反馈，Select 复用 Sheet 的弹层和滚动区，评论和自定义页面共享只读 Rating。"
     },
     {
       "id": "sources",
       "parent": "qysg",
       "title": "sources · 示例项目",
-      "description": "sources/src：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。"
+      "description": "sources/src：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。alicesw 与 po18x 组合浏览组件并负责站点参数和筛选联动。"
     },
     {
       "id": "app",

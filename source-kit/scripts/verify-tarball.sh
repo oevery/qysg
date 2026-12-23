@@ -73,24 +73,24 @@ cat > src/demo.ts <<'TS'
 import { defineSource } from '@oevery/qysg-source-kit'
 export default defineSource({
   id: 'demo', name: '示例', url: 'https://example.org', operations: {},
-  pages: { library: './library.tsx' },
-  actions: { async show(ctx) { await ctx.page.open('library', { title: '书库' }) } },
+  pages: { browse: './browse.tsx' },
+  actions: { async show(ctx) { await ctx.page.open('browse', { title: '浏览' }) } },
 })
 TS
-cat > src/library.tsx <<'TS'
-import { BookCard, LibraryPage, Rating, Select, Sheet, useSource } from '@oevery/qysg-source-kit/ui'
+cat > src/browse.tsx <<'TS'
+import { BookCard, BrowsePage, Rating, Select, Sheet, useSource } from '@oevery/qysg-source-kit/ui'
 import { useRef } from 'preact/hooks'
-export default function Library() {
+export default function Browse() {
   const dialog = useRef<HTMLDialogElement>(null)
   const { notify } = useSource()
-  return <LibraryPage title="PackedLibrary"
+  return <BrowsePage title="PackedBrowse"
     header={<Select label="排序" options={{ recent: '最近更新' }} value="recent" onChange={value => notify(value)} />}
     card={(book, actions) => <BookCard book={book} {...actions}><Rating value={8.6} max={10} compact /></BookCard>}
     footer={<Sheet title="PackedSheet" dialogRef={dialog}><button onClick={() => notify('OK')}>OK</button></Sheet>}
     load={async () => ({ items: [], hasMore: false })} />
 }
 TS
-"$tsc" --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --jsx react-jsx --jsxImportSource preact src/demo.ts src/library.tsx
+"$tsc" --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --jsx react-jsx --jsxImportSource preact src/demo.ts src/browse.tsx
 node "$unpacked/package/bin/qysg.mjs" build
-grep -q PackedLibrary dist/html/demo.html
+grep -q PackedBrowse dist/html/demo.html
 grep -q -- '--qysg-accent' dist/html/demo.html

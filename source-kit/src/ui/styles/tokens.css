@@ -17,15 +17,16 @@
   --qysg-font-secondary: .875rem;
   --qysg-font-caption: .8125rem;
   --qysg-page-padding: 12px;
-  --qysg-section-gap: 12px;
-  --qysg-item-gap: 8px;
-  --qysg-inline-gap: 6px;
+  --qysg-section-gap: 10px;
+  --qysg-item-gap: 6px;
+  --qysg-inline-gap: 4px;
   --qysg-control-height: 36px;
-  --qysg-control-radius: 8px;
+  --qysg-control-height-sm: 32px;
+  --qysg-control-radius: 7px;
   --qysg-cover-width: 64px;
   --qysg-cover-radius: 5px;
   --qysg-book-gap: 10px;
-  --qysg-book-padding: 9px;
+  --qysg-book-padding: 8px;
 }
 :where(:root[data-theme=dark]) {
   color-scheme: dark;
