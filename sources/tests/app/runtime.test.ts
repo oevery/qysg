@@ -5,7 +5,7 @@ import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FlutterJSBridge } from '../../../source-kit/src/app/bridge'
 import { installApp } from '../../../source-kit/src/app/install'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { integrationTimeout, runNode } from '../../../source-kit/tests/node/process'
 
 const meta = { id: 'contract', name: '契约', url: 'https://example.com' }
 
@@ -78,9 +78,9 @@ describe('源契约与 App 适配', () => {
       '--input-type=module',
       '-e',
       script,
-    ], new URL('../../', import.meta.url), 10000)
+    ], new URL('../../', import.meta.url))
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
-  }, 15000)
+  }, integrationTimeout)
 
   it('正式适配透传 search env、chapter bookurl、content bookurl/index', async () => {
     const target: Record<string, any> = {

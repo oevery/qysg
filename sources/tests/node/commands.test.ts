@@ -5,12 +5,11 @@ import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { integrationTimeout, runNode } from '../../../source-kit/tests/node/process'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
 const projects = temporaryDirectories('qysg-commands-')
 const pages: Window[] = []
-const cliTimeout = 20000
 
 afterEach(async () => {
   await Promise.all(pages.splice(0).map(page => page.happyDOM.close()))
@@ -39,11 +38,11 @@ function run(project: string, command: string, args: string[] = []) {
     'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
     command,
     ...args,
-  ], project, cliTimeout)
+  ], project)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
-describe('迁移后的薄命令入口', { timeout: cliTimeout + 5000 }, () => {
+describe('迁移后的薄命令入口', { timeout: integrationTimeout }, () => {
   it.each([
     ['GET', false, false],
     ['POST', true, true],
@@ -138,7 +137,7 @@ globalThis.fetch = async () => { throw new Error('禁止联网') }
     expect(duplicate.status).not.toBe(0)
     expect(duplicate.log).toContain('已存在')
     expect(readFileSync(join(project, 'src/demo.ts'), 'utf8')).toBe(before)
-  }, 3 * cliTimeout + 5000)
+  })
 
   const validSeeds = `export default {
     search: { keyword: '中文', page: 2 },
@@ -248,7 +247,7 @@ globalThis.fetch = async () => { throw new Error('不应联网') }
       '--input-type=module',
       '-e',
       'await import(\'@oevery/qysg-source-kit/cli\')',
-    ], project, cliTimeout)
+    ], project)
     expect(imported.status, imported.stderr).toBe(0)
     for (const args of [
       [],
@@ -259,5 +258,5 @@ globalThis.fetch = async () => { throw new Error('不应联网') }
       expect(invalid.log).toMatch(/用法|只能包含/)
     }
     expect(existsSync(join(project, 'tests'))).toBe(false)
-  }, 3 * cliTimeout + 5000)
+  })
 })

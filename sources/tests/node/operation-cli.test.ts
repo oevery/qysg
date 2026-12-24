@@ -7,11 +7,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { commandArgs, OperationInputError } from '../../../source-kit/src/node/operation-input'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { integrationTimeout, processTimeout, runNode } from '../../../source-kit/tests/node/process'
 import { exchange, fixture } from '../sources/scenarios'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const cliTimeout = 10000
 const dirs: string[] = []
 afterEach(() => {
   for (const dir of dirs.splice(0))
@@ -35,7 +34,7 @@ function args(input: string[], preload?: string) {
   ]
 }
 function run(input: string[], preload?: string) {
-  const result = runNode(args(input, preload), root, cliTimeout)
+  const result = runNode(args(input, preload), root)
   return {
     status: result.status,
     json: JSON.parse(result.stdout),
@@ -63,7 +62,7 @@ it('具名操作输入拒绝数组并报告字段', () => {
   expect(() => commandArgs('getfinds', [])).toThrow(expect.objectContaining({ constructor: OperationInputError, field: 'operation.input' }))
 })
 
-describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () => {
+describe('最小操作 CLI 的真实进程', { timeout: integrationTimeout }, () => {
   it('关闭 stdin 仍可离线回放，stdout 为摘要 JSON', () => {
     const file = scenario()
     const result = run(['replay', file])
@@ -248,7 +247,7 @@ describe('最小操作 CLI 的真实进程', { timeout: cliTimeout + 5000 }, () 
     const timer = setTimeout(() => {
       timedOut = true
       child.kill('SIGKILL')
-    }, 8000)
+    }, processTimeout)
     const status = await new Promise<number | null>((resolve, reject) => {
       child.once('error', reject)
       child.once('close', resolve)

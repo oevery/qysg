@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Http } from '../../../source-kit/src/app/bridge'
 import { NATIVE_IDENTITY_SCRIPT, SESSION_GET_SCRIPT } from '../../../source-kit/src/app/native'
 import { replayTransport } from '../../../source-kit/src/node/run'
-import { runNode } from '../../../source-kit/tests/node/process'
+import { integrationTimeout, runNode } from '../../../source-kit/tests/node/process'
 import { recommended } from '../seeds/alicesw'
 import { assertRecordedResult, recordedCases } from '../sources/recorded'
 
@@ -53,7 +53,7 @@ beforeAll(() => {
     'build',
     '--outdir',
     outputDir,
-  ], root, 20000)
+  ], root)
   expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
   // 旧站仅用于离线验证 GBK 表单和分页目录的实际 App 封装。
   const legacy = runNode([
@@ -65,9 +65,9 @@ beforeAll(() => {
     'build',
     '--outdir',
     join(outputDir, 'legacy'),
-  ], root, 20000)
+  ], root)
   expect(legacy.status, `${legacy.stdout}${legacy.stderr}`).toBe(0)
-}, 25000)
+}, integrationTimeout)
 
 afterEach(async () => {
   vi.unstubAllGlobals()

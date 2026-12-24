@@ -10,9 +10,11 @@ import { build } from 'esbuild'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRuntime } from '../../../source-kit/src/core/runtime'
+import { loadProjectConfig } from '../../../source-kit/src/node/config'
+import { inspectHtml } from '../../../source-kit/src/node/html'
 import { generateTemplate } from '../../../source-kit/src/node/new'
 import { summarizeSourceTests } from '../../../source-kit/src/node/verify'
-import { runCli as run, runVerify } from '../../../source-kit/tests/node/process'
+import { integrationTimeout, processTimeout, runCli as run, runVerify } from '../../../source-kit/tests/node/process'
 import { copyTestProject, temporaryDirectories } from '../../../source-kit/tests/node/project'
 import { exchange } from '../sources/scenarios'
 
@@ -80,7 +82,7 @@ async function loadTemplate(project: string, content: string, name: string) {
 }
 
 const matrix = (['GET', 'POST'] as const).flatMap(method => [false, true].flatMap(find => [false, true].map(login => ({ method, find, login }))))
-describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
+describe('非交互生成与源开发流程', { timeout: integrationTimeout }, () => {
   it('生成示例保留未完成保护，完成后检查详情必填并实际映射发现书单', async () => {
     const project = sandbox()
     const template = generateTemplate({
@@ -377,77 +379,120 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     expect(result.report.operations.getDiscoveryEntries).toEqual([])
   })
 
-  it('离线查询只按需输出值，正文解释复用过滤规则并区分失败原因', () => {
-    const project = sandbox()
-    const input = join(project, 'article.html')
-    const html = (args: string[]) => run(project, args, { command: 'html' })
-    writeFileSync(input, '<main><a href="private">私密正文</a><p class="noise">水印<span style="display:none">嵌套</span></p><p class="ad">广告</p><script>脚本</script></main>')
-    const query = [
-      'query',
-      input,
-      '--selector',
-      'a',
-      '--attr',
-      'href',
-    ]
-    const summary = html(query)
-    expect(summary.exit).toBe(0)
-    expect(summary.report).toMatchObject({
-      version: 1,
-      status: 'success',
-      count: 1,
-      nonEmpty: 1,
+  describe('离线 HTML', () => {
+    const page = '<main><a href="private">私密正文</a><p class="noise">水印<span style="display:none">嵌套</span></p><p class="ad">广告</p><script>脚本</script></main>'
+    const exclude = '.noise, [style*="display:none"]'
+
+    it('查询摘要隐藏属性值并过滤脚本', async () => {
+      const summary = await inspectHtml('query', page, { selector: 'a', attr: 'href' })
+      expect(summary).toMatchObject({
+        version: 1,
+        status: 'success',
+        count: 1,
+        nonEmpty: 1,
+      })
+      expect(JSON.stringify(summary)).not.toContain('private')
+      expect(await inspectHtml('query', page, { selector: 'script' })).toMatchObject({ status: 'empty', count: 0 })
     })
-    expect(JSON.stringify(summary.report)).not.toContain('private')
-    expect(html([...query, '--details']).report.data).toEqual(['private'])
-    expect(html(['query', input, '--selector', 'script']).report).toMatchObject({ status: 'empty', count: 0 })
-    const content = [
-      'content',
-      input,
-      '--selector',
-      'main',
-      '--exclude',
-      '.noise, [style*="display:none"]',
-      '--explain',
-      '--json',
-    ]
-    const result = html(content)
-    expect(result.exit).toBe(0)
-    expect(result.report).toMatchObject({
-      status: 'success',
-      length: 4,
-      explain: { excluded: 2, skipped: 1, clones: 0 },
+
+    it.each([
+      ['empty-after-filter', '<main><span class="noise">水印</span></main>'],
+      ['page-notice', '<h1>请完成验证</h1><main>冒充正文</main>'],
+    ])('正文解析失败给出 %s', async (reason, html) => {
+      expect(await inspectHtml('content', html, {
+        selector: 'main',
+        content: { exclude },
+      })).toMatchObject({
+        status: 'failed',
+        diagnostic: { code: 'parse', field: 'content.text', reason },
+      })
     })
-    expect(JSON.stringify(result.report)).not.toContain('私密正文')
-    expect(html([...content, '--details']).report.data).toBe('私密正文')
-    for (const [page, reason] of [
-      ['<div>无容器</div>', 'container-missing'],
-      ['<main><span class="noise">水印</span></main>', 'empty-after-filter'],
-      ['<h1>请完成验证</h1><main>冒充正文</main>', 'page-notice'],
-    ]) {
-      writeFileSync(input, page)
-      const failure = html(content)
-      expect(failure.exit).toBe(1)
-      expect(failure.report.diagnostic).toEqual({ code: 'parse', field: 'content.text', reason })
+
+    function htmlCli(args: string[]) {
+      const project = sandbox()
+      writeFileSync(join(project, 'article.html'), page)
+      return run(project, args, { command: 'html' })
     }
-    expect(html(['query', input]).report.diagnostic.field).toBe('html.selector')
-    const invalid = (selector: string, exclude: string) => html([
-      'content',
-      input,
-      '--selector',
-      selector,
-      '--exclude',
-      exclude,
-    ])
-    expect(invalid('[', '.noise').report.diagnostic.field).toBe('html.selector')
-    expect(invalid('main', '[').report.diagnostic.field).toBe('html.exclude')
-    expect(html([
-      'query',
-      'missing.html',
-      '--selector',
-      'p',
-    ]).report.diagnostic).toEqual({ code: 'io', field: 'html.file' })
-    expect(html([...query, '--network']).exit).toBe(1)
+
+    it('命令行按需输出查询和正文详情，正文解释默认只输出摘要', () => {
+      const query = htmlCli([
+        'query',
+        'article.html',
+        '--selector',
+        'a',
+        '--attr',
+        'href',
+        '--details',
+      ])
+      expect(query.exit).toBe(0)
+      expect(query.report.data).toEqual(['private'])
+      const content = [
+        'content',
+        'article.html',
+        '--selector',
+        'main',
+        '--exclude',
+        exclude,
+        '--explain',
+        '--json',
+      ]
+      const result = htmlCli(content)
+      expect(result.exit).toBe(0)
+      expect(result.report).toMatchObject({
+        status: 'success',
+        length: 4,
+        explain: { excluded: 2, skipped: 1, clones: 0 },
+      })
+      expect(JSON.stringify(result.report)).not.toContain('私密正文')
+      const details = htmlCli([...content, '--details'])
+      expect(details.exit).toBe(0)
+      expect(details.report).toMatchObject({ status: 'success', data: '私密正文' })
+    })
+
+    it('命令行找不到正文容器时以失败码退出并输出原因', () => {
+      const failure = htmlCli([
+        'content',
+        'article.html',
+        '--selector',
+        'section',
+      ])
+      expect(failure.exit).toBe(1)
+      expect(failure.report.diagnostic).toEqual({ code: 'parse', field: 'content.text', reason: 'container-missing' })
+    })
+
+    it('命令行定位缺失或非法的选择器', () => {
+      expect(htmlCli(['query', 'article.html']).report.diagnostic.field).toBe('html.selector')
+      expect(htmlCli([
+        'content',
+        'article.html',
+        '--selector',
+        '[',
+      ]).report.diagnostic.field).toBe('html.selector')
+      expect(htmlCli([
+        'content',
+        'article.html',
+        '--selector',
+        'main',
+        '--exclude',
+        '[',
+      ]).report.diagnostic.field).toBe('html.exclude')
+    })
+
+    it('命令行报告文件读取错误并拒绝联网参数', () => {
+      expect(htmlCli([
+        'query',
+        'missing.html',
+        '--selector',
+        'p',
+      ]).report.diagnostic).toEqual({ code: 'io', field: 'html.file' })
+      expect(htmlCli([
+        'query',
+        'article.html',
+        '--selector',
+        'a',
+        '--network',
+      ]).exit).toBe(1)
+    })
   })
 
   it('同一份配置使 replay、单次 record、verify 回放和生成的 App 请求使用相同的 UA', () => {
@@ -507,22 +552,25 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
       expect.objectContaining({ name: 'replay:content', status: 'passed' }),
       expect.objectContaining({ name: 'app', status: 'passed' }),
     ]))
-  }, 30000)
+  })
 
-  it('配置错误给出具体字段，旧命名导出和项目级源身份均被拒绝', () => {
+  it('命令行拒绝旧命名导出并报告配置字段', () => {
     const project = sandbox()
-    for (const [config, field] of [
-      ['export const BASE_URL = "https://reader.example"', 'config.default'],
-      ['export default { baseUrl: "https://reader.example", sourceDefaults: { id: "unsafe" } }', 'config.sourceDefaults.id'],
-      ['export default { baseUrl: "https://reader.example", sourceDefaults: [] }', 'config.sourceDefaults'],
-      ['export default { baseUrl: "https://reader.example", sourceDefaults: { scripts: [1] } }', 'config.sourceDefaults.scripts'],
-      ['export default { baseUrl: "not a URL" }', 'config.baseUrl'],
-    ]) {
-      writeFileSync(join(project, 'qysg.config.ts'), config)
-      const result = run(project, ['run', 'demo', 'getHelp'])
-      expect(result.exit).toBe(1)
-      expect(result.report.diagnostic).toMatchObject({ code: 'operation', field })
-    }
+    writeFileSync(join(project, 'qysg.config.ts'), 'export const BASE_URL = "https://reader.example"')
+    const result = run(project, ['run', 'demo', 'getHelp'])
+    expect(result.exit).toBe(1)
+    expect(result.report.diagnostic).toMatchObject({ code: 'operation', field: 'config.default' })
+  })
+
+  it.each([
+    ['export default { baseUrl: "https://reader.example", sourceDefaults: { id: "unsafe" } }', 'config.sourceDefaults.id'],
+    ['export default { baseUrl: "https://reader.example", sourceDefaults: [] }', 'config.sourceDefaults'],
+    ['export default { baseUrl: "https://reader.example", sourceDefaults: { scripts: [1] } }', 'config.sourceDefaults.scripts'],
+    ['export default { baseUrl: "not a URL" }', 'config.baseUrl'],
+  ])('配置 %s 校验定位到 %s', async (config, field) => {
+    const project = sandbox()
+    writeFileSync(join(project, 'qysg.config.ts'), config)
+    await expect(loadProjectConfig(undefined, project)).rejects.toMatchObject({ field })
   })
 
   it('兼容入口 new 可以创建书源', () => {
@@ -734,7 +782,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(badExpected.report.checks.find(check => check.name === 'source-tests')).toMatchObject({ status: 'failed' })
     expect(badExpected.report.checks.find(check => check.name === 'source-tests')).not.toHaveProperty('details')
     expect(badExpected.report.checks.find(check => check.name === 'app')?.status).toBe('passed')
-  }, 60000)
+  })
 
   it('同一回调显式发起的相同 GET 在 Node 与生成 HTML 逐次匹配', () => {
     const { project, sourceFile, verify } = contentSandbox(`async getContent(ctx, { chapterId }) {
@@ -988,7 +1036,7 @@ it.todo('尚未验收的正文分支')
       diagnostic: { code: 'timeout' },
     })
     expect(timedOut.report.runs[0].status).toBe('success')
-  }, 30000)
+  })
 
   it.each(['tool', 'app'])('verify 在真实子进程等待 %s 时可被 SIGINT 取消并清理', async (mode) => {
     const project = mode === 'tool'
@@ -1064,7 +1112,7 @@ BrowserWindow.prototype.setTimeout = function (callback, delay, ...args) {
       const timer = setTimeout(() => {
         child.kill('SIGKILL')
         reject(new Error(sent ? '取消后未退出' : '未进入指定等待'))
-      }, 10000)
+      }, processTimeout)
       child.once('error', reject)
       child.once('close', (code) => {
         clearTimeout(timer)

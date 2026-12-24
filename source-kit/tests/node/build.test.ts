@@ -8,12 +8,11 @@ import { createContext, runInContext } from 'node:vm'
 import { previewSources } from '@oevery/qysg-source-kit/vite'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { runNode } from './process'
+import { integrationTimeout, runNode } from './process'
 import { copyTestProject, temporaryDirectories } from './project'
 
 const projects = temporaryDirectories('qysg-build-test-')
 const fixtures = temporaryDirectories('qysg-build-fixture-')
-const buildTimeout = 20000
 let previousOutput: string
 
 afterEach(() => projects.cleanup())
@@ -121,18 +120,18 @@ syncBuiltinESMExports();
     'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs',
     'build',
     ...options.args ?? [],
-  ], project, buildTimeout)
+  ], project)
   return { status: result.status, log: `${result.stdout}${result.stderr}` }
 }
 
-describe('真实构建入口的产物完整性', { timeout: buildTimeout + 5000 }, () => {
+describe('真实构建入口的产物完整性', { timeout: integrationTimeout }, () => {
   beforeAll(() => {
     const { project, output } = sandbox({ previous: false, directories: fixtures })
     const initial = build(project)
     expect(initial.status, initial.log).toBe(0)
     writeFileSync(join(output, 'obsolete.txt'), '成功时应移除，失败时应保留')
     previousOutput = output
-  }, buildTimeout + 5000)
+  }, integrationTimeout)
 
   it('混合发现单文件和目录入口，忽略辅助模块与更深层入口', () => {
     const { project, output } = sandbox()
@@ -482,7 +481,7 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
       expect(result.log).toContain('config.baseUrl')
       expect(fingerprint(output)).toBe(previous)
     }
-  }, 3 * buildTimeout + 5000)
+  })
 
   it('默认帮助和订阅均优先使用书源作者，缺省时继承项目作者', async () => {
     const { project, output } = sandbox({ previous: false })
@@ -511,7 +510,7 @@ export default function Library() { return <p>{seeds.getBook.bookUrl}</p> }`)
     mkdirSync(join(caller, 'dist'))
     writeFileSync(join(caller, 'dist', 'existing.txt'), '已有产物')
     const cli = join(project, 'node_modules/@oevery/qysg-source-kit/bin/qysg.mjs')
-    const result = runNode([cli, '--project', project, 'build'], caller, buildTimeout)
+    const result = runNode([cli, '--project', project, 'build'], caller)
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
     expect(readFileSync(join(caller, 'dist', 'existing.txt'), 'utf8')).toBe('已有产物')
     expect(existsSync(join(output, 'obsolete.txt'))).toBe(false)
@@ -872,7 +871,7 @@ await assert.rejects(buildSources(), /身份校验 alpha.ts/)
 assert.equal(readFileSync('dist/json/alpha.json', 'utf8'), json)
 assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
 `)
-    const result = runNode(['--import', 'tsx', 'repeat.mts'], project, buildTimeout)
+    const result = runNode(['--import', 'tsx', 'repeat.mts'], project)
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
   })
 
@@ -959,7 +958,7 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
     expect(fingerprint(output)).toBe(outputBefore)
-  }, 2 * buildTimeout + 5000)
+  })
 
   it('拒绝覆盖单个链接的核心依赖所在目录', () => {
     const { project, output } = sandbox()
@@ -981,7 +980,7 @@ assert.equal(readFileSync('dist/html/alpha.html', 'utf8'), html)
     expect(result.log).toMatch(/输出路径不能覆盖/)
     expect(fingerprint(shared)).toBe(inputBefore)
     expect(fingerprint(output)).toBe(outputBefore)
-  }, 2 * buildTimeout + 5000)
+  })
 
   function workspaceProject() {
     const workspace = projects.create()

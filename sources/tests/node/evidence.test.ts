@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runCli as run, runVerify } from '../../../source-kit/tests/node/process'
+import { freezeFixture, importEvidence } from '../../../source-kit/src/node/evidence'
+import { integrationTimeout, runCli as run, runVerify } from '../../../source-kit/tests/node/process'
 import { copyTestProject, exampleRoot, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
 const projects = temporaryDirectories('qysg-evidence-')
@@ -76,7 +77,7 @@ function candidate(project: string, partial = false) {
   return { dir, file, evidence }
 }
 
-describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
+describe('agent 材料到独立证据 fixture', { timeout: integrationTimeout }, () => {
   it('无源部分材料离线导入保留未知和认证交接，不能冻结成完整场景', () => {
     const project = sandbox()
     const input = candidate(project, true)
@@ -204,19 +205,14 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     expect(replay.exit).toBe(0)
     expect(replay.report.responseCount).toBe(2)
     const original = hash(readFileSync(frozen))
-    expect(run(project, args).exit).toBe(1)
-    expect(run(project, [
-      'fixture',
-      input.file,
-      '--name',
-      'CHAPTER',
-      '--outdir',
-      output,
-    ]).exit).toBe(1)
+    for (const name of ['chapter', 'CHAPTER']) {
+      expect(() => freezeFixture(input.file, name, { outdir: output }))
+        .toThrowError(expect.objectContaining({ field: 'evidence.exists' }))
+    }
     expect(hash(readFileSync(frozen))).toBe(original)
     const expected = JSON.parse(readFileSync(join(output, 'chapter.expected.json'), 'utf8'))
     for (const [file, digest] of Object.entries(expected.responseSha256)) expect(hash(readFileSync(join(output, file)))).toBe(digest)
-  }, 60000)
+  })
 
   it('摘要篡改、路径逃逸和源身份冲突均被拒绝，原输入保持不变', () => {
     const project = sandbox()
@@ -231,16 +227,10 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       if (variant === 'identity')
         manifest.sourceId = 'other'
       writeFileSync(input.file, JSON.stringify(manifest))
-      const result = run(project, [
-        'import',
-        input.file,
-        '--format',
-        'evidence',
-        '--outdir',
-        join(project, 'imports'),
-      ])
-      expect(result.exit).toBe(1)
-      expect(result.report.diagnostic.field).toMatch(/^evidence\./)
+      expect(() => importEvidence(input.file, join(project, 'imports')))
+        .toThrowError(expect.objectContaining({
+          field: expect.stringMatching(/^evidence\./),
+        }))
       expect(existsSync(join(project, 'imports'))).toBe(false)
     }
     expect(hash(readFileSync(join(input.dir, 'content-live-entry.html')))).toBe(input.evidence.materials[0].sha256)
@@ -307,24 +297,14 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       const manifest = structuredClone(original)
       manifest.evidence.materials[0].file = file
       writeFileSync(input.file, JSON.stringify(manifest))
-      const rejected = run(project, [
-        'import',
-        input.file,
-        '--format',
-        'evidence',
-      ])
-      expect(rejected.exit).toBe(1)
-      expect(rejected.report.diagnostic.field).toBe('evidence.path')
+      expect(() => importEvidence(input.file, join(project, 'imports')))
+        .toThrowError(expect.objectContaining({ field: 'evidence.path' }))
     }
     writeFileSync(join(input.dir, 'content-live-entry.html'), '<p>被替换的响应</p>')
     original.evidence.materials[0].sha256 = hash(readFileSync(join(input.dir, 'content-live-entry.html')))
     writeFileSync(input.file, JSON.stringify(original))
-    expect(run(project, [
-      'import',
-      input.file,
-      '--format',
-      'evidence',
-    ]).report.diagnostic.field).toBe('evidence.responses')
+    expect(() => importEvidence(input.file, join(project, 'imports')))
+      .toThrowError(expect.objectContaining({ field: 'evidence.responses' }))
   })
 
   it('冻结保存原始响应字节，不以解码后的文本重新生成输入', () => {
@@ -341,14 +321,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     manifest.evidence.materials.find(item => item.kind === 'expected')!.sha256 = hash(readFileSync(expectedFile))
     writeFileSync(input.file, JSON.stringify(manifest))
     const output = join(project, 'frozen')
-    expect(run(project, [
-      'fixture',
-      input.file,
-      '--name',
-      'bytes',
-      '--outdir',
-      output,
-    ]).exit).toBe(0)
+    expect(freezeFixture(input.file, 'bytes', { outdir: output }).status).toBe('created')
     expect(readFileSync(join(output, 'bytes-response-1.html'))).toEqual(readFileSync(response))
   })
 
@@ -500,16 +473,8 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
       manifest.evidence.materials.find(item => item.kind === 'scenario')!.sha256 = hash(readFileSync(scenarioFile))
       writeFileSync(input.file, JSON.stringify(manifest))
       const output = join(project, `conflict-${provenance}`)
-      const frozen = run(project, [
-        'fixture',
-        input.file,
-        '--name',
-        'conflict',
-        '--outdir',
-        output,
-      ])
-      expect(frozen.exit).toBe(1)
-      expect(frozen.report.diagnostic.field).toBe('evidence.provenance')
+      expect(() => freezeFixture(input.file, 'conflict', { outdir: output }))
+        .toThrowError(expect.objectContaining({ field: 'evidence.provenance' }))
       expect(existsSync(output)).toBe(false)
       expect(hash(readFileSync(join(input.dir, 'content-live-entry.html')))).toBe(input.evidence.materials[0].sha256)
     }
