@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decodeBase64, decodeBase64Utf8, defineSource, encodeText, EncodingError, find, percentEncodeGBK } from '@oevery/qysg-source-kit'
+import { decodeBase64, decodeBase64Utf8, defineSource, defineStore, encodeText, EncodingError, extractContent, find, percentEncodeGBK, readTextContent } from '@oevery/qysg-source-kit'
 import { createRuntime } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identifyRequest, runSource, summarizeRun } from '../../../source-kit/src/node/run'
@@ -35,6 +35,78 @@ function response(data: string, statusCode = 200): TransportResponse {
 }
 
 describe('操作执行、匹配和诊断', () => {
+  it('可选统计覆盖并行请求、惰性 DOM、提取与共享状态，默认报告保持原形', async () => {
+    const url = 'https://example.com/read'
+    const useStore = defineStore('secret-store', {
+      state: () => ({ count: 0 }),
+      persist: {
+        pick: ['count'],
+      },
+    })
+    const source = defineSource({
+      id: 'profile',
+      name: '诊断',
+      url,
+      operations: {
+        async getContent(ctx) {
+          const store = await useStore(ctx)
+          const other = await useStore(ctx)
+          const load = async () => {
+            await store.$patch({ count: 1 })
+            return ctx.parallel([url, url], address => ctx.requestPage(address))
+          }
+          const [[first]] = await Promise.all([
+            store.$singleFlight('secret-job', load),
+            other.$singleFlight('secret-job', load),
+          ])
+          const main = first.page.clone().raw!.querySelector('main')!
+          const text = extractContent(main, { exclude: '.noise' })
+          await store.$reset()
+          return readTextContent({ require: ctx.require }, text)
+        },
+      },
+    })
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('get', url, '<main>保留<span class="noise">排除</span></main>'),
+        exchange('get', url, '无需解析'),
+      ],
+    }
+    const [regular, profiled] = await Promise.all([false, true].map(profile =>
+      runSource(source, 'content', [url], { scenario, profile })))
+    expect(regular.data).toBe('保留')
+    expect(profiled.data).toEqual(regular.data)
+    expect(summarizeRun(regular)).not.toHaveProperty('profile')
+    expect(profiled.profile).toMatchObject({
+      durationMs: expect.any(Number),
+      http: {
+        requests: 2,
+        peak: 2,
+        ms: expect.any(Number),
+      },
+      dom: {
+        parses: 1,
+        clones: 1,
+        ms: expect.any(Number),
+      },
+      content: {
+        html: 1,
+        plain: 1,
+        excluded: 1,
+        visited: 2,
+        ms: expect.any(Number),
+      },
+      store: { created: 1, hits: 1, joined: 1 },
+      cache: { reads: 1, writes: 1, removals: 1 },
+    })
+    expect(JSON.stringify(summarizeRun(profiled))).not.toMatch(/secret|保留|排除|example\.com/)
+  })
+
   it.each([alice, xku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
     const file = new URL(`../fixtures/${source === po
       ? 'po18x/legacy'
@@ -142,6 +214,47 @@ describe('操作执行、匹配和诊断', () => {
     const result = await runSource(source, 'content', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 2 })
+  })
+
+  it('非回放运行显式共享 Cache，场景始终只读写自己的缓存', async () => {
+    const useCount = defineStore('counter', {
+      state: () => ({ visits: 0 }),
+      persist: {
+        pick: ['visits'],
+      },
+    })
+    const source = defineSource({
+      id: 'visits',
+      name: '计数',
+      url: 'https://example.org',
+      operations: {
+        async getContent(ctx) {
+          const count = await useCount(ctx)
+          await count.$patch(({ visits }) => ({ visits: visits + 1 }))
+          return String(count.visits)
+        },
+      },
+    })
+    const values = new Map<string, string>()
+    const cache = {
+      get: async (key: string) => values.get(key) ?? null,
+      set: async (key: string, value: string) => values.set(key, value),
+    }
+    const args = ['chapter']
+    const scenario: Scenario = {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args,
+      provenance: 'synthetic',
+      exchanges: [],
+    }
+    expect((await runSource(source, 'content', args)).diagnostic).toMatchObject({ code: 'unsupported', field: 'cache' })
+    const first = await runSource(source, 'content', args, { cache, profile: true })
+    expect(first.data).toBe('1')
+    expect(first.profile?.cache).toEqual({ reads: 1, writes: 1, removals: 0 })
+    expect((await runSource(source, 'content', args, { cache, scenario })).data).toBe('1')
+    expect((await runSource(source, 'content', args, { cache })).data).toBe('2')
   })
 
   it('发现回放默认使用独立空缓存，也可按控件标题预置选项', async () => {

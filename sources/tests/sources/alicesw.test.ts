@@ -501,38 +501,98 @@ describe('alicesw API', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('并发阅读共享取票和失效更新，后续章节复用，明确的权限限制停止读取', async () => {
+  const rejectedTicket = {
+    ...reply(null),
+    statusCode: 403,
+    data: '{"code":"READER_TICKET_REQUIRED"}',
+  }
+
+  it('刷新期间的预读等待新票，旧票的迟到拒绝复用新票，明确的权限限制停止读取', async () => {
     let issued = 0
     const notify = vi.fn()
+    const used: string[] = []
+    const refreshing = Promise.withResolvers<void>()
+    const refreshed = Promise.withResolvers<void>()
+    const late = Promise.withResolvers<void>()
     const runtime = createRuntime(source, {
       notify,
       transport: {
         async request(method, url, opts) {
-          if (method === 'post')
-            return reply({ token: `test-${++issued}` })
-          if (opts?.headers?.['x-reader-token'] === 'test-1') {
-            return {
-              ...reply(null),
-              statusCode: 403,
-              data: '{"code":"READER_TICKET_REQUIRED"}',
+          if (method === 'post') {
+            if (++issued === 2) {
+              refreshing.resolve()
+              await refreshed.promise
             }
+            return reply({ token: `test-${issued}` })
+          }
+          const token = opts?.headers?.['x-reader-token'] ?? ''
+          used.push(token)
+          if (token === 'test-1') {
+            if (url.includes('/chapters/2?'))
+              await late.promise
+            return rejectedTicket
           }
           return reply({ can_read: !url.includes('/chapters/4?'), content: '正文' })
         },
       },
     })
     const read = (id: number) => runtime.execute('getContent', { chapterId: `${base}/read/${id}` })
-    const chapters = await Promise.all([
-      read(1),
-      read(2),
-    ])
-    chapters.push(await read(3))
+    const first = read(1)
+    const delayed = read(2)
+    await refreshing.promise
+    const preload = read(3)
+    await new Promise(resolve => setImmediate(resolve))
+    refreshed.resolve()
+    const chapters = await Promise.all([first, preload])
+    late.resolve()
+    chapters.push(await delayed)
     for (const chapter of chapters)
       expect(chapter).toMatch(/^正文\r\n<img /)
+    expect(used).toEqual([
+      'test-1',
+      'test-1',
+      'test-2',
+      'test-2',
+      'test-2',
+    ])
     await expect(read(4)).rejects.toMatchObject({
       context: { field: 'content.access' },
     })
     expect(notify).toHaveBeenCalledOnce()
     expect(issued).toBe(2)
+  })
+
+  it.each(['申请失败', '再次拒票'])('补取%s后清除失效票，单章最多重读一次', async (cause) => {
+    let issued = 0
+    const used: string[] = []
+    const runtime = createRuntime(source, {
+      transport: {
+        async request(method, _url, opts) {
+          if (method === 'post') {
+            if (++issued === 2 && cause === '申请失败')
+              throw new Error('offline')
+            return reply({
+              token: String(issued),
+            })
+          }
+          const token = opts?.headers?.['x-reader-token'] ?? ''
+          used.push(token)
+          return token === '3'
+            ? reply({ can_read: true, content: '正文' })
+            : rejectedTicket
+        },
+      },
+    })
+    const read = (id: number) => runtime.execute('getContent', { chapterId: `${base}/read/${id}` })
+    await expect(read(1)).rejects.toMatchObject({
+      code: cause === '申请失败'
+        ? 'transport'
+        : 'http',
+    })
+    expect(issued).toBe(2)
+    expect(await read(2)).toContain('正文')
+    expect(used).toEqual(cause === '申请失败'
+      ? ['1', '3']
+      : ['1', '2', '3'])
   })
 })

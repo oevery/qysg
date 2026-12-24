@@ -21,6 +21,15 @@
 - App 每次回调独立等待最多 60 秒，HTTP、会话和后台 WebView 共用回调剩余时间。前台浏览器与半屏交互暂停计时。超时只结束本地等待，迟到结果不能重新交付、触发后续请求或弹出提示。设置动作单次缓存等待上限为 3 秒，刷新发现菜单上限为 2 秒，两者最多使用剩余预算的一半，为回滚和提示留出时间。
 - App 用原生界面展示普通加载失败，保留安全诊断。最终 401、缺少必需会话、429、设置和交互操作失败可提示。阅读权限等站点业务状态由源确认后调用 `ctx.notify`。每次操作至多一条，主动提示优先。除用户动作外，同一实例 15 秒内相同文案只显示一次。搜索仅 `env === 'searchone'` 可提示，登录检查、图片、过滤和导航回调静默。
 
+### 状态与并发
+
+- 在模块顶层用 `defineStore(id, { state, persist? })` 定义状态。用当前操作的 `await useStore(ctx, scope?)` 取得只读视图。同一定义、运行实例和作用域共享初始化、状态与提交队列。省略作用域时使用空串。每次回调沿用自己的预算。实例内存的生命周期取决于宿主，主源与独立页面各自持有内存。
+- 默认仅使用内存。配置 `persist.pick` 后，首次访问从源内 Cache 恢复选中的 JSON 字段。键由 Store ID 和作用域区分，版本默认 1。快照缺失或版本变化使用默认值。SDK 检查快照结构，选中字段可在联合类型内改变取值类型，业务校验归站点。结构异常报告 `parse / store.snapshot`，可重读或通过定义上的 `useStore.$reset(ctx, scope?)` 显式清除。
+- `$patch` 接受部分字段或基于最新快照返回部分字段的同步函数。Store 复制传入的普通对象和数组，已发布分支只读。`Date` 等特殊对象报告 `operation / store.state`。选中字段变化时整组写入一次，宿主确认成功后同步发布，写入失败保留原内存状态。`$reload` 重读选中字段，保留内存字段。`$reset` 清除持久化快照并恢复全部默认值。同一实例按序提交，跨实例读改写由源协调。
+- 共享初始化的发起者超时或退出时，仍有预算的等待者可合并补读一次。App 主源回调超时或提前结束时，在途的原生写入仍可能完成。Store 和设置提交时提供原值。主源 App Cache 等原生操作落定，独立页面和普通 Cache 在写入拒绝后回读，只有当前值仍匹配本次写入时才尝试恢复原值。主源同一实例内，同键读写须等在途写入、回滚与补偿结束。等待受各自回调预算限制，超时后停止派发。其他作用域和纯内存 Store 独立运行。
+- `$singleFlight(key, run)` 合并同键在途任务，结束后释放。重置会使此前任务收到的 Store 视图失去提交权。默认传播错误。显式开启 `retryOnOwnerCancel` 后，发起者取消或超时时仍有效的等待者可合并补取一次。站点负责判断能否重做、凭据有效期以及登录切换时的失效范围。
+- 主源和独立页面的 `ctx.parallel(items, run, { concurrency })` 按序分批启动任务，默认每批 3 个，按输入顺序返回。并发数必须是正安全整数。操作取消或任务失败时停止后续批次，已启动的工作可能继续。
+
 ### HTTP 与会话
 
 - 书源通过 `ctx.http(url, options)` 请求完整地址，默认 GET，支持 HEAD 和 POST。保留 get、head、post 和 getWithSession。
@@ -41,14 +50,18 @@
 - 运行时将 `query` 和 POST 的 `body`、`form` 或 `json` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。三种请求体互斥，JSON 默认使用 `application/json; charset=utf-8`。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
 - `followRedirects` 和 `throwOnHttpError` 分别控制跟随跳转和非 2xx 检查，均默认为 `true`。显式关闭状态检查后可读取 3xx 的状态和 `Location`。完整 HTTP 响应须满足传输字段类型，缺失或无效字段报告 `response`。WebView 会话读取只要求状态与文本。
 - 同一安装实例复用内存缓存和请求序号。关闭 CookieJar 时，不同回调按方法、完整 URL、规范化后的请求头与跳转策略共享进行中的普通 GET、HEAD。响应头、诊断、状态检查和截止时间各自独立。请求结束或全部等待者离开后释放复用记录。自原生请求首次发起满 60 秒后，下一次调用重新发起请求，原有等待者继续按各自的截止时间等待。单个回调内的显式重复请求按次执行。带取消信号的请求、POST、网页 XHR 与 WebView 独立执行。原生会话的 HTTP 请求按相同规则复用，身份头参与匹配。
-- 页面入口 `requestPage` 和 `fetchPage` 共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。默认 GET，提交 `json`、`form` 或 `body` 须显式指定 `method: 'POST'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
+- 页面入口 `requestPage` 和 `fetchPage` 共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。默认 GET，提交 `json`、`form` 或 `body` 须显式指定 `method: 'POST'`。`requestPage` 立即返回响应并按指定类别调试原文。首次访问 `page` 时构建 DOM，同一结果只构建一次。`fetchPage` 直接取得页面。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
 
 ### 编码与站点解析
 
 - `encodeUtf8` 和 `decodeUtf8` 在书源缺少 TextEncoder 或 TextDecoder 时使用 URI 内建函数处理 UTF-8。App 缺少 TextDecoder 时，GBK 表单通过原生 `utf8ToGbkUrlEncoded` 转换双字节字符并核验字节结构。同步 GBK 非 ASCII 编码仍需支持 GBK 的 TextDecoder。
 - `decodeBase64` 校验标准 Base64 格式并返回字节，`decodeBase64Utf8` 另做严格 UTF-8 解码。
 - UTF-8/GBK 编码拒绝不可表示字符和非法代理字符，不静默删除；旧编码标签签名保留，其他目标或非 UTF-8 源参数明确拒绝，不承诺全编码支持。网络响应按声明字符集严格解码，已知字符集和原始字节可随响应记录。
-- `parsePage` 清理 script/style 后使用宿主 DOM，不提供通用安全净化或沙箱。正文按容器与启发式过滤，隐藏节点、动态正文识别与独立预期仍由源负责。正文提取默认在图片后换行，`imageLayout: 'preserve'` 跟随段落和换行标签，`'block'` 使插图独立成段。可用 `baseUrl` 补全地址、`image.attributes` 指定属性优先级、`image.resolve` 筛选或构造可信图片参数。`image: false` 跳过图片。正文文本中的伪造图片标签按文字处理。
-- Q 文本读取去掉前后空白，属性 fallback 取首个非空原值。相对地址使用源选定的基准，分页目录省略基准时使用当前请求页。`resolvePagination` 可替换 `{{page}}` 模板，或在绝对 URL 中更新指定查询字段。
-- `core/parsing/` 按 books、chapters、content 归属可选书籍字段、书单映射、目录提取与分页、正文提取与副本清理；不另设宽泛 composition/parsing 文件，不引入规则解释器或猜测站点结构。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
-- `bookList` 用 `container` 检查页面标记，用可选的 `within` 限定条目查找范围。范围为空列表合法，缺标记或范围报告 `containerField`，缺条目字段按源选择的 skip/error 处理。`createBookDetail` 检查书名、书籍地址和目录地址，回退由源决定。HTML 与 JSON 目录可共用 `createChapter` 的字段缺省值和索引。单页与分页目录保留各自校验、去重、循环及预算规则。
+- `parsePage` 通过宿主 DOM 解析完整页面或片段，按节点清除 script/style，包括嵌套的 template 内容。`q` 可直接包装元素或解析字符串。`sanitizeHtml` 仅提供有限的字符串清理。站点负责确认隐藏节点、动态正文和独立预期。
+- `extractContent` 只提取，`requireContent` 用传入的页面校验源处理后的结果。`readContent` 组合两步，检查入口页与独立正文片段中的标题。容器内的提示与正文共用 `exclude`，容器外的页面提示仍有效。排除选择器在独立容器范围内匹配后代，组合图片回调时用清理后的副本。提取和诊断共用匹配结果。
+- `filter.classes` 默认开启，`filter.adText` 优先于 `sanitize`，默认关闭。`indent: 'preserve'` 保留段首全角缩进。`readTextContent` 只要求 `require`，将纯文本换行统一为 CRLF，可将连续换行归为段落。校验失败保留 `content.text`，用 `reason` 区分缺容器、空内容、过滤后空、正文提示和页面提示。
+- 正文提取默认在图片后换行，`imageLayout: 'preserve'` 跟随段落和换行标签，`'block'` 使插图独立成段。可用 `baseUrl` 补全地址、`image.attributes` 指定属性优先级、`image.resolve` 筛选或构造可信图片参数。`image: false` 跳过图片。正文文本中的伪造图片标签按文字处理。
+- `Q` 保留原有结构契约，SDK 返回的 `PageQuery` 另支持 `ownText`、`matches`、`closest`、`meta`、`clone` 与 `text({ exclude, layout })`。`text()` 去掉首尾空白，段落模式用 LF 分隔，属性 fallback 取首个非空原值。相对地址使用源选定的基准，分页目录省略基准时使用当前请求页。`resolvePagination` 可替换 `{{page}}` 模板，或在绝对 URL 中更新指定查询字段。
+- `core/parsing/` 由 collection 统一选择范围，books、chapters、content 分别负责书籍和书单、目录和分页、正文和图片。书名/地址缺失策略由调用者显式选择，页面容器、目录地址及站点特殊逻辑仍由源负责。分页保留页数限制、防循环、地址去重与连续索引。
+- `bookList`、`extractChapters` 和 `chapterPages` 用 `container` 检查页面标记，用 `within` 限定到首个匹配范围。两者同时提供时都要命中。书单范围内允许空列表，缺标记或范围报告 `containerField`，缺条目字段按源选择的 skip/error 处理。`createBookDetail` 检查书名、书籍地址和目录地址，回退由源决定。HTML 与 JSON 目录可共用 `createChapter` 的字段缺省值和索引。单页保留 links、named-items 和 container 校验。`map(item, baseUrl, index)` 可返回自定义字段或用 `null` 跳过占位行。
+- 分页用 `next` 逐页读取或用 `pages(first)` 按顺序给出相对首页的其余地址。已知页先核对整组循环和预算，再分批加载，按页序合并，保留首个同 ID 条目。目录范围校验失败时，`requestId` 关联对应页的响应。

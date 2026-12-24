@@ -46,7 +46,7 @@ export default defineSource({
 
 `qysg build` 在内存中编译页面和主源。两端可导入同一份查询函数，运行时通过源内缓存共享持久化数据。页面通过 `useSource().input` 取得可序列化输入，使用前按实际结构校验。半屏用 `ctx.page.sheet(name, { url, title, input })` 指定原点。
 
-页面使用 `useSource()` 获取 `http`、`cache`、`fetchPage`、`requestPage`、`parsePage`、`parseJson`、`require` 和 `app`。通过 `app.openBook(bookUrl)` 请求原生详情，`app.searchBooks(keyword)` 打开原生搜索。处理调用失败，入架状态以 App 为准。站点文本用 JSX 文本节点，避免注入可执行脚本。
+页面使用 `useSource()` 获取 `http`、`cache`、`parallel`、`fetchPage`、`requestPage`、`parsePage`、`parseJson`、`require` 和 `app`。前台页面和主源的内存独立，跨页面恢复见[状态与并发](state.md)。通过 `app.openBook(bookUrl)` 请求原生详情，`app.searchBooks(keyword)` 打开原生搜索。处理调用失败，入架状态以 App 为准。站点文本用 JSX 文本节点，避免注入可执行脚本。
 
 页面模块默认导出函数组件。共用请求函数可以只接收所需的上下文字段，例如 `Pick<SourceContext, 'http' | 'parseJson' | 'require'>`。主源和页面各有自己的 DOM 与内存实例，依赖站点线路的页面可由主源通过 `input` 显式传入已选原点。设置保存交给[主源提交](ui.md#发现设置页)。
 

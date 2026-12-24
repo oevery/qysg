@@ -1,5 +1,5 @@
 import type { SourceContext, WebViewSession } from '@oevery/qysg-source-kit'
-import { action, chapterComments, readContent } from '@oevery/qysg-source-kit'
+import { action, chapterComments, readContent, readTextContent } from '@oevery/qysg-source-kit'
 import { apiDefaults, data } from './books.ts'
 import { decodeChapterContent, readerTicket } from './ticket.ts'
 
@@ -35,16 +35,21 @@ async function requestChapter(ctx: SourceContext, origin: string, number: string
     ...apiDefaults(origin),
     session: siteSession(origin, true),
   })
-  let ticket = await readerTicket(ctx, origin)
-  const read = () => api(`/chapters/${number}`, {
-    headers: { 'X-Reader-Token': ticket.token, 'X-Reader-Shield': '1' },
-    throwOnHttpError: false,
-  })
-  let response = await read()
-  if (response.statusCode === 403 && needsTicket(response.text)) {
-    ticket = await readerTicket(ctx, origin, ticket)
-    response = await read()
+  async function read() {
+    const ticket = await readerTicket(ctx, origin)
+    const response = await api(`/chapters/${number}`, {
+      headers: { 'X-Reader-Token': ticket.token, 'X-Reader-Shield': '1' },
+      throwOnHttpError: false,
+    })
+    const rejected = response.statusCode === 403 && needsTicket(response.text)
+    if (rejected)
+      await ticket.reject()
+    return { response, token: ticket.token, rejected }
   }
+  const first = await read()
+  const { response, token } = first.rejected
+    ? await read()
+    : first
   ctx.require(response.statusCode === 200, 'chapter.read', 'http', response)
   const result = data<Reading>(ctx, response, 'chapter.read')
   ctx.require(typeof result.can_read === 'boolean', 'chapter.can_read', 'parse', response)
@@ -58,7 +63,7 @@ async function requestChapter(ctx: SourceContext, origin: string, number: string
   let text = result.content
   if (!text && result.content_encoded && result.content_nonce) {
     try {
-      text = decodeChapterContent(result.content_encoded, result.content_nonce, ticket.token)
+      text = decodeChapterContent(result.content_encoded, result.content_nonce, token)
     }
     catch {
       ctx.require(false, 'content.decode', 'parse', response)
@@ -88,8 +93,7 @@ export async function readChapter(ctx: SourceContext, origin: string, number: st
     })
   }
   else {
-    ctx.require(clean, 'content.text')
-    content = clean.replace(/(?:\r\n?|\n)+/g, '\r\n\r\n')
+    content = readTextContent(ctx, clean, { lineBreaks: 'paragraph' })
   }
   const width = await ctx.screenWidth()
   const input = JSON.stringify({ number, title: chapter?.display_title || chapter?.title })

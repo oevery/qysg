@@ -2,8 +2,9 @@ import type { TransportOptions, TransportResponse } from '../types/index.ts'
 import type { AppCall } from './feedback.ts'
 import type { NativeDebugType } from './protocol.ts'
 import { percentEncode, percentEncodeGBK } from '../core/encoding.ts'
-import { EncodingError, PendingCacheWrite, SourceError } from '../core/errors.ts'
+import { CacheRollbackError, EncodingError } from '../core/errors.ts'
 import { DEFAULT_UA, requestHeaders } from '../core/http.ts'
+import { restoreCache, writeCacheValue } from '../core/operation.ts'
 import { operationMs } from './feedback.ts'
 import { BridgeError, callNative } from './native.ts'
 
@@ -261,49 +262,60 @@ export class Http {
 
 /** App 源内持久化缓存。原生调用失败时保留拒绝。 */
 export class AppCache {
-  private readonly writes = new Map<string, symbol>()
+  private readonly writes = new Map<string, Promise<void>>()
 
-  forAction(call: AppCall) {
-    const write = async (key: string, value: string | null) => {
-      const pending = value === null
-        ? this.remove(key)
-        : this.set(key, value)
-      const token = Symbol('cache.write')
-      this.writes.set(key, token)
-      let restore: string | null | undefined
-      // 只跟踪尚未落定的写入。另一次写入会使本次清理失效。
-      const release = () => {
-        if (this.writes.get(key) === token)
-          this.writes.delete(key)
-      }
-      const settled = async () => {
-        if (restore === undefined || this.writes.get(key) !== token)
-          return
-        const current = await this.get(key)
-        if (this.writes.get(key) !== token || (current ?? '') !== (value ?? ''))
-          return
-        if (restore === null)
-          await this.remove(key)
-        else
-          await this.set(key, restore)
-      }
-      void pending.then(settled).then(release, release)
-      try {
-        return await call.local(pending, 'cache')
-      }
-      catch (error) {
-        if (!(error instanceof SourceError) || error.code !== 'timeout')
-          throw error
-        throw new PendingCacheWrite(error, (before) => {
-          restore = before
-        })
-      }
+  forCall(call: AppCall, action: boolean) {
+    const wait = <T>(pending: Promise<T>) => action
+      ? call.local(call.wait(pending), 'cache')
+      : call.wait(pending)
+
+    // 回调只约束自己的等待。原生写入和补偿结束后，同键的下一次访问才能派发。
+    const access = async <T>(key: string, run: () => Promise<T>) => {
+      while (this.writes.has(key))
+        await wait(this.writes.get(key)!)
+      call.check()
+      return run()
     }
+
+    const write = (key: string, value: string | null, before?: string | null) => access(key, () => {
+      const native = writeCacheValue(this, key, value)
+      const confirmed = wait(native).then((result) => {
+        call.check()
+        return result
+      })
+      // 回滚本身也是原生写入。即使本次等待超时，同键重试仍须等它落定。
+      const settled = confirmed.catch(async () => {
+        await native.catch(() => {})
+        if (before !== undefined)
+          await restoreCache(this, key, value, before)
+      })
+      const release = () => {
+        this.writes.delete(key)
+      }
+      this.writes.set(key, settled.then(release, release))
+      if (!action || before === undefined)
+        return confirmed
+      return confirmed.catch(async (error) => {
+        // 原生明确拒绝时，在动作预算内核对补偿结果。超时和取消仍由后台收尾。
+        if (!(error instanceof BridgeError))
+          throw error
+        try {
+          await wait(settled)
+        }
+        catch (cause) {
+          throw new CacheRollbackError('cache.rollback', { cause })
+        }
+        throw error
+      })
+    })
+
+    const get = (key: string) => access(key, () => wait(this.get(key)))
     return {
-      get: (key: string) => call.local(this.get(key), 'cache'),
+      get,
       set: (key: string, value: string) => write(key, value),
       remove: (key: string) => write(key, null),
-      getLoginInfo: () => call.local(this.getLoginInfo(), 'cache'),
+      commit: write,
+      getLoginInfo: () => get('LoginInfo'),
     }
   }
 
@@ -312,12 +324,10 @@ export class AppCache {
   }
 
   set(key: string, value: string): Promise<string | null> {
-    this.writes.delete(key)
     return callNative('cache.set', key, value)
   }
 
   remove(key: string): Promise<string | null> {
-    this.writes.delete(key)
     return callNative('cache.remove', key)
   }
 

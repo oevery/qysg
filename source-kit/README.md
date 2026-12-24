@@ -7,6 +7,7 @@
 ## 可以做什么
 
 - **解析站点**　用同一个请求上下文处理 HTTP、会话和编码，从 HTML 或 JSON 提取书籍、章节和正文。
+- **复用状态**　用 `defineStore` 在同一实例下合并取票、串行更新状态，按字段选择是否写入源内 Cache。
 - **接入轻悦时光**　为简介和章节添加动作，在发现菜单中放置分类、设置或独立页面入口。
 - **组合页面**　用 Preact 组合搜索、筛选、分页列表和评论。书源决定榜单与查询参数，组件负责分页、重试和返回时恢复列表位置。
 - **离线验证**　用 CLI 生成骨架、回放已保存的响应，并检查生成的 HTML 能否按 App 协议返回结果。
@@ -52,11 +53,19 @@ export default defineSource({
 
 要从空项目验证完整链路，按随包手册 `skills/qysg-source-authoring/references/getting-started.md` 的「跑通离线示例」复制测试与响应，运行回放和 `pnpm exec qysg source verify demo`。回放正文应为「第一章」。
 
+用同一份样本定位选择器、过滤和解析开销。前两条命令直接读取 HTML，第三条回放书源操作。加 `--details` 可查看实际文本。
+
+```sh
+pnpm exec qysg html query tests/fixtures/demo/content.html --selector 'article p'
+pnpm exec qysg html content tests/fixtures/demo/content.html --selector article --explain
+pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
+```
+
 ## 公共入口
 
 | 任务 | 导入路径 | 常用 API |
 | --- | --- | --- |
-| 定义书源、请求与解析 | `@oevery/qysg-source-kit` | `defineSource`、`readContent`、`cleanText` |
+| 定义书源、请求与解析 | `@oevery/qysg-source-kit` | `defineSource`、`defineStore`、`extractChapters`、`readContent`、`readTextContent` |
 | 原生展示与设置 | `@oevery/qysg-source-kit` | `action`、`bookIntro`、`chapterTag`、`openSettings` |
 | Preact 页面 | `@oevery/qysg-source-kit/ui` | `BrowsePage`、`CommunityPage`、`SettingsPage`、`useSource` |
 | Vite 开发 | `@oevery/qysg-source-kit/vite` | `qysg()`、`previewSources(root)` |

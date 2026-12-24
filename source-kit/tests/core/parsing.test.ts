@@ -1,10 +1,10 @@
 import type { Q } from '../../src/types/html'
 import { Window } from 'happy-dom'
-import { expect, it } from 'vitest'
-import { q } from '../../src/core/html'
+import { expect, it, vi } from 'vitest'
+import { parseHtml, q, sanitizeHtml } from '../../src/core/html'
 import { bookList, createBookDetail } from '../../src/core/parsing/books'
 import { chapterPages, extractChapters } from '../../src/core/parsing/chapters'
-import { extractContent, readContent } from '../../src/core/parsing/content'
+import { extractContent, readContent, readTextContent } from '../../src/core/parsing/content'
 import { createRuntime } from '../../src/core/runtime'
 import { defineSource } from '../../src/core/source-definition'
 import { contentImage, replacePlaceholders } from '../../src/index'
@@ -115,13 +115,152 @@ it('目录分页允许空中间页、保留顺序与去重，并拒绝循环及�
   await expect(runtime.execute('getChapters', args)).rejects.toMatchObject({ code: 'pagination' })
 })
 
-it('正文排除不修改原页面；失败提示仍不能冒充正文', async () => {
+it('目录分开验证页面标记和范围，映射只读一次并保留章节属性', async () => {
+  const source = defineSource({
+    ...meta,
+    operations: {
+      async getChapters(ctx, { tocUrl: html }) {
+        return extractChapters(ctx, ctx.parsePage(html), {
+          baseUrl: meta.url,
+          container: 'header',
+          within: 'main',
+          items: 'li',
+          validation: 'named-items',
+          map(item, base, index) {
+            if (item.matches('.placeholder'))
+              return null
+            return {
+              name: item.text({ exclude: 'span' }),
+              chapterId: item.find('a').url(base),
+              isVip: item.matches('.vip'),
+              tag: String(index),
+            }
+          },
+        })
+      },
+    },
+  })
+  const runtime = createRuntime(source, {
+    transport: {
+      async request() { return response('') },
+    },
+  })
+  const main = '<main><li class="placeholder"></li><li class="vip"><a href="/a">正文<span>标签</span></a></li></main>'
+  const header = '<header><li><a href="/nav">导航</a></li></header>'
+  expect(await runtime.execute('getChapters', { tocUrl: header + main })).toEqual([
+    {
+      name: '正文',
+      chapterId: `${meta.url}/a`,
+      index: 0,
+      isVip: true,
+      isPay: false,
+      isVolume: false,
+      tag: '1',
+    },
+  ])
+  for (const tocUrl of [main, header]) {
+    await expect(runtime.execute('getChapters', { tocUrl })).rejects.toMatchObject({
+      context: { field: 'chapter.list' },
+    })
+  }
+})
+
+it('已知分页可并发读取，按页序去重并使用各页基准，越界和循环在派发前失败', async () => {
+  const pages = ['2/', '3/']
+  const source = defineSource({
+    ...meta,
+    operations: {
+      async getChapters(ctx, { tocUrl }) {
+        return chapterPages(ctx, tocUrl, {
+          within: 'main',
+          items: 'a',
+          pages: first => first.find('main').exists()
+            ? pages
+            : [],
+          concurrency: 2,
+          map: (item, base) => ({
+            name: item.text(),
+            chapterId: item.url(base),
+            isPay: item.matches('.paid'),
+          }),
+        })
+      },
+    },
+  })
+  const seen: string[] = []
+  const second = Promise.withResolvers<ReturnType<typeof response>>()
+  const transport = {
+    async request(_method: string, url: string) {
+      seen.push(url)
+      if (url.endsWith('2/'))
+        return second.promise
+      if (url.endsWith('3/')) {
+        second.resolve(response('<main><a href="a" class="paid">第二章</a></main>'))
+        return response('<main><a href="../2/a">重复</a><a href="b">第三章</a></main>')
+      }
+      return response('<main><a href="a">第一章</a></main>')
+    },
+  }
+  const args = { tocUrl: `${meta.url}/catalog/` }
+  const runtime = createRuntime(source, { transport })
+  expect(await runtime.execute('getChapters', args)).toMatchObject([
+    { name: '第一章', index: 0, chapterId: `${args.tocUrl}a` },
+    {
+      name: '第二章',
+      index: 1,
+      chapterId: `${args.tocUrl}2/a`,
+      isPay: true,
+    },
+    { name: '第三章', index: 2, chapterId: `${args.tocUrl}3/b` },
+  ])
+  expect(seen).toEqual([args.tocUrl, `${args.tocUrl}2/`, `${args.tocUrl}3/`])
+  seen.length = 0
+  await expect(createRuntime(source, { transport, maxPages: 2 }).execute('getChapters', args)).rejects.toMatchObject({
+    code: 'budget',
+    context: { field: 'chapter.pages' },
+  })
+  pages[1] = './2/'
+  await expect(runtime.execute('getChapters', args)).rejects.toMatchObject({
+    code: 'pagination',
+    context: { field: 'chapter.cycle' },
+  })
+  expect(seen).toEqual([args.tocUrl, args.tocUrl])
+})
+
+it('并发目录缺少容器时诊断关联出错页', async () => {
+  const runtime = createRuntime(defineSource({
+    ...meta,
+    operations: {
+      getChapters(ctx, { tocUrl }) {
+        return chapterPages(ctx, tocUrl, {
+          pages: () => ['/2', '/3', '/4'],
+          within: 'main',
+          items: 'a',
+        })
+      },
+    },
+  }), {
+    transport: {
+      async request(_method, url) {
+        return response(url.endsWith('/2')
+          ? '<aside>错误页</aside>'
+          : '<main><a href="/a">甲</a></main>')
+      },
+    },
+  })
+  await expect(runtime.execute('getChapters', { tocUrl: meta.url })).rejects.toMatchObject({
+    code: 'parse',
+    context: { field: 'chapter.list', requestId: 2 },
+  })
+})
+
+it.each(['.noise', 'main .noise'])('排除 %s 后校验可见标题，原页仍可查询', async (exclude) => {
   const source = defineSource({
     ...meta,
     operations: {
       async getContent(ctx, { chapterId: html }) {
         const document = ctx.parsePage(html)
-        const result = readContent(ctx, document, 'main', { exclude: '.noise' })
+        const result = readContent(ctx, document, 'main', { exclude })
         ctx.require(document.find('.noise').exists(), 'original.preserved')
         return result
       },
@@ -133,6 +272,15 @@ it('正文排除不修改原页面；失败提示仍不能冒充正文', async (
     },
   })
   expect(await runtime.execute('getContent', { chapterId: '<main><p>正文<span class="noise">广告</span></p></main>' })).toBe('正文')
+  expect(await runtime.execute('getContent', { chapterId: '<main><aside class="noise"><h1>访问受限</h1></aside>正文</main>' })).toBe('正文')
+  for (const chapterId of [
+    '<main><h1>访问<span class="noise">杂字</span>受限</h1>正文</main>',
+    '<h1>访问受限</h1><main>正文<span class="noise">广告</span></main>',
+  ]) {
+    await expect(runtime.execute('getContent', { chapterId })).rejects.toMatchObject({
+      context: { field: 'content.text', reason: 'page-notice' },
+    })
+  }
   await expect(runtime.execute('getContent', { chapterId: '<main><p>请完成验证</p><span class="noise">广告</span></main>' })).rejects.toMatchObject({
     code: 'parse',
     context: { field: 'content.text' },
@@ -141,6 +289,68 @@ it('正文排除不修改原页面；失败提示仍不能冒充正文', async (
     code: 'parse',
     context: { field: 'content.text' },
   })
+})
+
+it('保留合法叙述和中文缩进，按规则过滤并独立处理块级边界', () => {
+  const article = q('<section>　　甲<span class="ad-note">乙</span><b hidden>干扰</b></section><blockquote>他访问了 example.org。</blockquote><h2>下</h2><ul><li>一</li><li>二</li></ul>')
+  const clone = vi.spyOn(article.raw!, 'cloneNode')
+  expect(extractContent(article, {
+    exclude: '[hidden]',
+    sanitize: true,
+    filter: { classes: false, adText: false },
+    indent: 'preserve',
+  })).toBe('　　甲乙\r\n\r\n他访问了 example.org。\r\n\r\n下\r\n\r\n一\r\n\r\n二')
+  expect(clone).not.toHaveBeenCalled()
+  expect(article.find('b').text()).toBe('干扰')
+  expect(extractContent(article, { sanitize: true, exclude: 'b' })).toBe('甲\r\n\r\n下\r\n\r\n一\r\n\r\n二')
+})
+
+it('排除与图片回调共用已清理的副本，回调修改不影响原页', () => {
+  const page = q('<p><b>噪声</b><img src="a.png"></p>')
+  const result = extractContent(page, {
+    exclude: 'b',
+    image: {
+      resolve(el, url) {
+        expect(el.parentElement!.querySelector('b')).toBeNull()
+        el.remove()
+        return url
+      },
+    },
+  })
+  expect(result).toBe('<img src="a.png" />')
+  expect(page.findAll('b, img')).toHaveLength(2)
+})
+
+it('纯文本统一换行并隔离图片标记，HTML 失败保留稳定字段和具体原因', async () => {
+  const runtime = createRuntime(defineSource({
+    ...meta,
+    operations: {
+      async getContent(ctx, { chapterId: html }) {
+        if (html.startsWith('text:'))
+          return readTextContent(ctx, html.slice(5), { lineBreaks: 'paragraph' })
+        return readContent(ctx, ctx.parsePage(html), 'main', { exclude: 'aside' })
+      },
+    },
+  }), {
+    transport: {
+      async request() { return response('') },
+    },
+  })
+  const read = (chapterId: string) => runtime.execute('getContent', { chapterId })
+  expect(await read('text:甲\n\n乙\r丙<img src="bad">')).toBe('甲\r\n\r\n乙\r\n\r\n丙＜img src="bad">')
+  for (const [html, reason] of [
+    ['<section/>', 'container-missing'],
+    ['<main> </main>', 'empty'],
+    ['<main><aside>干扰</aside></main>', 'empty-after-filter'],
+    ['<main>请完成验证</main>', 'notice'],
+    ['<title>访问受限</title><main>甲</main>', 'page-notice'],
+    ['text:内容读取中', 'notice'],
+  ]) {
+    await expect(read(html)).rejects.toMatchObject({
+      code: 'parse',
+      context: { field: 'content.text', reason },
+    })
+  }
 })
 
 it('以页面标记验证页面，同时把书单限制在指定容器', async () => {
@@ -285,6 +495,64 @@ it('正文提取接受结构查询包装、真实 Q、原生元素及其他宿�
   finally {
     await host.happyDOM.close()
   }
+})
+
+it('请求原文即调试，访问页面时再构建，脚本和样式之间的正文可读', async () => {
+  const html = '<title>标题</title><script>1</script ><p>甲</p><script>2</script><style>x{}</style ><p>乙</p><style>y{}</style>'
+  const debug = vi.fn()
+  const calls = vi.spyOn(document, 'createElement')
+  const runtime = createRuntime(defineSource({
+    ...meta,
+    operations: {
+      async getHelp(ctx) {
+        const result = await ctx.requestPage(meta.url, { debugType: 'content' })
+        expect(result.response.text).toBe(html)
+        expect(debug).toHaveBeenCalledWith('content', html)
+        expect(calls).not.toHaveBeenCalled()
+        expect(result.page.find('title').text()).toBe('标题')
+        expect(result.page.findAll('script, style')).toHaveLength(0)
+        expect(result.page).toBe(result.page)
+        return result.page.findAll('p').map(row => row.text()).join('')
+      },
+    },
+  }), {
+    document,
+    debug,
+    transport: {
+      async request() { return response(html) },
+    },
+  })
+  try {
+    expect(await runtime.execute('getHelp')).toBe('甲乙')
+    expect(debug).toHaveBeenCalledOnce()
+    expect(sanitizeHtml(html)).toBe('<title>标题</title><p>甲</p><p>乙</p>')
+  }
+  finally {
+    calls.mockRestore()
+  }
+})
+
+it('预处理也清除嵌套模板独立片段中的脚本和样式', () => {
+  const page = parseHtml('<TEMPLATE>甲<script>噪声</script><TEMPLATE>乙<style>噪声</style></TEMPLATE></TEMPLATE>')
+  const outer = page.find('template').raw as HTMLTemplateElement
+  expect(outer.content.textContent).toBe('甲')
+  expect(outer.content.querySelector('template')!.content.textContent).toBe('乙')
+})
+
+it('扩展查询区分直接文本和段落，副本编辑与排除互不影响', () => {
+  const page = q('<meta property="og:title" content="书名"><meta name="author" content="甲"><section><h1> 书名 <small>更新</small></h1><p>上<em>中</em><br>下</p><p>尾</p></section>')
+  const title = page.find('h1')
+  expect(page.meta('og:title')).toBe('书名')
+  expect(page.meta('author')).toBe('甲')
+  expect(title.ownText()).toBe('书名')
+  expect(title.closest('section').matches('section')).toBe(true)
+  expect(page.find('section').text({ exclude: 'small, em', layout: 'paragraphs' })).toBe('书名\n\n上\n下\n\n尾')
+  expect(title.text({ exclude: 'small' })).toBe('书名')
+  const copy = title.clone()
+  copy.find('small').raw?.remove()
+  expect(copy.text()).toBe('书名')
+  expect(title.text()).toBe('书名 更新')
+  expect(page.find('missing').clone().closest('div').exists()).toBe(false)
 })
 
 it('查询字段读取保留原文本、首个非空属性和显式地址基准', () => {

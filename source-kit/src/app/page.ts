@@ -4,7 +4,7 @@ import { createRuntime } from '../core/runtime.ts'
 import { AppCache, encodeGbkField, Http } from './bridge.ts'
 import { AppBrowser, openBook, searchBooks } from './native.ts'
 
-export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'parsePage' | 'requestPage' | 'fetchPage' | 'parseJson' | 'require'> {
+export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'parsePage' | 'requestPage' | 'fetchPage' | 'parseJson' | 'require' | 'parallel'> {
   input: unknown
   notify: (message: string) => () => void
   app: { openBook: typeof openBook, searchBooks: typeof searchBooks }
@@ -56,6 +56,7 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
         requestPage: ctx.requestPage,
         parseJson: ctx.parseJson,
         require: ctx.require,
+        parallel: ctx.parallel,
         app: { openBook, searchBooks },
       }),
     },

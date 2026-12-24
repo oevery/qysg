@@ -8,6 +8,7 @@ import { render, options as rendering } from 'preact'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pageRenderer } from '../../src/app/document.ts'
 import { installApp } from '../../src/app/install'
+import { startPage } from '../../src/app/page'
 import { defineSource, find } from '../../src/index'
 import { action, openSettings } from '../../src/index.ts'
 import { SettingsPage, SourceProvider } from '../../src/ui'
@@ -331,6 +332,30 @@ it('拒绝旧页面、篡改选项和业务错误，防止覆盖编辑期间变�
   expect(cache.get('线路')).toBe('自定义')
 })
 
+it('恢复默认期间读取菜单，线路与地址来自同一次提交', async () => {
+  const { target, cache, callHandler } = setup()
+  cache.set('线路', '自定义')
+  cache.set('地址', 'https://example.org')
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const handler = callHandler.getMockImplementation()!
+  callHandler.mockImplementation(async (name, key, value) => {
+    if (name === 'cache.remove' && key === '线路') {
+      started.resolve()
+      await release.promise
+    }
+    return handler(name, key, value)
+  })
+  const reset = runInNewContext(action('reset'), target)
+  await started.promise
+  const menu = target.getfinds()
+  await new Promise(resolve => setImmediate(resolve))
+  release.resolve()
+  await reset
+  const [route, address] = JSON.parse(await menu)
+  expect([route.default, address.default]).toEqual(['推荐', ''])
+})
+
 it('网页提交期间触发原生恢复，按顺序完成并保留无关缓存', async () => {
   const { open, target, change, callHandler, cache, edit, document } = setup()
   cache.set('数量', '11')
@@ -393,6 +418,71 @@ it('读取失败不打开，部分写入失败回滚，重试后刷新失败只�
   expect(cache.get('提示')).toBe('关')
   expect(callHandler).toHaveBeenCalledWith('showToast', '设置已保存，请手动刷新发现页')
   expect(JSON.stringify(callHandler.mock.calls.filter(([name]) => name === 'log' || name === 'showToast'))).not.toContain('private-data')
+})
+
+it('恢复默认时旧回滚迟到，重试仍能完整清除自定义线路', async () => {
+  const { target, cache, callHandler } = setup()
+  vi.useFakeTimers()
+  cache.set('线路', '自定义')
+  cache.set('地址', 'https://example.org')
+  const handler = callHandler.getMockImplementation()!
+  const rollback = Promise.withResolvers<void>()
+  let fail = true
+  callHandler.mockImplementation(async (name, key, value) => {
+    if (name === 'cache.remove' && key === '地址' && fail) {
+      fail = false
+      throw new Error('删除失败')
+    }
+    if (name === 'cache.set' && key === '线路')
+      await rollback.promise
+    return handler(name, key, value)
+  })
+  const first = runInNewContext(action('reset'), target)
+  await vi.advanceTimersByTimeAsync(3000)
+  await first
+  const retry = runInNewContext(action('reset'), target)
+  await vi.advanceTimersByTimeAsync(0)
+  rollback.resolve()
+  await retry
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cache.has('线路')).toBe(false)
+  expect(cache.has('地址')).toBe(false)
+})
+
+it('独立页面删除已生效但桥接拒绝时，设置恢复原值并保留失败', async () => {
+  const { target, cache, callHandler, document } = setup()
+  target.Event = document.defaultView!.Event
+  document.body.innerHTML = '<div id="qysg-page"></div>'
+  cache.set('线路', '备用')
+  const handler = callHandler.getMockImplementation()!
+  callHandler.mockImplementation(async (name, key, value) => {
+    const result = await handler(name, key, value)
+    if (name === 'cache.remove' && key === '线路')
+      throw new Error('确认失败')
+    return result
+  })
+  let failure: unknown
+  await startPage(async (ctx) => {
+    failure = await settings.reset(ctx).catch(error => error)
+  }, { id: 'settings', name: '设置', url: 'https://example.org' }, 'test')
+  expect(failure).toMatchObject({ code: 'transport' })
+  expect(cache.get('线路')).toBe('备用')
+})
+
+it('原生删除生效后拒绝且补偿失败，提示重新核对设置', async () => {
+  const { target, cache, callHandler } = setup()
+  cache.set('线路', '备用')
+  const handler = callHandler.getMockImplementation()!
+  callHandler.mockImplementation(async (name, key, value) => {
+    if (name === 'cache.set')
+      throw new Error('恢复失败')
+    const result = await handler(name, key, value)
+    if (name === 'cache.remove')
+      throw new Error('删除未确认')
+    return result
+  })
+  await runInNewContext(action('reset'), target)
+  expect(callHandler).toHaveBeenCalledWith('showToast', '设置状态未确认，请重新打开核对设置')
 })
 
 it('原生恢复等待删除超时时只提示核对设置', async () => {

@@ -43,6 +43,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const runtime = createRuntime(source, {
       renderPage: defaults.renderPage,
       check: () => call.check(),
+      wait: pending => call.wait(pending),
       pendingRequests: call.pendingRequests,
       transport,
       screenWidth: () => bridge.screenWidth(),
@@ -59,9 +60,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
       },
       debug: (type, data) => bridge.text(NATIVE_DEBUG_TYPES[type], data),
       cookie,
-      cache: operation === 'action'
-        ? cache.forAction(call)
-        : cache,
+      cache: cache.forCall(call, operation === 'action'),
       encodeGbkField,
       refreshExplore: () => call.local(bridge.refreshExplore(), 'refreshExplore'),
       notify(message) {

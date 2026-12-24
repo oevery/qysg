@@ -23,16 +23,11 @@ export class EncodingError extends Error {
   }
 }
 
+export class CacheRollbackError extends Error {}
+
 /** 仅由设置动作附加固定文案，原始异常仍只用于诊断。 */
 export class SettingsError extends SourceError {
   constructor(cause: SourceError, readonly feedback: string) {
-    super(cause.code, cause.context, cause)
-  }
-}
-
-/** 仅提交方知道写入前的值，普通缓存调用不会自行重放写入。 */
-export class PendingCacheWrite extends SourceError {
-  constructor(cause: SourceError, readonly restoreIfLate: (before: string | null) => void) {
     super(cause.code, cause.context, cause)
   }
 }

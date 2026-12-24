@@ -1,5 +1,5 @@
 import type { Book, Q, SourceContext } from '@oevery/qysg-source-kit'
-import { bookList, contentIsFailure, createBookDetail, defineSource, extractChapters, extractContent, find, readContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
+import { bookList, createBookDetail, defineSource, extractChapters, extractContent, find, readContent, requireContent, resolvePagination, resolveUrl } from '@oevery/qysg-source-kit'
 
 const baseUrl = 'https://aabook.xyz'
 
@@ -58,11 +58,6 @@ function parseFindBooks(document: Q, ctx: SourceContext): Book[] {
   })
 }
 
-function validateContent(ctx: SourceContext, document: Q, text: string): string {
-  ctx.require(!contentIsFailure(document, text), 'content.text')
-  return text
-}
-
 export default defineSource({
   name: '疯情书库',
   id: 'fqsk',
@@ -112,6 +107,7 @@ export default defineSource({
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
       return extractChapters(ctx, document, {
         baseUrl,
+        // 页面有多个列表，完整目录在后一个列表，按全页选择器收集。
         container: '.section_list',
         items: '.section_list a[href^="read-"]',
         validation: 'named-items',
@@ -119,26 +115,35 @@ export default defineSource({
     },
 
     async getContent(ctx, { chapterId: url }) {
-      const { response: readRes, page: document } = await ctx.requestPage(url, { debugType: 'content' })
+      const entry = await ctx.requestPage(url, { debugType: 'content' })
+      const { text } = entry.response
 
       // 正文页通过 _getcontent.php 动态返回内容，需先从 read 页提取 token
-      const chapterId = readRes.text.match(/ajaxGetContent\("?(\d+)"?\)/)?.[1] || url.match(/read-(\d+)\.html/i)?.[1] || ''
-      const token = readRes.text.match(/_getcontent\.php\?id="\+chapid\+"&v=([\w-]+)/)?.[1]
+      const chapterId = text.match(/ajaxGetContent\("?(\d+)"?\)/)?.[1] || url.match(/read-(\d+)\.html/i)?.[1] || ''
+      const token = text.match(/_getcontent\.php\?id="\+chapid\+"&v=([\w-]+)/)?.[1]
 
       if (chapterId && token) {
         const contentNode = await ctx.fetchPage(resolveUrl(baseUrl, '/_getcontent.php'), {
           query: { id: chapterId, v: token },
           headers: { Referer: url },
         })
-        // 站点用透明、零尺寸且 aria-hidden 的节点夹入干扰字，正文只保留可读内容。
+        // 这个动态片段只用一次，提取和去前缀后的提示校验共用清理后的节点。
         for (const hidden of contentNode.findAll('[aria-hidden="true"]'))
           hidden.raw?.remove()
-        const parsed = extractContent(contentNode, { sanitize: true, baseUrl: url, imageLayout: 'block' }).replace(/^aabook_readfile\s*/i, '').trim()
+        const parsed = extractContent(contentNode, {
+          filter: { adText: true },
+          baseUrl: url,
+          imageLayout: 'block',
+        }).replace(/^aabook_readfile\s*/i, '').trim()
         if (parsed)
-          return validateContent(ctx, contentNode, parsed)
+          return requireContent(ctx, contentNode, parsed)
       }
 
-      return readContent(ctx, document, '#chapter_content', { sanitize: true, baseUrl: url, imageLayout: 'block' })
+      return readContent(ctx, entry.page, '#chapter_content', {
+        filter: { adText: true },
+        baseUrl: url,
+        imageLayout: 'block',
+      })
     },
 
     async getDiscoveryEntries() {

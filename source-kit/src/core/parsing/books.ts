@@ -1,4 +1,6 @@
 import type { Book, Q, SourceContext } from '../../types/index.ts'
+import type { ListRoot, ListScope } from './collection.ts'
+import { listItems } from './collection.ts'
 
 /** 必需身份字段由源显式提供，仅统一可选展示字段的默认值。 */
 export function createBook(fields: Pick<Book, 'name' | 'bookUrl'> & Partial<Book>): Book {
@@ -23,30 +25,22 @@ export function createBookDetail(ctx: Pick<SourceContext, 'require'>, fields: Pi
   return createBook(fields)
 }
 
-type BookListOptions = {
-  items: string
+type BookListOptions = ListScope & {
   containerField: string
-} & (
-  /** `container` 检查页面标记，`within` 限制条目选择范围。 */
-  { container: string, within?: string } | { container?: never, within: string }
-) & ({ invalid: 'skip' } | { invalid: 'error', itemField: string })
+} & ({ invalid: 'skip' } | { invalid: 'error', itemField: string })
 
 /**
  * 用 container 检查页面标记，within 限制查找范围。合法空列表返回空数组。
  * 缺少书名或地址时，invalid 决定跳过条目或按 itemField 报错。
  */
-export function bookList(
+export function bookList<Item extends Q>(
   ctx: Pick<SourceContext, 'require'>,
-  document: Q,
-  fields: (item: Q) => Pick<Book, 'name' | 'bookUrl'> & Partial<Book>,
+  document: ListRoot<Item>,
+  fields: (item: Item) => Pick<Book, 'name' | 'bookUrl'> & Partial<Book>,
   options: BookListOptions,
 ): Book[] {
-  const scope = options.within === undefined
-    ? document
-    : document.find(options.within)
-  ctx.require(scope.exists() && (options.container === undefined || document.find(options.container).exists()), options.containerField)
   const result: Book[] = []
-  for (const item of scope.findAll(options.items)) {
+  for (const item of listItems(ctx, document, options, options.containerField)) {
     const value = fields(item)
     if (!value.name || !value.bookUrl) {
       if (options.invalid === 'error')

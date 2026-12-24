@@ -5,3 +5,4 @@ export { identifyRequest, replayTransport, runSource, summarizeRun } from './nod
 export type { Exchange, Operation, RequestIdentity, RunOptions, RunResult, Scenario } from './node/run.ts'
 export { loadScenario } from './node/samples.ts'
 export type { HttpTransport, RuntimeServices, TransportOptions, TransportResponse } from './types/index.ts'
+export type { RuntimeProfile } from './types/runtime.ts'

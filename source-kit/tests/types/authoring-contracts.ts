@@ -1,12 +1,41 @@
 // 仅由 pnpm typecheck:runtime 编译检查，不作为运行脚本。
 import type { FlutterJSBridge } from '../../src/app/bridge'
 import type { Find, HttpClientOptions, HttpRequestOptions, Q, SourceContext } from '../../src/index'
-import { bookList, contentImage, defineSource, find } from '../../src/index'
+import { bookList, contentImage, defineSource, defineStore, find } from '../../src/index'
 import { openSettings } from '../../src/index.ts'
 
 declare const ctx: SourceContext
 declare const document: Q
 declare const bridge: FlutterJSBridge
+
+const useCounter = defineStore('typed', {
+  state: () => ({
+    count: 0,
+    label: '',
+    details: { count: 1 },
+  }),
+  persist: {
+    pick: ['count'],
+  },
+})
+defineStore('bad', {
+  state: () => ({ count: 0 }),
+  persist: {
+    // @ts-expect-error 持久化字段必须来自状态。
+    pick: ['other'],
+  },
+})
+useCounter(ctx).then((store) => {
+  // @ts-expect-error 字段只读，更新通过 $patch 提交。
+  store.count++
+  // @ts-expect-error 值类型必须匹配。
+  void store.$patch({ count: '1' })
+  // @ts-expect-error 嵌套字段也必须通过替换更新。
+  store.details.count++
+  // @ts-expect-error 使用同步函数计算更新内容。
+  void store.$patch(async () => ({ count: 1 }))
+  return store.$patch(state => ({ count: state.count + 1 }))
+})
 
 ctx.fetchPage('https://example.com', { method: 'GET', debugType: 'list' })
 ctx.fetchPage('https://example.com', { method: 'get' })

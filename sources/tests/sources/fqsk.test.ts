@@ -105,12 +105,19 @@ describe('fqsk 内部模型与真实桥接', () => {
     expect(text.split('\r\n\r\n')).toHaveLength(liveExpected.paragraphCount)
   })
 
+  it('动态片段中隐藏的标题不触发验证提示', async () => {
+    callHandler.mockResolvedValueOnce(response(loadFixture(id, 'content')))
+      .mockResolvedValueOnce(response('<h1 aria-hidden="true">请完成验证</h1><p>aabook_readfile 正文</p>'))
+    expect(await runtime.execute('getContent', { chapterId: seeds.getContent.chapterId })).toBe('正文')
+  })
+
   it.each([
     ['空响应', ''],
     ['加载占位', '<div id="chapter_content">内容读取中</div>'],
     ['带图片的加载占位', '<center><img src="./images/loading.gif"> 内容读取中...请稍候</center>'],
     ['验证页', '<html><body><h1>请完成验证</h1><p>访问受限</p></body></html>'],
     ['受限页', '<p>访问受限</p>'],
+    ['标题含隐藏干扰字', '<h1>请完成<span aria-hidden="true">噪声</span>验证</h1><p>其他文字</p>'],
   ])('动态正文的合成%s保留内部失败', async (_, body) => {
     callHandler.mockResolvedValueOnce(response(loadFixture(id, 'content')))
       .mockResolvedValueOnce(response(body))

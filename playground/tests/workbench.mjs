@@ -410,6 +410,10 @@ test('真实书源的场景回放、设置、评论和热更新', async (t) => {
     await host.locator('#save').click()
     await host.locator('#message button').click()
     assert.equal(await route.evaluate(el => el.value), expected)
+    // 调用记录只展示最近 30 项，在后续评论请求之前核对本次保存。
+    await host.locator('#inspect').click()
+    assert.match(await host.locator('output').textContent(), /cache\.set/)
+    await host.locator('#message button').click()
     for (const label of ['书评', '章评']) {
       await host.locator('#screens').selectOption({ label })
       await view.getByText(label === '书评'
@@ -457,7 +461,6 @@ test('真实书源的场景回放、设置、评论和热更新', async (t) => {
     await host.locator('#inspect').click()
     const calls = await host.locator('output').textContent()
     assert.match(calls, /startBrowserDpwithHtml/)
-    assert.match(calls, /cache\.set/)
   }
 })
 

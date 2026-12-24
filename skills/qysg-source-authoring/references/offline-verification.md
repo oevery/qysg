@@ -1,10 +1,31 @@
 # 离线回放与验证
 
+## 查询页面与解释正文
+
+直接在已保存的 UTF-8 文件上试选择器。下面的命令使用[随包示例](../examples/offline/tests/fixtures/demo/content.html)。
+
+```sh
+pnpm exec qysg html query tests/fixtures/demo/content.html --selector 'article p' --json
+pnpm exec qysg html content tests/fixtures/demo/content.html --selector article --exclude '.noise' --explain
+```
+
+`query` 报告匹配数 `count` 和非空值数 `nonEmpty`。默认取文本，可用 `--attr href` 检查属性。未命中返回 `empty`，退出 0。`content` 检查首个匹配容器，成功时报告字符串长度，失败时退出 1。选择器无效时按 `html.selector` 或 `html.exclude` 定位参数。显式加 `--details` 才输出匹配值数组或正文。
+
+`--explain` 汇总遍历节点、选择器排除、标签和类名跳过、短广告文本、保留图片和深拷贝次数。`excluded` 按选择器匹配的节点计数，嵌套命中分别计入。用 `--no-classes`、`--sanitize`、`--keep-indent`、`--no-images` 和 `--url` 对照[运行时选项](parsing.md#正文与图片)。`diagnostic.reason` 区分 `container-missing`、`empty`、`empty-after-filter`、`notice` 和 `page-notice`。页面依赖后续请求时，应回放完整场景来核对回退逻辑。
+
+## 回放与统计
+
 `replay` 从场景读取源 ID、操作和输入，始终离线执行。
 
 ```sh
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
+pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 ```
+
+`source run`、`source replay`、`source verify` 可加 `--profile`。单次执行看 `profile`，验证报告看 `runs[].profile`。统计来自 Node 本次执行，`durationMs` 含运行环境准备与清理。HTTP 的 `ms` 为各次等待和响应处理耗时之和，并发时可能大于总时长。
+
+- 用 `http.requests`、`http.peak`、`dom.parses`、`dom.clones` 检查重复请求、并发峰值、构建和深拷贝次数。WebView 交换见原报告的 `requests`。
+- `content` 区分 HTML 和纯文本处理次数，并汇总过滤结果。`store` 记录新建、复用和加入在途任务的次数。`cache` 记录缓存服务的读、写和删除调用。
 
 需要显式指定输入时，`run` 使用与书源定义相同的操作名和 JSON 对象。提供 `--scenario` 时，显式输入须与清单一致。
 
@@ -24,7 +45,7 @@ WebView 正文使用浏览器渲染后的 DOM 作为 `webview` 交换材料。�
 
 ## 准备回归材料
 
-每次场景回放都从独立的空缓存开始。可在场景顶层用 `"initialCache": {"频道":"文学"}` 预置公开设置，键使用控件标题，值使用字符串。
+每次场景回放都从独立的空缓存开始。可在场景顶层用 `"initialCache": {"频道":"文学"}` 预置公开设置，键使用控件标题，值使用字符串。程序化调用 `runSource` 时，非回放执行可传入 `cache` 服务。CLI 联网执行缺少该服务时，访问源内持久化缓存会报告 `unsupported`。
 
 只有页面文件时，可用 `pnpm exec qysg source import ./page.html --outdir ./candidate` 离线留存。输出的 `path` 是候选目录，里面的 `sample.json` 记录素材和已知元数据。回放需要完整场景，其中包含源、操作、输入、请求指纹和按次序排列的响应。可参照[合成正文场景](../examples/offline/tests/fixtures/demo/content.scenario.json)核对字段。仅有渲染 DOM 时，将其标为 DOM，保留未知项，响应材料按实际采集情况补齐。
 

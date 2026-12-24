@@ -22,7 +22,7 @@
       "id": "source-kit",
       "parent": "kit-package",
       "title": "core · 共享核心",
-      "description": "source-kit/src/core：定义工厂、解析组合、图片格式化、URL、编码与共享运行时，负责准备 HTTP 请求、转换响应及诊断。"
+      "description": "source-kit/src/core：源定义、共享运行时、HTTP、按需 DOM 解析、书单与目录、正文和图片、URL 与编码。Store 协调实例内更新与按字段持久化，设置与 Store 共用 Cache 提交和条件恢复，运行时提供分批并发和诊断。"
     },
     {
       "id": "ui",
@@ -64,7 +64,7 @@
       "id": "bridge",
       "parent": "app",
       "title": "bridge / native",
-      "description": "封装原生 handler、HTTP、Cookie、Cache 与浏览器能力，按安装实例合并可安全复用的并发 HTTP 读取。"
+      "description": "封装原生 handler、HTTP、Cookie、Cache 与浏览器能力，按安装实例合并并发 HTTP 读取。主源 App Cache 跟踪同键原生写入和回滚，提交中断后等原生操作落定再核对与恢复。"
     },
     {
       "id": "node",
@@ -76,7 +76,7 @@
       "id": "cli",
       "parent": "node",
       "title": "qysg CLI",
-      "description": "qysg 调用 Node 服务生成书源、执行操作、处理样本或验证产物。单文件回放读取版本 1 场景，显式执行及录制接收作者操作名与具名输入。"
+      "description": "qysg 调用 Node 服务生成书源、查询本地 HTML、解释正文、执行操作、处理样本或验证产物。单文件回放读取版本 1 场景，显式执行及录制接收作者操作名与具名输入。"
     },
     {
       "id": "load-config",
@@ -88,7 +88,7 @@
       "id": "run",
       "parent": "node",
       "title": "Node 执行入口",
-      "description": "source-kit/src/node/run.ts：注入独立 DOM 与 transport，共用源操作；默认离线回放 HTTP 和 WebView 正文 DOM，显式授权后可联网请求 HTTP。"
+      "description": "source-kit/src/node/run.ts：注入独立 DOM 与 transport，共用源操作，按需收集耗时和运行时计数。默认离线回放 HTTP 和 WebView 正文 DOM，显式授权后可联网请求 HTTP。"
     },
     {
       "id": "evidence",
@@ -280,6 +280,14 @@
       "type": "代码依赖",
       "description": "复用共享 HTTP 请求头策略。",
       "label": "复用 HTTP 策略"
+    },
+    {
+      "id": "cli-html",
+      "source": "cli",
+      "target": "source-kit",
+      "type": "代码依赖",
+      "description": "source-kit/src/node/html.ts 使用共享页面解析与正文校验读取本地样本。",
+      "label": "诊断 HTML"
     },
     {
       "id": "cli-run",
@@ -556,6 +564,7 @@
       "node": "node",
       "include": [
         "cli",
+        "source-kit",
         "run",
         "sources",
         "evidence",
@@ -567,6 +576,8 @@
       ],
       "relationIds": [
         "cli-run",
+        "cli-html",
+        "run-kit",
         "run-source",
         "run-fixtures",
         "cli-evidence",
@@ -716,7 +727,7 @@
             "target": "source",
             "type": "return",
             "label": "响应 / 页面",
-            "description": "ctx.http 返回经检查的响应；requestPage 同时解析页面。",
+            "description": "ctx.http 返回经检查的响应。requestPage 在首次读取 page 时解析页面。",
             "replyTo": "request"
           },
           {
@@ -824,7 +835,7 @@
             "target": "source",
             "type": "return",
             "label": "响应 / 页面",
-            "description": "ctx.http 返回经检查的响应；requestPage 同时解析页面。",
+            "description": "ctx.http 返回经检查的响应。requestPage 在首次读取 page 时解析页面。",
             "replyTo": "request"
           },
           {
@@ -920,6 +931,14 @@
       "file": ".rsp/specs/design.md",
       "headings": [
         "Structure"
+      ]
+    },
+    {
+      "node": "source-kit",
+      "file": ".rsp/specs/runtime.md",
+      "headings": [
+        "Contracts",
+        "状态与并发"
       ]
     },
     {

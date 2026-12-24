@@ -17,3 +17,26 @@ export interface Q {
   /** 底层 DOM 元素。直接修改会影响后续查询。 */
   readonly raw: Element | null
 }
+
+export interface TextOptions {
+  /** 只排除当前元素的匹配后代。 */
+  exclude?: string
+  /** 默认沿用 textContent，paragraphs 用 LF 保留换行与段落。 */
+  layout?: 'plain' | 'paragraphs'
+}
+
+/** SDK 返回的完整查询对象。只依赖基础查询能力的调用仍可接收结构类型 Q。 */
+export interface PageQuery extends Q {
+  find: (selector: string) => PageQuery
+  findAll: (selector: string) => PageQuery[]
+  text: (options?: TextOptions) => string
+  /** 只读取直接文本子节点。 */
+  ownText: () => string
+  /** 按文档顺序匹配 meta 的 property 或 name，返回 content。 */
+  meta: (name: string) => string
+  matches: (selector: string) => boolean
+  /** 从当前元素开始向上查找。 */
+  closest: (selector: string) => PageQuery
+  /** 创建独立的深副本，可通过 raw 修改。 */
+  clone: () => PageQuery
+}

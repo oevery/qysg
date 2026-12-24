@@ -1,5 +1,6 @@
 import type { Find, SourceContext } from '../types/index.ts'
-import { PendingCacheWrite, SettingsError, SourceError } from './errors.ts'
+import { CacheRollbackError, SettingsError, SourceError } from './errors.ts'
+import { commitCache, restoreCache } from './operation.ts'
 
 type SettingsContext = Pick<SourceContext, 'cache' | 'require'>
 type Setting = Extract<Find, { kind: 'select' | 'input' }>
@@ -65,8 +66,22 @@ export function settings<const T extends Settings>(definition: T): SettingsGroup
   })
 }
 
-/** 原始值用于冲突检测与回滚，业务读取使用回退后的值。 */
+// 网页编辑期间不占用队列。业务读取可以并行，跨过提交时整组重读。
+const queues = new WeakMap<Settings, Promise<void>>()
+
 export async function snapshot<T extends Settings>(ctx: SettingsContext, fields: T) {
+  for (;;) {
+    const pending = queues.get(fields)
+    if (pending)
+      await pending
+    const result = await readSnapshot(ctx, fields)
+    if (pending === queues.get(fields))
+      return result
+  }
+}
+
+/** 提交内部直接读取，原始值用于冲突检测与回滚。 */
+async function readSnapshot<T extends Settings>(ctx: SettingsContext, fields: T) {
   const entries = Object.entries(fields)
   const raw: Raw = Object.fromEntries(await Promise.all(entries.map(async ([key, field]) => {
     const value = await ctx.cache.get(field.title)
@@ -82,9 +97,6 @@ export async function snapshot<T extends Settings>(ctx: SettingsContext, fields:
   return { raw, values }
 }
 
-// 每组独立排队，网页编辑期间不占用队列。失败回滚完成后再放行下一次提交。
-const queues = new WeakMap<Settings, Promise<void>>()
-
 export function commitSettings<T extends Settings>(ctx: SettingsContext, fields: T, result: 'reset'): Promise<SettingsValues<T>>
 export function commitSettings<T extends Settings>(ctx: SettingsContext, fields: T, result: SettingsValues<T> | 'reset', original: Raw): Promise<SettingsValues<T> | false>
 export function commitSettings<T extends Settings>(ctx: SettingsContext, fields: T, result: SettingsValues<T> | 'reset', original?: Raw) {
@@ -96,7 +108,7 @@ export function commitSettings<T extends Settings>(ctx: SettingsContext, fields:
 
 async function writeSettings<T extends Settings>(ctx: SettingsContext, fields: T, result: SettingsValues<T> | 'reset', original?: Raw) {
   const entries = Object.entries(fields)
-  const current = await snapshot(ctx, fields)
+  const current = await readSnapshot(ctx, fields)
   const { raw } = current
   if (original && entries.some(([key]) => original[key] !== raw[key]))
     return false as const
@@ -108,13 +120,10 @@ async function writeSettings<T extends Settings>(ctx: SettingsContext, fields: T
         : result[key]
       if (value === raw[key] || (result !== 'reset' && value === current.values[key]))
         continue
+      await commitCache(ctx.cache, item.title, value, raw[key])
       changed.push({ title: item.title, before: raw[key], after: value })
-      if (value === null)
-        await ctx.cache.remove(item.title)
-      else
-        await ctx.cache.set(item.title, value)
     }
-    const saved = await snapshot(ctx, fields)
+    const saved = await readSnapshot(ctx, fields)
     for (const [key, item] of entries) {
       const expected = result === 'reset'
         ? item.default ?? ''
@@ -126,19 +135,10 @@ async function writeSettings<T extends Settings>(ctx: SettingsContext, fields: T
     return saved.values
   }
   catch (error) {
-    if (error instanceof PendingCacheWrite)
-      error.restoreIfLate(changed[changed.length - 1].before)
-    const restored = await Promise.allSettled(changed.map(async ({ title, before, after }) => {
-      const actual = await ctx.cache.get(title)
-      // 原生缓存未命中时可能返回空串或 null。
-      if ((actual ?? '') === (before ?? '') || (actual ?? '') !== (after ?? ''))
-        return
-      if (before == null)
-        await ctx.cache.remove(title)
-      else
-        await ctx.cache.set(title, before)
-    }))
-    if (restored.some(item => item.status === 'rejected'))
+    const restored = await Promise.allSettled(changed.map(({ title, before, after }) =>
+      restoreCache(ctx.cache, title, after, before)))
+    const rollbackFailed = error instanceof SourceError && error.cause instanceof CacheRollbackError
+    if (rollbackFailed || restored.some(item => item.status === 'rejected'))
       ctx.require(false, 'settings.rollback', 'response')
     if (error instanceof SourceError) {
       const feedback = error.code === 'timeout'

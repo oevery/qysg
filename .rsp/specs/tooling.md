@@ -11,6 +11,8 @@
 - 录制按请求发起顺序保存响应，冻结保留 POST 的 `dynamicBody` 标记。回放严格匹配源、操作输入、方法、已编码 URL/body、规范化请求头、重定向策略和次序。仅场景明确标记 `dynamicBody: true` 的 POST 忽略 body。意外请求、缺响应或未消费响应均失败，不回退到网络。
 - WebView 正文场景用 `webview` 交换关联渲染后 DOM，按地址、请求头和顺序匹配。Node 和生成 HTML 都在样本上执行书源同步脚本。联网录制仍依赖实际浏览器采样。
 - 版本 1 场景与执行报告保留原有操作名，场景输入保留位置数组。Node 复用位置参数映射调用作者操作，原清单、请求指纹与独立预期继续使用。验证器将本地结果转成 App 形态后，再与生成 HTML 的输出比较。
+- `runSource` 非回放执行可显式注入 `cache` 服务，缺少服务时沿用 `unsupported`。回放总是从场景的 `initialCache` 建立独立缓存。
+- `runSource` 的 `profile: true` 启用单次执行统计。报告给出总耗时、HTTP 请求数与并发峰值、DOM 构建与副本数、正文处理与过滤、Store 复用和缓存服务调用数。时间使用毫秒，HTTP 时间按次累计。统计只含数值，保留原有请求匹配与结果校验。
 
 ### 样本与证据
 
@@ -25,6 +27,9 @@
 - ESLint 检查 TS 与 TSX 的模块方向、宿主全局访问、Preact Hooks 及基础 JSX 可访问性。主源通过 SDK 根入口使用运行时，通过 `pages` 声明页面。`/ui` 在主源中仅允许类型引用。前台 TSX 和 `pages/` 内的 TS 模块可以使用 Preact、`/ui` 和 DOM。静态导入、转导出、字面量动态导入与内联类型引用遵循相同的模块边界。原生桥接由 App 适配层负责。依赖 WebView 同源会话的评论请求在调用处注明。
 - 消费项目通过 `export default defineConfig({ baseUrl, sourceDefaults, ... })` 配置。`baseUrl` 需为 HTTP(S) 托管地址，允许路径前缀，须省略凭据、查询串及片段。构建以规范化地址生成订阅链接。`sourceDefaults` 仅定义共享元数据，源提供身份并可显式覆盖标量，`scripts` 按源在前、项目在后合并。`homepage` 缺省为空，`timezone` 缺省 `Asia/Shanghai`，`defaultUserAgent` 缺省使用库内 UA。命令和构建共用配置归一化，显式请求头优先。没有配置文件时，单独的 Node 运行和录制可使用库内 UA，构建需要有效项目配置。
 - `source inspect <id> --json` 输出入口、页面声明、动作和操作名。页面构建错误使用 `page.*` 诊断，`source verify --details` 提供可定位的相对路径和失败阶段。
+- `html query <文件> --selector CSS` 和 `html content <文件> --selector CSS` 读取本地 UTF-8 样本并复用运行时解析。查询报告匹配和非空数量，零匹配为 `empty`，退出 0。正文报告长度，校验失败返回 `content.text` 和具体原因，退出 1。`--explain` 增加正文过滤计数，`excluded` 统计排除选择器匹配的全部节点，包含嵌套匹配。`--details` 显式输出结果。
+- HTML 命令用 `html.selector` 和 `html.exclude` 分别定位无效的容器与排除选择器。
+- `source run`、`source replay` 和 `source verify` 接受 `--profile`。验证统计位于各场景的 `runs[].profile`。独立基准 `pnpm exec tsx sources/tests/parsing-benchmark.ts` 仅用本地生成的万章目录和十万字图文正文，分别报告建树、提取和整轮总耗时的 P50、P95。每轮让出事件循环后新建 DOM，在计时外校验完整目录与图文输出。
 - `source replay <场景文件>` 从既有清单取得源、操作和输入，始终离线。`source run` 和单次 `source record` 接收作者操作名与具名 JSON，有场景时须精确匹配输入。批量录制在执行该源前先校验种子的作者操作名及具名输入。显式指定书源时，种子文件缺失或无法加载会报告 `testSeeds.file`。全量录制跳过未配置种子的源。Node 命令仅允许读取操作。`source help` 列出受支持的操作及输入字段。
 - `new` 的预览与写入共用骨架。创建时校验源身份、元数据、请求方法和能力开关，拒绝已有文件和大小写冲突。未实现的操作保留 `implementation.todo`。详情必须校验书名与目录地址，使用书籍地址回退前须确认该页确实提供目录。
 

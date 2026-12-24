@@ -133,6 +133,10 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
         context: { field: 'book.bookUrl' },
       })
       expect(await runtime.execute('getBook', { bookUrl: 'https://example.com/book' })).toMatchObject({ tocUrl: 'https://example.com/book' })
+      html = '<a href="/new">更新</a><main class="chapters"><a href="/1">第一章</a></main>'
+      expect(await runtime.execute('getChapters', { tocUrl: 'https://example.com/toc' })).toMatchObject([
+        { name: '第一章', chapterId: 'https://example.com/1', index: 0 },
+      ])
       html = '<main class="books"><div class="book"><a href="/book/1">一本书</a></div></main>'
       expect(await runtime.execute('browse', { url: 'https://example.com/list/{{page}}', page: 2 })).toEqual([
         {
@@ -367,9 +371,83 @@ describe('非交互生成与源开发流程', { timeout: 15000 }, () => {
     const result = run(sandbox(), ['help'])
     expect(result.exit).toBe(0)
     expect(result.report.commands.verify).toContain('source verify')
-    expect(result.report.commands.replay).toBe('source replay <场景文件> [--details]')
+    expect(result.report.commands.replay).toBe('source replay <场景文件> [--details] [--profile]')
+    expect(result.report.commands.htmlContent).toContain('html content')
     expect(result.report.operations.getContent).toEqual(['chapterId', 'bookUrl?', 'index?'])
     expect(result.report.operations.getDiscoveryEntries).toEqual([])
+  })
+
+  it('离线查询只按需输出值，正文解释复用过滤规则并区分失败原因', () => {
+    const project = sandbox()
+    const input = join(project, 'article.html')
+    const html = (args: string[]) => run(project, args, { command: 'html' })
+    writeFileSync(input, '<main><a href="private">私密正文</a><p class="noise">水印<span style="display:none">嵌套</span></p><p class="ad">广告</p><script>脚本</script></main>')
+    const query = [
+      'query',
+      input,
+      '--selector',
+      'a',
+      '--attr',
+      'href',
+    ]
+    const summary = html(query)
+    expect(summary.exit).toBe(0)
+    expect(summary.report).toMatchObject({
+      version: 1,
+      status: 'success',
+      count: 1,
+      nonEmpty: 1,
+    })
+    expect(JSON.stringify(summary.report)).not.toContain('private')
+    expect(html([...query, '--details']).report.data).toEqual(['private'])
+    expect(html(['query', input, '--selector', 'script']).report).toMatchObject({ status: 'empty', count: 0 })
+    const content = [
+      'content',
+      input,
+      '--selector',
+      'main',
+      '--exclude',
+      '.noise, [style*="display:none"]',
+      '--explain',
+      '--json',
+    ]
+    const result = html(content)
+    expect(result.exit).toBe(0)
+    expect(result.report).toMatchObject({
+      status: 'success',
+      length: 4,
+      explain: { excluded: 2, skipped: 1, clones: 0 },
+    })
+    expect(JSON.stringify(result.report)).not.toContain('私密正文')
+    expect(html([...content, '--details']).report.data).toBe('私密正文')
+    for (const [page, reason] of [
+      ['<div>无容器</div>', 'container-missing'],
+      ['<main><span class="noise">水印</span></main>', 'empty-after-filter'],
+      ['<h1>请完成验证</h1><main>冒充正文</main>', 'page-notice'],
+    ]) {
+      writeFileSync(input, page)
+      const failure = html(content)
+      expect(failure.exit).toBe(1)
+      expect(failure.report.diagnostic).toEqual({ code: 'parse', field: 'content.text', reason })
+    }
+    expect(html(['query', input]).report.diagnostic.field).toBe('html.selector')
+    const invalid = (selector: string, exclude: string) => html([
+      'content',
+      input,
+      '--selector',
+      selector,
+      '--exclude',
+      exclude,
+    ])
+    expect(invalid('[', '.noise').report.diagnostic.field).toBe('html.selector')
+    expect(invalid('main', '[').report.diagnostic.field).toBe('html.exclude')
+    expect(html([
+      'query',
+      'missing.html',
+      '--selector',
+      'p',
+    ]).report.diagnostic).toEqual({ code: 'io', field: 'html.file' })
+    expect(html([...query, '--network']).exit).toBe(1)
   })
 
   it('同一份配置使 replay、单次 record、verify 回放和生成的 App 请求使用相同的 UA', () => {
@@ -412,8 +490,19 @@ export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', 
     const replay = run(project, ['replay', fromRecord, '--details'])
     expect(replay.exit, replay.stderr).toBe(0)
     expect(replay.report).toMatchObject({ status: 'success', responseCount: 2, data: '独立确认的正文。' })
-    const verified = runVerify(project, verify)
+    expect(replay.report).not.toHaveProperty('profile')
+    const profiled = run(project, ['replay', fromRecord, '--profile'])
+    expect(profiled.report.profile).toMatchObject({
+      http: { requests: 2, peak: 1 },
+      dom: { parses: 1 },
+    })
+    expect(JSON.stringify(profiled.report)).not.toContain('独立确认')
+    const verified = runVerify(project, [...verify, '--profile'])
     expect(verified.exit, JSON.stringify(verified.report)).toBe(0)
+    expect(verified.report.runs[0].profile).toMatchObject({
+      http: { requests: 2 },
+      dom: { parses: 1 },
+    })
     expect(verified.report.checks).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'replay:content', status: 'passed' }),
       expect.objectContaining({ name: 'app', status: 'passed' }),

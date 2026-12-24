@@ -1,4 +1,18 @@
+import { extractContent, q } from '@oevery/qysg-source-kit'
 import { expect, it, vi } from 'vitest'
+
+it('正文的排除选择器以独立容器为界，图片回调不改变祖先的匹配范围', () => {
+  const article = q('<main class="book"><article>甲<span class="noise">乙</span></article></main>').find('article')
+  const exclude = '.book .noise'
+  expect(extractContent(article, { exclude })).toBe('甲乙')
+  expect(extractContent(article, {
+    exclude,
+    image: {
+      resolve: (_, src) => src,
+    },
+  })).toBe('甲乙')
+  expect(extractContent(article, { exclude: 'article .noise' })).toBe('甲')
+})
 
 it('探测产物隔离挂载，筛选、翻页、原生详情与设置回传', async () => {
   const frame = document.createElement('iframe')

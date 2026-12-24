@@ -30,6 +30,8 @@ sequenceDiagram
 
 全局出口将 App 的位置参数映射为具名输入，并按操作序列化结果。浏览器、Cookie、Cache 也由安装器注入同一个上下文。简介和图片引用由[展示格式](../source-kit/src/app/output.ts)转换。原生拒绝、无效响应、非 2xx 或解析失败时，全局出口记录安全诊断并返回该操作的兜底值。
 
+[Store](../source-kit/src/core/store.ts) 在同一安装实例内共享状态，持久化更新经宿主确认后发布。App Cache 让同键读写等待在途提交和条件补偿结束。[阅读票据](../sources/src/alicesw/ticket.ts)只在内存中按线路复用。书源收到明确拒票后先撤销对应票据，再合并同线路的补取，打开登录页时重置。详见[状态与并发](../.rsp/specs/runtime.md#状态与并发)。
+
 ## 缓存正文与评论半屏
 
 以 [alicesw 章评](../sources/src/alicesw/pages/comments.tsx)为例。[安装器](../source-kit/src/app/install.ts)在书源声明 `actions` 时注册 `qysgAction`。阅读器可直接复用缓存中的按钮，点击时由[运行时](../source-kit/src/core/runtime.ts)调用当前书源的同名处理器。
@@ -86,6 +88,8 @@ sequenceDiagram
 未匹配请求、缺失响应、未消费响应、超时或取消不会回退联网。失败的 RunResult 不保留成功数据；取消或超时停止等待，不证明不合作的底层请求已中止。
 
 `source verify` 另执行构建生成的 HTML，将 Node 回放结果按相同 App 协议序列化后比较。书源测试仍以独立预期核对解析结果。
+
+只有静态页面时，[HTML 诊断](../source-kit/src/node/html.ts)直接使用共享解析器。需要观察完整请求链时，给回放或验证命令加 `--profile`，按场景查看 Node 的请求、DOM、正文和状态开销。示例见[离线验证](../skills/qysg-source-authoring/references/offline-verification.md)。
 
 ## 平台就绪回调
 

@@ -3,9 +3,10 @@ import type { ErrorContext, PageRequest, RuntimeServices, SessionTransportRespon
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
 import { encodeUtf8 } from './encoding.ts'
 import { EncodingError, SourceError } from './errors.ts'
-import { q, sanitizeHtml } from './html.ts'
+import { parseHtml } from './html.ts'
 import { createHttp } from './http-client.ts'
 import { prepareRequest, RequestOptionsError } from './http.ts'
+import { cacheOperations, now, profiles } from './operation.ts'
 
 function toHttpResponse({ data, body, ...metadata }: TransportResponse): HttpResponse | undefined {
   const { headers, method, statusMessage, charset } = metadata
@@ -38,25 +39,35 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
   requestSequence: 0,
 }) {
   const { memory } = state
-  const { browser, cache, cookie } = services
+  const { browser, cache, cookie, profile } = services
   const runner = {
     async invoke<T>(operation: ErrorContext['operation'], run: (ctx: SourceContext) => T): Promise<Awaited<T>> {
       const context: ErrorContext = { sourceId: source.id, operation }
       const responseContexts = new WeakMap<SessionResponse, ErrorContext>()
-      const service = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
+      const invokeService = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
         services.check?.()
         if (!invoke)
           throw new SourceError('unsupported', { ...context, field })
         try {
-          const result = await invoke()
-          services.check?.()
-          return result
+          return await invoke()
         }
         catch (cause) {
           if (cause instanceof SourceError)
             throw cause
           throw new SourceError('transport', { ...context, field }, cause)
         }
+      }
+      const service = async <T>(field: string, invoke: (() => Promise<T>) | undefined) => {
+        const result = await invokeService(field, invoke)
+        services.check?.()
+        return result
+      }
+      // 宿主确认即为提交点，回调后续结束不撤销已确认的写入。
+      const writeCache = (value: string | null, send: (() => Promise<unknown>) | undefined) => {
+        const remove = value === null
+        if (profile && send)
+          profile.cache[remove ? 'removals' : 'writes']++
+        return invokeService(remove ? 'cache.remove' : 'cache', send)
       }
       const checkedRequest = async <T extends SessionTransportResponse, R extends SessionResponse>(
         send: () => Promise<T | null>,
@@ -194,7 +205,13 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           services.check?.()
           if (debugType !== undefined)
             services.debug?.(debugType, data)
-          return q(sanitizeHtml(data), services.document)
+          const start = profile && now()
+          const page = parseHtml(data, services.document, profile)
+          if (profile && start !== undefined) {
+            profile.dom.parses++
+            profile.dom.ms += now() - start
+          }
+          return page
         },
         async requestPage(url, options = {}) {
           const { method = 'GET', debugType, session, ...opts } = options
@@ -208,9 +225,15 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           if (verb !== 'get' && verb !== 'post')
             throw new SourceError('operation', { ...context, field: 'request.method' })
           const response = await request(verb, url, opts)
+          const { text } = response
+          if (debugType !== undefined)
+            services.debug?.(debugType, text)
+          let page: ReturnType<typeof ctx.parsePage> | undefined
           return {
             response,
-            page: ctx.parsePage(response.text, debugType),
+            get page() {
+              return page ??= ctx.parsePage(text)
+            },
           }
         },
         async fetchPage(url, options) {
@@ -228,7 +251,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
             }, cause)
           }
         },
-        require(condition, field, code = 'parse', response) {
+        require(condition, field, code = 'parse', response, reason) {
           services.check?.()
           if (!condition) {
             const origin = response
@@ -236,10 +259,26 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
               : context
             throw new SourceError(code, {
               ...(origin ?? { sourceId: source.id, operation }),
+              ...(reason && { reason }),
               ...(code === 'http' && response && { statusCode: response.statusCode }),
               field,
             })
           }
+        },
+        async parallel<T, R>(items: readonly T[], run: (item: T, index: number) => R | Promise<R>, { concurrency = 3 } = {}) {
+          ctx.require(Number.isSafeInteger(concurrency) && concurrency > 0, 'parallel.concurrency', 'operation')
+          const results: R[] = []
+          // 下一批必须等本批全部完成，避免网络返回顺序改变回放所需的派发顺序。
+          for (let start = 0; start < items.length; start += concurrency) {
+            const batch = items.slice(start, start + concurrency)
+            await Promise.all(batch.map(async (item, offset) => {
+              services.check?.()
+              const index = start + offset
+              results[index] = await run(item, index)
+            }))
+            services.check?.()
+          }
+          return results
         },
         maxPages: services.maxPages ?? 100,
         screenWidth: () => services.screenWidth
@@ -266,9 +305,13 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         },
         cache: {
           memory,
-          get: key => service('cache', cache?.get?.bind(cache, key)),
-          set: (key, value) => service('cache', cache?.set?.bind(cache, key, value)),
-          remove: key => service('cache.remove', cache?.remove?.bind(cache, key)),
+          get(key) {
+            if (profile && cache?.get)
+              profile.cache.reads++
+            return service('cache', cache?.get?.bind(cache, key))
+          },
+          set: (key, value) => writeCache(value, cache?.set?.bind(cache, key, value)),
+          remove: key => writeCache(null, cache?.remove?.bind(cache, key)),
           async getLoginInfo() {
             const field = 'cache.getLoginInfo'
             const value = await service<string | null>(field, cache?.getLoginInfo?.bind(cache))
@@ -287,6 +330,16 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
         refreshExplore: () => service('refreshExplore', services.refreshExplore),
         notify(message) { services.notify?.(message) },
       }
+      const commit = cache?.commit?.bind(cache)
+      if (services.wait || profile || commit) {
+        cacheOperations.set(ctx.cache, {
+          wait: services.wait,
+          store: profile?.store,
+          commit: commit && ((key, value, before) => writeCache(value, () => commit(key, value, before))),
+        })
+      }
+      if (profile)
+        profiles.set(ctx.require, profile)
       try {
         services.check?.()
         const result = await run(ctx)

@@ -1,10 +1,12 @@
 import type { Operation } from './run.ts'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
 import { SourceDefinitionError } from '../core/source-definition.ts'
 import { loadDefaultUserAgent, ProjectConfigError } from './config.ts'
 import { EvidenceError, freezeFixture, importEvidence } from './evidence.ts'
+import { inspectHtml } from './html.ts'
 import { generateTemplate, GenerationError, writeSource } from './new.ts'
 import { commandArgs, commandOperation, commandOperations, OperationInputError } from './operation-input.ts'
 import { SOURCES_DIR } from './paths.ts'
@@ -18,14 +20,16 @@ const help = {
   version: 1,
   status: 'help',
   commands: {
+    htmlQuery: 'html query <HTML文件> --selector CSS [--attr 属性] [--details] [--json]',
+    htmlContent: 'html content <HTML文件> --selector CSS [--exclude CSS] [--sanitize] [--no-classes] [--keep-indent] [--no-images] [--url 基准地址] [--explain] [--details] [--json]',
     inspect: 'source inspect <id> [--json]',
     new: 'source new <id> --name <名称> --url <站点URL> [--method GET|POST] [--find|--no-find] [--login|--no-login] [--preview] [--outdir 目录]',
     import: 'source import <文件> [--format html|evidence] [--outdir 目录] [--source-id id] [--url 已知来源] [--status HTTP状态] [--charset 编码] [--captured-at 时间]',
     fixture: 'source fixture <候选sample.json> --name <场景名> [--preview] [--outdir 目录]',
-    run: 'source run <id> <作者操作> [JSON对象] [--scenario 文件 | --network] [--record --outdir 目录] [--details]',
-    replay: 'source replay <场景文件> [--details]',
+    run: 'source run <id> <作者操作> [JSON对象] [--scenario 文件 | --network] [--record --outdir 目录] [--details] [--profile]',
+    replay: 'source replay <场景文件> [--details] [--profile]',
     record: 'source record <id> <作者操作> [JSON对象] --outdir 目录 [--network | --scenario 文件]',
-    verify: 'source verify <id> [--scenario 文件（可重复）] [--require-evidence] [--details]',
+    verify: 'source verify <id> [--scenario 文件（可重复）] [--require-evidence] [--details] [--profile]',
   },
   operations: commandOperations,
   budget: {
@@ -36,6 +40,8 @@ const help = {
   },
   exits: { success: 0, failedOrIncomplete: 1, cancelled: 130 },
   notes: [
+    'html 在本地 UTF-8 样本上查询或提取正文。--details 输出匹配值或正文，--explain 输出过滤计数。',
+    '--profile 为每次 Node 执行收集请求、DOM、提取和状态统计。',
     'run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。',
     'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。',
     '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。',
@@ -60,6 +66,15 @@ export async function operationMain(argv: string[], recording = false) {
         'record': { type: 'boolean' },
         'network': { type: 'boolean' },
         'details': { type: 'boolean' },
+        'profile': { type: 'boolean' },
+        'selector': { type: 'string' },
+        'attr': { type: 'string' },
+        'exclude': { type: 'string' },
+        'explain': { type: 'boolean' },
+        'sanitize': { type: 'boolean' },
+        'no-classes': { type: 'boolean' },
+        'keep-indent': { type: 'boolean' },
+        'no-images': { type: 'boolean' },
         'request-ms': { type: 'string' },
         'operation-ms': { type: 'string' },
         'max-pages': { type: 'string' },
@@ -120,18 +135,59 @@ export async function operationMain(argv: string[], recording = false) {
           ],
           fixture: ['name', 'preview', 'outdir'],
           inspect: [],
-          run: executionFlags,
-          replay: ['details', ...budgetFlags],
+          html: id === 'query'
+            ? ['selector', 'attr', 'details']
+            : [
+                'selector',
+                'exclude',
+                'sanitize',
+                'no-classes',
+                'keep-indent',
+                'no-images',
+                'url',
+                'explain',
+                'details',
+              ],
+          run: [...executionFlags, 'profile'],
+          replay: ['details', 'profile', ...budgetFlags],
           record: executionFlags,
           verify: [
             'scenario',
             'details',
             'require-evidence',
+            'profile',
             ...budgetFlags,
           ],
         }[command]
     if (!allowed || Object.keys(values).some(key => !['json', ...allowed].includes(key)))
       throw new Error('该命令不支持此选项')
+    if (command === 'html' && !recording) {
+      if ((id !== 'query' && id !== 'content') || positionals.length !== 3)
+        throw new Error('请指定 html query 或 html content 和样本文件')
+      field = 'html.file'
+      const input = readFileSync(name, 'utf8')
+      field = 'html.selector'
+      if (!values.selector?.trim())
+        throw new Error('缺少选择器')
+      const result = await inspectHtml(id, input, {
+        selector: values.selector,
+        attr: values.attr,
+        details: values.details,
+        explain: values.explain,
+        content: {
+          exclude: values.exclude,
+          sanitize: values.sanitize,
+          filter: { classes: !values['no-classes'] },
+          image: values['no-images'] ? false : undefined,
+          indent: values['keep-indent'] ? 'preserve' : 'trim',
+          baseUrl: values.url,
+        },
+      })
+      process.stdout.write(`${JSON.stringify(result)}\n`)
+      if (result.status === 'failed')
+        process.exitCode = 1
+      return
+    }
     if (positionals.length > (recording
       ? 1
       : ['run', 'record'].includes(command)
@@ -151,6 +207,7 @@ export async function operationMain(argv: string[], recording = false) {
       defaultUA,
       signal: controller.signal,
       details: values.details,
+      profile: values.profile,
       network: recording || values.network === true,
       requestMs: values['request-ms'] === undefined
         ? undefined

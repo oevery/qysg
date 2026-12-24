@@ -1,6 +1,6 @@
 # HTTP、编码与会话
 
-在书源操作中用 `ctx.http(url)` 请求完整地址，返回 `text`、`statusCode`、`headers` 和 `bodyBase64` 等字段。默认 GET，可指定 `method: 'HEAD'` 或 `'POST'`。已有 `get/head/post/getWithSession` 方法继续可用。HTML 用 `ctx.fetchPage` 获取 DOM，`ctx.requestPage` 同时返回响应，原文见 `response.text`。页面共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。
+在书源操作中用 `ctx.http(url)` 请求完整地址，返回 `text`、`statusCode`、`headers` 和 `bodyBase64` 等字段。默认 GET，可指定 `method: 'HEAD'` 或 `'POST'`。已有 `get/head/post/getWithSession` 方法继续可用。HTML 用 `ctx.fetchPage` 获取 DOM。先检查原文时用 `ctx.requestPage`，读取 `response.text` 后按需访问 `page`。页面共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。
 
 ```ts
 const page = await ctx.fetchPage(url, {
@@ -61,5 +61,7 @@ const shelf = await user('/shelf', {
 普通客户端和 `ctx.http(url, { session })` 都可按次传入会话。创建时绑定会话后仅支持 GET 和 POST，禁止覆盖身份。默认使用书源原点。切线时显式传入已校验的 HTTPS 原点 `session.origin`，页面与目标都必须匹配该原点。默认由 WebView 在实际加载的同源页面内读取 localStorage，使用 Bearer 身份，过滤调用方 Authorization，仅返回状态码与文本。GET 缺少身份时使用普通 HTTP，启用 `retryUnauthorizedAsGuest` 后收到 401 也回退一次。普通请求仍遵循 CookieJar。POST 缺少身份时报 `session.required`，收到 401 不重发。
 
 需要复用同源访问令牌时，设置 `session.transport: 'native'` 并将 `page` 指向站点能恢复登录的页面。App 按实例、原点和键合并身份读取，主动打开登录页时清空缓存，登录检查复用已有身份。HTTP 禁止跳转，认证 GET 遇到 401 重新读取一次，仅在令牌变化时重发。原令牌未变化或新令牌仍被拒绝时，短期按游客处理。刷新凭据由站点管理。
+
+站点 WebView 自行续期时沿用会话读取。由书源负责更新的短期票据、跨实例状态与并发刷新见[状态与并发](state.md)。
 
 Node 不继承 App 登录态。录制含时间戳等易变字段的 POST 前，先核对[请求匹配规则](offline-verification.md#请求匹配)中的 `dynamicBody` 选项。

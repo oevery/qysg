@@ -180,7 +180,7 @@ export default defineSource({
       return result.books.map(row => toBook(ctx, origin, row))
     },
     async getLogin(ctx) {
-      clearTickets(ctx)
+      await clearTickets(ctx)
       return { kind: 'webview', url: `${await originFor(ctx)}/login?redirect=%2F` }
     },
     async login(ctx) {

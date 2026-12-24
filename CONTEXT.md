@@ -7,7 +7,8 @@
 | 要查的问题 | 入口 |
 | --- | --- |
 | 作者能导入哪些函数、类型和测试工具？ | [作者 API](source-kit/src/index.ts) · [源定义与操作类型](source-kit/src/types/source.ts) · [原生展示](source-kit/src/presentation/actions.ts) · [Preact 页面](source-kit/src/ui/index.ts) · [测试 API](source-kit/src/testing.ts) |
-| 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/core/runtime.ts) · [书单、目录和正文解析](source-kit/src/core/parsing/) |
+| 一次操作如何请求、解析并处理失败？ | [运行时](source-kit/src/core/runtime.ts) · [HTML 查询](source-kit/src/core/html.ts) · [书单、目录和正文解析](source-kit/src/core/parsing/) |
+| 如何复用状态、合并取票和限制并发？ | [状态与并发](skills/qysg-source-authoring/references/state.md) · [Store](source-kit/src/core/store.ts) · [回调预算](source-kit/src/app/feedback.ts) |
 | 哪些函数会注册到 App？如何调用原生？ | [安装器](source-kit/src/app/install.ts) · [协议](source-kit/src/app/protocol.ts) · [展示格式](source-kit/src/app/output.ts) · [桥接](source-kit/src/app/bridge.ts) |
 | CLI 如何配置、生成、回放、验证和构建？ | [项目配置](sources/qysg.config.ts) · [配置加载](source-kit/src/node/config.ts) · [命令分派](source-kit/src/node/main.ts) · [Vite 编译](source-kit/src/vite/compile.ts) · [构建模板](source-kit/templates/) |
 | 页面怎样注册、预览和热更新？ | [页面清单](source-kit/src/vite/pages.ts) · [开发服务](playground/vite.config.ts) · [模拟器](playground/preview.html) · [离线响应](playground/offline.js) |

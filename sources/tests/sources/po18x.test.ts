@@ -107,10 +107,11 @@ describe('po18x 新站 PO18文学', () => {
     expect(html).not.toContain('简介：')
   })
 
-  it('详情与目录都跳过缺少地址的章节', async () => {
+  it('详情与目录都从完整列表读取，跳过前面的更新区和缺少地址的章节', async () => {
     const url = `${current.url}/info/1.html`
     const html = `<div id="info"><h1>示例</h1></div>
-      <div id="list"><dl><dt>全部章节列表</dt>
+      <div id="list"><dl><dt>最近更新</dt><dd><a rel="chapter" href="/html/2.html">第二章</a></dd></dl>
+      <dl><dt>全部章节列表</dt>
         <dd><a rel="chapter">缺地址</a></dd>
         <dd><a rel="chapter" href="">空地址</a></dd>
         <dd><a rel="chapter" href="/html/1.html">第一章</a></dd>

@@ -74,6 +74,8 @@ export class AppCall {
   private started = 0
   private interactiveCount = 0
   private expire!: () => void
+  private stopped?: Promise<never>
+  private cancelWait?: (error: SourceError) => void
 
   constructor(private readonly context: ErrorContext) {}
 
@@ -84,6 +86,14 @@ export class AppCall {
   check() {
     if (this.finished)
       throw new SourceError('cancelled', this.context)
+  }
+
+  /** 共享工作不能无限占用下一次回调的初始化或写入队列。沿用当前回调的截止时间。 */
+  wait<T>(pending: Promise<T>) {
+    this.stopped ??= new Promise<never>((_, reject) => {
+      this.cancelWait = reject
+    })
+    return Promise.race([pending, this.stopped])
   }
 
   private resume() {
@@ -109,6 +119,7 @@ export class AppCall {
     }
     finally {
       this.finished = true
+      this.cancelWait?.(new SourceError('cancelled', this.context))
       clearTimeout(this.deadline)
       for (const timer of this.timers)
         clearTimeout(timer)

@@ -13,12 +13,13 @@ description: 使用 @oevery/qysg-source-kit 开发、修复和验证轻悦时光
 | --- | --- |
 | 配置项目、生成骨架、跑通示例 | [作者入门](references/getting-started.md) |
 | 请求、登录态、表单、编码 | [HTTP 与会话](references/http.md) |
+| 跨回调状态、Cache 恢复、合并刷新和并发限流 | [状态与并发](references/state.md) |
 | 搜索、详情、目录、正文、图片和分页解析 | [内容解析](references/parsing.md) |
 | 原生简介、目录标签、正文按钮、发现菜单与设置键 | [原生展示](references/presentation.md) |
 | 注册 Preact 页面、传入数据、打开全屏或半屏 | [独立页面](references/pages.md) |
 | 找书、筛选、排行榜、作者作品和列表返回 | [浏览与列表](references/browse.md) |
 | 主题、表单、弹层、评论和网页设置 | [通用组件](references/ui.md) |
-| 回放请求、导入页面、冻结样本、排查验证失败 | [离线验证](references/offline-verification.md) |
+| 查询 HTML、解释提取、统计开销、回放与冻结样本 | [离线验证](references/offline-verification.md) |
 
 ## 实现与验证
 

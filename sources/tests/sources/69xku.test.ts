@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { Buffer } from 'node:buffer'
 import { runSource } from '@oevery/qysg-source-kit/testing'
 import { describe, expect, it } from 'vitest'
 import source from '../../src/69xku'
@@ -40,7 +41,7 @@ describe('69xku 真实操作的请求感知回放', () => {
     expect(result.data).toBe('中文\r\n\r\nHello world')
   })
 
-  it.each(['', '%%%', '/w=='])('空值或无效正文编码不能变成成功内容：%s', async (encoded) => {
+  function readEncoded(encoded: string) {
     const url = 'https://www.69xku.com/book/3571/599078.html'
     const html = `<div id="rtext"></div><script>var encoded = "${encoded}"; document.getElementById("rtext").innerHTML = decodeBase64Utf8(encoded);</script>`
     const scenario = {
@@ -53,7 +54,17 @@ describe('69xku 真实操作的请求感知回放', () => {
         exchange('get', url, html),
       ],
     }
-    const result = await runSource(source, 'content', scenario.args, { scenario })
+    return runSource(source, 'content', scenario.args, { scenario })
+  }
+
+  it('解码片段中的验证标题和附加说明不能作为正文返回', async () => {
+    const encoded = Buffer.from('<h1>请完成验证</h1><p>验证通过后继续阅读</p>').toString('base64')
+    const result = await readEncoded(encoded)
+    expect(result.diagnostic).toMatchObject({ field: 'content.text', reason: 'page-notice' })
+  })
+
+  it.each(['', '%%%', '/w=='])('空值或无效正文编码不能变成成功内容：%s', async (encoded) => {
+    const result = await readEncoded(encoded)
     expect(result.status).toBe('failed')
     expect(result.data).toBeUndefined()
   })

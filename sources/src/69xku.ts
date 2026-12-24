@@ -52,13 +52,13 @@ export default defineSource({
 
       return createBookDetail(ctx, {
         bookUrl,
-        name: document.find('meta[property="og:novel:book_name"]').attr('content'),
-        author: document.find('meta[property="og:novel:author"]').attr('content'),
-        kind: document.find('meta[property="og:novel:category"]').attr('content'),
+        name: document.meta('og:novel:book_name'),
+        author: document.meta('og:novel:author'),
+        kind: document.meta('og:novel:category'),
         coverUrl: document.find('.bookcover .thumbnail').attr('src'),
         intro: document.find('.bookinfo .bookintro').text(),
         tocUrl: bookUrl,
-        latestChapterTitle: document.find('meta[property="og:novel:lastest_chapter_name"]').attr('content'),
+        latestChapterTitle: document.meta('og:novel:lastest_chapter_name'),
       })
     },
 
@@ -66,8 +66,8 @@ export default defineSource({
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
       return extractChapters(ctx, document, {
         baseUrl,
-        container: '#list-chapterAll',
-        items: '#list-chapterAll dd a',
+        within: '#list-chapterAll',
+        items: 'dd a',
         validation: 'links',
       })
     },

@@ -1,4 +1,4 @@
-import type { Q } from './html.ts'
+import type { PageQuery } from './html.ts'
 import type { HttpOptions, HttpReadOptions, HttpRequestOptions, HttpResponse, HttpTransport, SessionResponse, SourceHttp, TransportOptions, TransportResponse, WebViewSession } from './http.ts'
 import type { PositionalOperation, SourceMethods } from './source.ts'
 
@@ -7,7 +7,10 @@ export type DebugType = 'list' | 'info' | 'chapter' | 'content'
 
 export type SourceErrorCode = 'transport' | 'response' | 'http' | 'parse' | 'operation' | 'encoding' | 'pagination' | 'budget' | 'mismatch' | 'timeout' | 'cancelled' | 'unsupported' | 'io'
 
+export type ContentFailure = 'container-missing' | 'empty' | 'empty-after-filter' | 'notice' | 'page-notice'
+
 export interface ErrorContext {
+  reason?: ContentFailure
   sourceId: string
   operation: keyof SourceMethods | PositionalOperation | 'action'
   requestId?: number
@@ -21,6 +24,25 @@ export interface PageRequest {
   theme?: { mode?: 'auto' | 'light' | 'dark' }
 }
 
+export interface ContentStats {
+  visited: number
+  excluded: number
+  skipped: number
+  adText: number
+  images: number
+  clones: number
+}
+
+/** 每次本地执行独立收集的聚合计数和毫秒耗时。 */
+export interface RuntimeProfile {
+  durationMs: number
+  http: { requests: number, peak: number, ms: number }
+  dom: { parses: number, clones: number, ms: number }
+  content: ContentStats & { html: number, plain: number, ms: number }
+  store: { created: number, hits: number, joined: number }
+  cache: { reads: number, writes: number, removals: number }
+}
+
 export interface RuntimeServices {
   renderPage?: (name: string, options: PageRequest) => string
   transport: HttpTransport
@@ -31,6 +53,9 @@ export interface RuntimeServices {
   /** 供宿主在操作截止时关联当前回调仍在等待的 HTTP 请求。 */
   pendingRequests?: Set<number>
   check?: () => void
+  /** 让跨回调共享的任务在发起者离开时也能释放。 */
+  wait?: <T>(pending: Promise<T>) => Promise<T>
+  profile?: RuntimeProfile
   maxPages?: number
   screenWidth?: () => Promise<number | undefined>
   browser?: Partial<BrowserService>
@@ -39,6 +64,8 @@ export interface RuntimeServices {
     get?: (key: string) => Promise<string | null>
     set?: (key: string, value: string) => Promise<unknown>
     remove?: (key: string) => Promise<unknown>
+    /** Store 与设置提供提交前的原值，供有异步原生写入的宿主处理未确认的提交。 */
+    commit?: (key: string, value: string | null, before: string | null) => Promise<unknown>
     getLoginInfo?: () => Promise<string | null>
   }
   notify?: (message: string) => unknown
@@ -118,19 +145,21 @@ export interface CacheService {
 export interface SourceContext<PageName extends string = string> {
   /** 直接请求完整地址，或用 create 绑定 API 前缀与会话。 */
   http: SourceHttp
-  /** 移除 script 和 style 后解析为当前操作的 DOM。 */
-  parsePage: (data: string, debugType?: DebugType) => Q
-  /** 请求并解析页面，同时返回响应。默认 GET，非 2xx 默认抛出 `SourceError`。 */
-  requestPage: (url: string, options?: PageOptions) => Promise<{ response: HttpResponse, page: Q }>
+  /** 使用当前操作的 DOM 解析，移除 script 和 style。 */
+  parsePage: (data: string, debugType?: DebugType) => PageQuery
+  /** 响应到达即输出指定调试原文，首次读取 page 时解析一次。 */
+  requestPage: (url: string, options?: PageOptions) => Promise<{ response: HttpResponse, readonly page: PageQuery }>
   /** 请求并解析页面，返回 DOM 查询对象。选项同 `requestPage`。 */
-  fetchPage: (url: string, options?: PageOptions) => Promise<Q>
+  fetchPage: (url: string, options?: PageOptions) => Promise<PageQuery>
   /** 解析响应文本为未知值。语法错误关联该响应的请求。 */
   parseJson: (response: SessionResponse, field?: string) => unknown
   /**
    * 条件为假时抛出 SourceError，默认类别为 parse。field 使用稳定标识，如 book.name。
    * 并发校验时传入原响应以关联请求，例如 ctx.require(valid, 'book.id', 'parse', response)。
    */
-  require: (condition: unknown, field: string, code?: SourceErrorCode, response?: SessionResponse) => void
+  require: (condition: unknown, field: string, code?: SourceErrorCode, response?: SessionResponse, reason?: ContentFailure) => void
+  /** 按输入顺序分批启动任务并保序返回。默认每批 3 个，失败后停止派发。 */
+  parallel: <T, R>(items: readonly T[], run: (item: T, index: number) => R | Promise<R>, options?: { concurrency?: number }) => Promise<R[]>
   maxPages: number
   /** App 屏幕宽度，用于生成正文图片。环境未提供时返回 undefined。 */
   screenWidth: () => Promise<number | undefined>

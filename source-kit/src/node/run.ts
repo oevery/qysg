@@ -1,4 +1,5 @@
 import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse, WebViewOptions } from '../types/index.ts'
+import type { RuntimeProfile } from '../types/runtime.ts'
 import type { PositionalOperation } from '../types/source.ts'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -7,6 +8,7 @@ import { Window } from 'happy-dom'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { EncodingError, SourceError } from '../core/errors.ts'
 import { DEFAULT_UA, normalizeHeaders, requestHeaders } from '../core/http.ts'
+import { contentStats } from '../core/parsing/content.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
 
@@ -38,8 +40,11 @@ export interface Scenario {
 
 export interface RunOptions {
   details?: boolean
+  profile?: boolean
   scenario?: Scenario
   transport?: HttpTransport
+  /** 仅用于非回放执行。场景按 initialCache 创建独立缓存。 */
+  cache?: RuntimeServices['cache']
   defaultUA?: string
   network?: boolean
   signal?: AbortSignal
@@ -54,10 +59,27 @@ export interface RunResult {
   operation: Operation
   status: 'success' | 'empty' | 'failed'
   data?: unknown
+  profile?: RuntimeProfile
   diagnostic?: ReturnType<SourceError['diagnostic']>
   budget: { requestMs: number, operationMs: number, maxPages: number }
   requests: { requestId: number, method: string, statusCode?: number, match?: RequestIdentity }[]
   exchanges: Exchange[]
+}
+
+function createProfile(): RuntimeProfile {
+  return {
+    durationMs: 0,
+    http: { requests: 0, peak: 0, ms: 0 },
+    dom: { parses: 0, clones: 0, ms: 0 },
+    content: {
+      ...contentStats(),
+      html: 0,
+      plain: 0,
+      ms: 0,
+    },
+    store: { created: 0, hits: 0, joined: 0 },
+    cache: { reads: 0, writes: 0, removals: 0 },
+  }
 }
 
 /** 地址隐藏查询值。仅动态 POST 省略请求体，方法、完整 URL、头和重定向策略仍参与匹配。 */
@@ -234,6 +256,10 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
   const budget = { requestMs: options.requestMs ?? DEFAULT_REQUEST_MS, operationMs: options.operationMs ?? DEFAULT_OPERATION_MS, maxPages: options.maxPages ?? 100 }
   const started = performance.now()
   const context = { sourceId: source.id, operation }
+  const profile = options.profile
+    ? createProfile()
+    : undefined
+  let activeRequests = 0
   const result: RunResult = {
     version: 1,
     ...context,
@@ -298,6 +324,9 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
       document: dom.document as unknown as Document,
       maxPages: budget.maxPages,
       check,
+      wait: pending => Promise.race([pending, stopped]),
+      profile,
+      cache: options.cache,
       transport: {
         async request(method, url, opts = {}) {
           check()
@@ -320,6 +349,10 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
             throw new SourceError('unsupported', { ...context, requestId, field: 'network.authorization' })
           const requestTimer = setTimeout(stop, budget.requestMs, 'timeout', 'request.deadline', requestId)
           const requestStarted = performance.now()
+          if (profile) {
+            profile.http.requests++
+            profile.http.peak = Math.max(profile.http.peak, ++activeRequests)
+          }
           timers.add(requestTimer)
           try {
             const response = await Promise.race([
@@ -345,6 +378,10 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
             return response
           }
           finally {
+            if (profile) {
+              activeRequests--
+              profile.http.ms += performance.now() - requestStarted
+            }
             clearTimeout(requestTimer)
             timers.delete(requestTimer)
           }
@@ -422,6 +459,13 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
     await dom?.happyDOM.close()
   }
   result.exchanges = result.exchanges.filter(Boolean)
+  if (profile) {
+    profile.durationMs = Number((performance.now() - started).toFixed(3))
+    profile.dom.clones += profile.content.clones
+    for (const part of [profile.http, profile.dom, profile.content])
+      part.ms = Number(part.ms.toFixed(3))
+    result.profile = structuredClone(profile)
+  }
   return result
 }
 

@@ -43,10 +43,11 @@ export default defineSource({
     async getChapters(ctx, { tocUrl }) {
       checkAddress(ctx, tocUrl)
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
-      ctx.require(prepareChapterList(document), 'chapter.list')
-      return extractChapters(ctx, document, {
+      const list = prepareChapterList(document)
+      ctx.require(list, 'chapter.list')
+      return extractChapters(ctx, list!, {
         baseUrl,
-        container: '#list dl',
+        container: 'dt',
         items: chapterItems,
         validation: 'named-items',
       })

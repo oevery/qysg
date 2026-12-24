@@ -493,9 +493,38 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     deadlines[1]()
     expect(await owner).toBe('')
     expect(await expired).toBe('')
+    await vi.waitFor(() => expect(tickets).toBe(2))
     first.resolve(response('{"data":{"token":"late"}}'))
     for (const chapter of await Promise.all(others))
       expect(chapter).toMatch(/^正文\r\n<img /)
+    expect(tickets).toBe(2)
+  })
+
+  it('重新登录使在途票据失效，迟到结果不会覆盖新登录的票据', async () => {
+    const page = loadPage('alicesw')
+    const first = Promise.withResolvers<ReturnType<typeof response>>()
+    let tickets = 0
+    const used: string[] = []
+    page.callHandler.mockImplementation(async (handler, ...args) => {
+      if (handler !== 'http')
+        return null
+      if (args[0] === 'post') {
+        if (++tickets === 1)
+          return first.promise
+        return response('{"data":{"token":"new"}}')
+      }
+      used.push(JSON.parse(String(args[3]))['x-reader-token'])
+      return response('{"data":{"can_read":true,"content":"正文"}}')
+    })
+    const read = (id: number) => page.scope.content(`https://www.alicesw.com/read/${id}`)
+    const old = read(1)
+    await vi.waitFor(() => expect(tickets).toBe(1))
+    await page.scope.getloginurl()
+    expect(await read(2)).toContain('正文')
+    first.resolve(response('{"data":{"token":"late"}}'))
+    expect(await old).toBe('')
+    expect(await read(3)).toContain('正文')
+    expect(used).toEqual(['new', 'new'])
     expect(tickets).toBe(2)
   })
 

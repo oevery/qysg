@@ -1,5 +1,5 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
-import { decodeBase64, decodeUtf8, encodeUtf8, SourceError } from '@oevery/qysg-source-kit'
+import { decodeBase64, decodeUtf8, defineStore, encodeUtf8 } from '@oevery/qysg-source-kit'
 
 const readerClient = 'web-reader-1'
 const ticketMargin = 90 * 1000
@@ -61,54 +61,42 @@ async function issueTicket(ctx: SourceContext, origin: string): Promise<CachedTi
   return { token, expiresAt: issuedAt + ttl * 1000 }
 }
 
-// 票据只在同一个运行实例和线路内复用，失败的申请不会留在缓存中。
-interface TicketEntry {
-  pending: Promise<CachedTicket>
-  until: number
-  value?: CachedTicket
-}
-const tickets = new WeakMap<SourceContext['cache']['memory'], Map<string, TicketEntry>>()
+// 票据按实际原点复用，只保存在当前实例。打开登录页时同时失效所有线路。
+const useTickets = defineStore('reader', {
+  state: () => ({ routes: {} as Record<string, CachedTicket> }),
+})
 
-export function clearTickets(ctx: SourceContext) {
-  tickets.delete(ctx.cache.memory)
+export async function clearTickets(ctx: SourceContext) {
+  const store = await useTickets(ctx)
+  await store.$reset()
 }
 
-export async function readerTicket(ctx: SourceContext, origin: string, rejected?: CachedTicket): Promise<CachedTicket> {
-  const { memory } = ctx.cache
-  let routes = tickets.get(memory)
-  if (!routes) {
-    routes = new Map()
-    tickets.set(memory, routes)
+export async function readerTicket(ctx: SourceContext, origin: string) {
+  const store = await useTickets(ctx)
+  let ticket = store.routes[origin]
+  if (!ticket || ticket.expiresAt - ticketMargin <= Date.now()) {
+    ticket = await store.$singleFlight(origin, async (current) => {
+      const issued = await issueTicket(ctx, origin)
+      await current.$patch(({ routes }) => ({
+        routes: { ...routes, [origin]: issued },
+      }))
+      return issued
+    }, { retryOnOwnerCancel: true })
   }
-  const current = routes.get(origin)
-  if (current && current.until > Date.now() && (!rejected || current.value !== rejected)) {
-    try {
-      return await current.pending
-    }
-    catch (error) {
-      // 取票绑定发起者的回调预算，其他等待者仍可用自己的预算合并补取一次。
-      if (!(error instanceof SourceError) || (error.code !== 'cancelled' && error.code !== 'timeout'))
-        throw error
-      // 先检查调用预算和登录代次，避免过期等待者抢先注册失败的补取。
-      ctx.require(tickets.get(memory) === routes, 'reader.ticket', 'cancelled')
-      const replacement = routes.get(origin)
-      if (replacement && replacement !== current)
-        return replacement.pending
-    }
-  }
-  const pending = issueTicket(ctx, origin)
-  const entry: TicketEntry = { pending, until: Date.now() + 60_000 }
-  routes.set(origin, entry)
-  try {
-    const ticket = await pending
-    entry.value = ticket
-    entry.until = ticket.expiresAt - ticketMargin
-    return ticket
-  }
-  catch (error) {
-    if (routes.get(origin) === entry)
-      routes.delete(origin)
-    throw error
+
+  const { token } = ticket
+  return {
+    token,
+    reject() {
+      return store.$patch(({ routes }) => {
+        // 其他章节可能已换票，迟到的拒绝只能撤销本次实际使用的票据。
+        if (routes[origin]?.token !== token)
+          return {}
+        const next = { ...routes }
+        delete next[origin]
+        return { routes: next }
+      })
+    },
   }
 }
 

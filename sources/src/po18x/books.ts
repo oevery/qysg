@@ -1,4 +1,4 @@
-import type { Book, Q, SourceContext } from '@oevery/qysg-source-kit'
+import type { Book, PageQuery, Q, SourceContext } from '@oevery/qysg-source-kit'
 import { action, bookIntro, bookList, createBookDetail, resolvePagination } from '@oevery/qysg-source-kit'
 
 type Context = Pick<SourceContext, 'fetchPage' | 'require'>
@@ -64,22 +64,22 @@ function bookFields(document: Q, bookUrl: string) {
   }
 }
 
-export const chapterItems = '#list dl dd a[rel="chapter"][href]:not([href=""])'
+export const chapterItems = 'dd a[rel="chapter"][href]:not([href=""])'
 
-export function prepareChapterList(document: Q) {
-  // 最近更新与完整目录共用一个 dl，先移除倒序的更新区。
-  const heading = document.findAll('#list dt').find(row => row.text().includes('全部章节列表'))?.raw
-  while (heading?.previousElementSibling)
-    heading.previousElementSibling.remove()
-  return heading
+export function prepareChapterList(document: PageQuery) {
+  // 由标题定位完整目录。若最近更新也在这个 dl 内，移除标题前倒序排列的更新区。
+  const heading = document.findAll('#list dl dt').find(row => row.text().includes('全部章节列表'))
+  if (!heading)
+    return
+  while (heading.raw?.previousElementSibling)
+    heading.raw.previousElementSibling.remove()
+  return heading.closest('dl')
 }
 
-export function detail(ctx: Context, document: Q, bookUrl: string) {
+export function detail(ctx: Context, document: PageQuery, bookUrl: string) {
   const book = bookFields(document, bookUrl)
   const categoryUrl = document.find('.con_top a[href*="/sort/"]').url(baseUrl)
-  const chapterCount = prepareChapterList(document)
-    ? document.findAll(chapterItems).length
-    : undefined
+  const chapterCount = prepareChapterList(document)?.findAll(chapterItems).length
   return createBookDetail(ctx, {
     ...book,
     intro: bookIntro({
