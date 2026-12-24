@@ -1,6 +1,6 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
 import { action, defineSource, extractChapters, find, readContent } from '@oevery/qysg-source-kit'
-import { baseUrl, browseBooks, detail, ranks, searchBooks } from './books.ts'
+import { baseUrl, browseBooks, chapterItems, detail, prepareChapterList, ranks, searchBooks } from './books.ts'
 
 function checkAddress(ctx: SourceContext, url: string) {
   if (!url.startsWith(`${baseUrl}/`)) {
@@ -18,6 +18,10 @@ export default defineSource({
   actions: {
     async browse(ctx) {
       await ctx.page.open('browse', { title: '找书' })
+    },
+    async author(ctx, name) {
+      ctx.require(name.trim(), 'author.name')
+      await ctx.page.open('browse', { title: '作者作品', input: name })
     },
   },
   operations: {
@@ -39,15 +43,11 @@ export default defineSource({
     async getChapters(ctx, { tocUrl }) {
       checkAddress(ctx, tocUrl)
       const document = await ctx.fetchPage(tocUrl, { debugType: 'chapter' })
-      // 最近更新与完整目录共用一个 dl，先移除倒序的更新区。
-      const heading = document.findAll('#list dt').find(row => row.text().includes('全部章节列表'))?.raw
-      ctx.require(heading, 'chapter.list')
-      while (heading?.previousElementSibling)
-        heading.previousElementSibling.remove()
+      ctx.require(prepareChapterList(document), 'chapter.list')
       return extractChapters(ctx, document, {
         baseUrl,
         container: '#list dl',
-        items: '#list dd a[rel="chapter"]',
+        items: chapterItems,
         validation: 'named-items',
       })
     },

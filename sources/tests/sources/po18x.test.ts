@@ -94,6 +94,44 @@ describe('po18x 新站 PO18文学', () => {
     assertRecordedResult(input, result.data)
   })
 
+  it('详情简介展示站点元数据，章数只统计完整目录', async () => {
+    const { scenario } = recordedCases(current.id).find(input => input.name === 'info-live')!
+    const result = await runSource(current, 'info', scenario.args, { scenario })
+    const { html } = (result.data as { intro: { html: string } }).intro
+    expect(html).toContain('2023-11-20 03:51 · 共 105 章')
+    expect(html).toContain('作者作品 @onclick:qysgAction')
+    expect(html).not.toContain('search.php')
+    expect(html).toContain('/sort/18/1.html')
+    expect(html).toContain('连载')
+    expect(html).toContain('在学校里八杆子打不着')
+    expect(html).not.toContain('简介：')
+  })
+
+  it('详情与目录都跳过缺少地址的章节', async () => {
+    const url = `${current.url}/info/1.html`
+    const html = `<div id="info"><h1>示例</h1></div>
+      <div id="list"><dl><dt>全部章节列表</dt>
+        <dd><a rel="chapter">缺地址</a></dd>
+        <dd><a rel="chapter" href="">空地址</a></dd>
+        <dd><a rel="chapter" href="/html/1.html">第一章</a></dd>
+      </dl></div>`
+    const transport = {
+      async request() {
+        return exchange('get', url, html).response
+      },
+    }
+    const info = await runSource(current, 'info', [url], { transport })
+    const toc = await runSource(current, 'chapter', [url], { transport })
+    expect(toc.data).toMatchObject([
+      { name: '第一章' },
+    ])
+    expect(info.data).toMatchObject({
+      intro: {
+        html: expect.stringContaining('共 1 章'),
+      },
+    })
+  })
+
   it('作者唯一命中时从详情恢复可访问的书籍和目录地址', async () => {
     const info = recordedCases(current.id).find(input => input.name === 'info-live')!
     const result = await runSource(current, 'search', ['作者：木口银', 1], {
@@ -107,7 +145,11 @@ describe('po18x 新站 PO18文学', () => {
       },
     })
     expect(result.data).toMatchObject([
-      { ...info.observations!.info, author: '木口银' },
+      {
+        ...info.observations!.info,
+        author: '木口银',
+        intro: expect.stringContaining('在学校里八杆子打不着'),
+      },
     ])
   })
 

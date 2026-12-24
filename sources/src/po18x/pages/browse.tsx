@@ -1,4 +1,4 @@
-import { BrowsePage } from '@oevery/qysg-source-kit/ui'
+import { BrowsePage, useSource } from '@oevery/qysg-source-kit/ui'
 import { baseUrl, browseBooks, categories, ranks, searchBooks } from '../books.ts'
 
 const words = [
@@ -11,6 +11,15 @@ const words = [
 ]
 
 export default function Browse() {
+  const { input } = useSource()
+  if (typeof input === 'string' && input.trim()) {
+    return (
+      <BrowsePage
+        title={input}
+        load={(ctx, { page }) => searchBooks(ctx, input, 'author', page)}
+      />
+    )
+  }
   return (
     <BrowsePage
       title="PO18 文学"

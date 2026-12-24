@@ -1,5 +1,5 @@
 import type { Book, Q, SourceContext } from '@oevery/qysg-source-kit'
-import { bookList, createBookDetail, resolvePagination } from '@oevery/qysg-source-kit'
+import { action, bookIntro, bookList, createBookDetail, resolvePagination } from '@oevery/qysg-source-kit'
 
 type Context = Pick<SourceContext, 'fetchPage' | 'require'>
 const empty = { items: [], hasMore: false }
@@ -46,21 +46,64 @@ export const categories = [
   '其他',
 ]
 
-export function detail(ctx: Context, document: Q, bookUrl: string) {
+function bookFields(document: Q, bookUrl: string) {
   const name = document.find('#info h1').text()
   const intro = document.find('#intro').text()
   const prefix = `${name}简介：`
-  return createBookDetail(ctx, {
+  return {
     bookUrl,
     tocUrl: bookUrl,
     name,
-    author: document.find('meta[property="og:novel:author"]').attr('content'),
+    author: document.find('meta[property="og:novel:author"]').attr('content').trim(),
     kind: document.find('meta[property="og:novel:category"]').attr('content'),
     latestChapterTitle: document.find('#info a[href*="/html/"]').text(),
     coverUrl: document.find('#fmimg img').url(baseUrl, 'src'),
     intro: intro.startsWith(prefix)
       ? intro.slice(prefix.length).trim()
       : intro,
+  }
+}
+
+export const chapterItems = '#list dl dd a[rel="chapter"][href]:not([href=""])'
+
+export function prepareChapterList(document: Q) {
+  // 最近更新与完整目录共用一个 dl，先移除倒序的更新区。
+  const heading = document.findAll('#list dt').find(row => row.text().includes('全部章节列表'))?.raw
+  while (heading?.previousElementSibling)
+    heading.previousElementSibling.remove()
+  return heading
+}
+
+export function detail(ctx: Context, document: Q, bookUrl: string) {
+  const book = bookFields(document, bookUrl)
+  const categoryUrl = document.find('.con_top a[href*="/sort/"]').url(baseUrl)
+  const chapterCount = prepareChapterList(document)
+    ? document.findAll(chapterItems).length
+    : undefined
+  return createBookDetail(ctx, {
+    ...book,
+    intro: bookIntro({
+      summary: book.intro,
+      fields: [
+        { label: '作者', value: book.author },
+        { label: '分类', value: book.kind, url: categoryUrl },
+        {
+          label: '状态',
+          value: document.find('meta[property="og:novel:status"]').attr('content'),
+        },
+      ],
+      updatedAt: document.find('meta[property="og:novel:update_time"]').attr('content'),
+      chapterCount,
+      // 站点的 GET 搜索可能返回其他关键词的缓存页，作者作品复用找书页的 POST 搜索。
+      actions: book.author
+        ? [
+            {
+              label: '作者作品',
+              action: action('author', book.author),
+            },
+          ]
+        : [],
+    }),
   })
 }
 
@@ -96,7 +139,7 @@ export async function searchBooks(ctx: Context, searchkey: string, searchtype: s
     return {
       hasMore: false,
       items: [
-        detail(ctx, document, `${baseUrl}/info/${id}.html`),
+        createBookDetail(ctx, bookFields(document, `${baseUrl}/info/${id}.html`)),
       ],
     }
   }
