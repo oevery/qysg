@@ -1,71 +1,103 @@
-import type { SourceContext } from '@oevery/qysg-source-kit'
-import { action, chapterComments, readContent, SourceError } from '@oevery/qysg-source-kit'
+import type { SourceContext, WebViewSession } from '@oevery/qysg-source-kit'
+import { action, chapterComments, readContent } from '@oevery/qysg-source-kit'
+import { apiDefaults, data } from './books.ts'
+import { decodeChapterContent, readerTicket } from './ticket.ts'
 
-// 在独立 WebView 中同步执行。连续阅读有相邻章节，分页模式只有当前章。
-function extractChapter(document: ParentNode, url: string, number: string) {
-  if (location.origin + location.pathname !== url)
-    return '{}'
-  const segment = document.querySelector(`section[data-chapter-id="${number}"]`)
-  const track = document.querySelector('[data-paged-part="track"]')
-  // 首屏静态文章尚无 data-reader-part，限定在章节标题旁，避免取到相邻章。
-  const initial = !segment && !track && !document.querySelector('section[data-chapter-id]')
-    ? document.querySelector('section > div > header > h2[data-zh-skip]')?.closest('section')
-    : null
-  const root = segment || track || initial
-  if (!root)
-    return '{}'
-  const article = root.querySelector(initial ? 'header + article' : 'article[data-reader-part="text"]')
-  if (!article)
-    return '{}'
-  const copy = article.cloneNode(true) as Element
-  const originals = article.querySelectorAll('*')
-  copy.querySelectorAll<HTMLElement>('*').forEach((node, index) => {
-    const style = typeof getComputedStyle === 'function'
-      ? getComputedStyle(originals[index])
-      : node.style
-    if (node.hidden || node.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden')
-      node.remove()
-  })
-  const button = root.querySelector('button[aria-label^="评论"]')
-  return JSON.stringify({
-    html: copy.innerHTML,
-    title: root.querySelector('h2,h3')?.textContent,
-    count: button?.getAttribute('aria-label')?.match(/\d+/)?.[0],
-  })
+export function siteSession(origin: string, retryUnauthorizedAsGuest = false): WebViewSession {
+  return {
+    origin,
+    page: '/',
+    tokenKey: 'access_token',
+    transport: 'native',
+    retryUnauthorizedAsGuest,
+  }
 }
 
-export async function readPage(ctx: SourceContext, url: string, number: string) {
-  const script = `(${extractChapter.toString()})(document, ...${JSON.stringify([url, number])})`
-  const raw = await ctx.browser.load({ url, script })
-  let result
+interface Reading {
+  can_read: boolean
+  chapter?: { chapter_no: number, display_title?: string, title?: string, comment_count?: number }
+  content?: string
+  content_encoded?: string
+  content_nonce?: string
+}
+
+function needsTicket(text: string) {
   try {
-    result = JSON.parse(raw)
-    if (typeof result === 'string')
-      result = JSON.parse(result)
+    return JSON.parse(text)?.code === 'READER_TICKET_REQUIRED'
   }
   catch {
-    throw new SourceError('parse', { sourceId: 'alicesw', operation: 'getContent', field: 'content.webview' })
+    return false
   }
-  if (typeof result?.html !== 'string' || !result.html.trim()) {
-    ctx.require(false, typeof result?.html === 'string'
-      ? 'content.text'
-      : 'content.article')
-  }
-  const article = ctx.parsePage(result.html.replace(/[\u200B\u200C\u2063\uFEFF]/gu, ''))
-  const content = readContent(ctx, article, article, {
-    baseUrl: url,
-    imageLayout: 'block',
-    image: {
-      attributes: ['src', 'data-media-fallback', 'data-src'],
-    },
+}
+
+async function requestChapter(ctx: SourceContext, origin: string, number: string) {
+  const api = ctx.http.create({
+    ...apiDefaults(origin),
+    session: siteSession(origin, true),
   })
-  if (!result.count)
-    return content
-  const input = JSON.stringify({ number, title: result.title })
+  let ticket = await readerTicket(ctx, origin)
+  const read = () => api(`/chapters/${number}`, {
+    headers: { 'X-Reader-Token': ticket.token, 'X-Reader-Shield': '1' },
+    throwOnHttpError: false,
+  })
+  let response = await read()
+  if (response.statusCode === 403 && needsTicket(response.text)) {
+    ticket = await readerTicket(ctx, origin, ticket)
+    response = await read()
+  }
+  ctx.require(response.statusCode === 200, 'chapter.read', 'http', response)
+  const result = data<Reading>(ctx, response, 'chapter.read')
+  ctx.require(typeof result.can_read === 'boolean', 'chapter.can_read', 'parse', response)
+  if (result.can_read === false) {
+    ctx.notify('当前章节不可读，请检查登录状态和阅读权限')
+    ctx.require(false, 'content.access')
+  }
+  const chapter = result.chapter
+  if (chapter)
+    ctx.require(String(chapter.chapter_no) === number, 'chapter.number')
+  let text = result.content
+  if (!text && result.content_encoded && result.content_nonce) {
+    try {
+      text = decodeChapterContent(result.content_encoded, result.content_nonce, ticket.token)
+    }
+    catch {
+      ctx.require(false, 'content.decode', 'parse', response)
+    }
+  }
+  ctx.require(typeof text === 'string' && text.trim(), 'content.text')
+  return { text: text!, chapter }
+}
+
+export async function readChapter(ctx: SourceContext, origin: string, number: string) {
+  const { text, chapter } = await requestChapter(ctx, origin, number)
+  const clean = text.replace(/[\u200B\u200C\u2063\uFEFF]/gu, '').trim()
+  let content: string
+  if (/<(?:p|div|br|img)\b/i.test(clean)) {
+    const article = ctx.parsePage(clean)
+    content = readContent(ctx, article, article, {
+      baseUrl: origin,
+      imageLayout: 'block',
+      image: {
+        resolve(element, src) {
+          const path = element.getAttribute('src')
+          return path?.startsWith('/api/v1/media/')
+            ? `https://img.321cdn.com${path}`
+            : src
+        },
+      },
+    })
+  }
+  else {
+    ctx.require(clean, 'content.text')
+    content = clean.replace(/(?:\r\n?|\n)+/g, '\r\n\r\n')
+  }
+  const width = await ctx.screenWidth()
+  const input = JSON.stringify({ number, title: chapter?.display_title || chapter?.title })
   const button = chapterComments({
-    count: Number(result.count),
+    count: chapter?.comment_count,
+    showWithoutCount: true,
     action: action('chapter', input),
-    width: await ctx.screenWidth(),
+    width,
   })
   return button
     ? `${content}\r\n${button}`

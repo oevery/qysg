@@ -38,7 +38,7 @@ const next = api.url('/books', { page: '{{page}}' })
 
 App 每次回调有 60 秒总预算，HTTP、会话和后台 WebView 等待原生返回。前台网页和半屏交互暂停计时。设置动作单次缓存调用最多等待 3 秒，菜单刷新最多 2 秒，均受剩余预算限制。超时后原生请求仍可能完成，避免自动重放有副作用的操作。
 
-同一 App 实例关闭 CookieJar 时，不同回调可以复用方法、地址、请求头和跳转策略相同的进行中 GET 或 HEAD。单次回调中显式发起的重复请求仍按次执行。带取消信号的请求、POST、会话请求和 WebView 独立执行。请求完成、所有等待者退出或自首次发起满 60 秒后，再次调用会重新访问原生。后续等待者不会延长复用期。
+同一 App 实例关闭 CookieJar 时，不同回调可以复用方法、地址、请求头和跳转策略相同的进行中 GET 或 HEAD。单次回调中显式发起的重复请求仍按次执行。带取消信号的请求、POST、网页 XHR 和 WebView 独立执行。原生会话的 HTTP 请求按相同规则复用，身份头参与匹配。请求完成、所有等待者退出或自首次发起满 60 秒后，再次调用会重新访问原生。后续等待者不会延长复用期。
 
 搜索、发现与阅读遇到错误时用 `ctx.require` 标记稳定字段，或让异常上抛。普通加载失败交给 App 界面展示，正常空列表直接返回 `[]`。运行时会提示最终 401、必需会话缺失和 429。站点明确返回阅读权限限制、限流等待时间或配置错误时才调用 `ctx.notify`。暂未找到正文时保留诊断，避免推断登录或权限状态。
 
@@ -58,6 +58,8 @@ const shelf = await user('/shelf', {
 })
 ```
 
-普通客户端和 `ctx.http(url, { session })` 都可按次传入会话。创建时绑定会话后仅支持 GET 和 POST，禁止覆盖身份。默认使用书源原点。切线时显式传入已校验的 HTTPS 原点 `session.origin`，页面与目标都必须匹配该原点。WebView 在实际加载的同源页面内读取 localStorage，使用 Bearer 身份，过滤调用方 Authorization，仅返回状态码与文本。GET 缺少身份时使用普通 HTTP，启用 `retryUnauthorizedAsGuest` 后收到 401 也回退一次。普通请求仍遵循 CookieJar。POST 缺少身份时报 `session.required`，收到 401 不重发。
+普通客户端和 `ctx.http(url, { session })` 都可按次传入会话。创建时绑定会话后仅支持 GET 和 POST，禁止覆盖身份。默认使用书源原点。切线时显式传入已校验的 HTTPS 原点 `session.origin`，页面与目标都必须匹配该原点。默认由 WebView 在实际加载的同源页面内读取 localStorage，使用 Bearer 身份，过滤调用方 Authorization，仅返回状态码与文本。GET 缺少身份时使用普通 HTTP，启用 `retryUnauthorizedAsGuest` 后收到 401 也回退一次。普通请求仍遵循 CookieJar。POST 缺少身份时报 `session.required`，收到 401 不重发。
+
+需要复用同源访问令牌时，设置 `session.transport: 'native'` 并将 `page` 指向站点能恢复登录的页面。App 按实例、原点和键合并身份读取，主动打开登录页时清空缓存，登录检查复用已有身份。HTTP 禁止跳转，认证 GET 遇到 401 重新读取一次，仅在令牌变化时重发。原令牌未变化或新令牌仍被拒绝时，短期按游客处理。刷新凭据由站点管理。
 
 Node 不继承 App 登录态。录制含时间戳等易变字段的 POST 前，先核对[请求匹配规则](offline-verification.md#请求匹配)中的 `dynamicBody` 选项。

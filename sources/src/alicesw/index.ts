@@ -3,17 +3,9 @@ import type { ApiBook } from './books.ts'
 import { action, bookIntro, chapterTag, createBookDetail, createChapter, defineSource, SourceError } from '@oevery/qysg-source-kit'
 import { apiDefaults, baseUrl, data, pageSize, rememberBook, toBook, validId } from './books.ts'
 import { discoveryEntries, findTarget } from './discovery.ts'
-import { readPage } from './reader.ts'
+import { readChapter, siteSession } from './reader.ts'
 import { originFor, routeActions } from './routes.ts'
-
-function siteSession(origin: string, retryUnauthorizedAsGuest = false) {
-  return {
-    origin,
-    page: '/robots.txt',
-    tokenKey: 'access_token',
-    retryUnauthorizedAsGuest,
-  }
-}
+import { clearTickets } from './ticket.ts'
 
 function detailIntro(origin: string, row: ApiBook, author: string) {
   const fields = []
@@ -172,7 +164,7 @@ export default defineSource({
       const path = await canonicalPath(ctx, origin, url, /^\/book\/\d+\/[\w-]+\.html$/)
       const number = path.match(/^\/read\/(\d+)$/)?.[1] ?? ''
       ctx.require(number, 'chapter.url')
-      return readPage(ctx, `${origin}${path}`, number)
+      return readChapter(ctx, origin, number)
     },
     getDiscoveryEntries(ctx) {
       return discoveryEntries(ctx, ctx.http.create(apiDefaults(baseUrl)))
@@ -187,7 +179,10 @@ export default defineSource({
       ctx.require(Array.isArray(result.books), 'find.list')
       return result.books.map(row => toBook(ctx, origin, row))
     },
-    async getLogin(ctx) { return { kind: 'webview', url: `${await originFor(ctx)}/login?redirect=%2F` } },
+    async getLogin(ctx) {
+      clearTickets(ctx)
+      return { kind: 'webview', url: `${await originFor(ctx)}/login?redirect=%2F` }
+    },
     async login(ctx) {
       try {
         const origin = await originFor(ctx)

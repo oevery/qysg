@@ -61,9 +61,10 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
     },
   }
   const browser = new AppBrowser()
+  const transport = new Http(userAgent)
   const runtime = createRuntime(source, {
-    sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options),
-    transport: new Http(userAgent),
+    sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, transport),
+    transport,
     cache: new AppCache(),
     encodeGbkField,
     document: document.implementation.createHTMLDocument(''),

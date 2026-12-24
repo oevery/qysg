@@ -38,7 +38,9 @@ describe('alicesw API', () => {
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
     if (input.name === 'content-illustrated') {
-      const blocks = String(result.data).split('\r\n\r\n')
+      const [article, button] = String(result.data).split('\r\n<img src="data:image/svg+xml;base64,')
+      expect(button).toContain('qysgAction')
+      const blocks = article.split('\r\n\r\n')
       expect(blocks.flatMap((block, index) => block.includes('<img')
         ? [index]
         : [])).toEqual([281, 283])
@@ -151,7 +153,7 @@ describe('alicesw API', () => {
     expect(await runtime.execute('search', { keyword: 'missing', page: 1 })).toEqual([])
   })
 
-  it('切线后复用原书和章节标识，按实际原点读取目录与阅读页，恢复只清除线路', async () => {
+  it('切线后复用原书和章节标识，按实际原点读取目录与票据，恢复只清除线路', async () => {
     const stored = new Map([
       ['LoginInfo', 'keep'],
     ])
@@ -161,11 +163,10 @@ describe('alicesw API', () => {
       remove: async (key: string) => stored.delete(key),
     }
     const dom = new Window()
-    const load = vi.fn(async () => JSON.stringify({ html: '<p>测试</p>' }))
+    const tickets: string[] = []
     const sessions: string[] = []
     const runtime = createRuntime(source, {
       cache,
-      browser: { load },
       document: dom.document as unknown as Document,
       notify: vi.fn(),
       refreshExplore: async () => {},
@@ -177,6 +178,12 @@ describe('alicesw API', () => {
       transport: {
         async request(_method, url) {
           const { pathname } = new URL(url)
+          if (pathname.endsWith('/reader/ticket')) {
+            tickets.push(new URL(url).origin)
+            return reply({ token: 'test' })
+          }
+          if (pathname.endsWith('/chapters/71323298'))
+            return reply({ can_read: true, content: '测试' })
           if (pathname.endsWith('/chapters')) {
             return reply([
               { chapter_no: 71323298, title: '测试', is_free: true },
@@ -214,10 +221,16 @@ describe('alicesw API', () => {
       expect(book.tocUrl).toBe(`${base}/api/v1/books/47802/chapters?zh=hans`)
       const [chapter] = await runtime.execute('getChapters', { tocUrl: book.tocUrl })
       expect(chapter.chapterId).toBe(`${base}/read/71323298`)
-      expect(await runtime.execute('getContent', { chapterId: chapter.chapterId })).toBe('测试')
-      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ url: `${origin}/read/71323298` }))
+      expect(await runtime.execute('getContent', { chapterId: chapter.chapterId })).toMatch(/^测试\r\n<img /)
       expect(sessions.at(-1)).toBe(origin)
     }
+    expect(tickets).toEqual([
+      recommended,
+      base,
+      backup1,
+      backup2,
+      custom,
+    ])
     await dom.happyDOM.close()
     const reads = vi.spyOn(cache, 'get')
     await runtime.action('resetRoute', '')
@@ -329,7 +342,7 @@ describe('alicesw API', () => {
       args: [url],
       provenance: 'synthetic',
       exchanges: [
-        exchange('get', url, fixture('catalog-47596.json')),
+        exchange('get', url, fixture('catalog-47596.json'), { followRedirects: false }),
       ],
     })
     const runtime = createRuntime(source, { transport })
@@ -422,7 +435,7 @@ describe('alicesw API', () => {
     const entries = [
       exchange('get', legacy.replace(base, recommended), `<link rel="canonical" href="${target}">`),
       exchange('get', `${api}/books/by-no/766346?zh=hans`, fixture('info-live-response-1.json')),
-      exchange('get', `${api}/books/47802/chapters?zh=hans`, fixture('chapter-live-response-1.json')),
+      exchange('get', `${api}/books/47802/chapters?zh=hans`, fixture('chapter-live-response-1.json'), { followRedirects: false }),
     ]
     const result = await runSource(source, 'chapter', [legacy], {
       scenario: {
@@ -438,68 +451,88 @@ describe('alicesw API', () => {
     expect(result.data).toHaveLength(99)
   })
 
-  it('旧书架正文沿 canonical 找到当前线路阅读页', async () => {
+  it('旧书架正文沿 canonical 找到当前线路章节接口', async () => {
     const legacy = `${base}/book/51226/7c7c49563a3ec.html`
-    const target = `${base}/read/71323298`
-    const entries = [
-      exchange('get', legacy.replace(base, recommended), `<link rel="canonical" href="${target}">`),
-      exchange('webview', `${recommended}/read/71323298`, '<div data-paged-part="track"><article data-reader-part="text">分页正文</article></div>'),
-    ]
+    const { scenario } = recordedCases(source.id).find(input => input.name === 'content-live')!
     const result = await runSource(source, 'content', [legacy], {
       scenario: {
-        version: 1,
-        sourceId: source.id,
-        operation: 'content',
+        ...scenario,
         args: [legacy],
-        provenance: 'synthetic',
-        exchanges: entries,
-      },
-    })
-    expect(result.data).toBe('分页正文')
-    expect(result.requests.map(item => item.method)).toEqual(['get', 'webview'])
-  })
-
-  it('webView 按实际线路匹配 DOM，地址不符时保留请求诊断', async () => {
-    const url = `${base}/read/1`
-    const result = await runSource(source, 'content', [url], {
-      scenario: {
-        version: 1,
-        sourceId: source.id,
-        operation: 'content',
-        args: [url],
-        provenance: 'synthetic',
         exchanges: [
-          exchange('webview', url, '<article>错误线路</article>'),
+          exchange('get', legacy.replace(base, recommended), `<link rel="canonical" href="${base}/read/71323298">`),
+          ...scenario.exchanges,
         ],
       },
     })
-    expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 1 })
-  })
-
-  it('无 WebView 时报告缺失能力，正文不请求接口', async () => {
-    const result = await runSource(source, 'content', [`${base}/read/1`])
-    expect(result.diagnostic).toMatchObject({ code: 'unsupported', field: 'browser.load' })
-    expect(result.requests).toEqual([])
+    expect(result.status).toBe('success')
+    expect(result.requests.map(item => item.method)).toEqual(['get', 'post', 'get'])
   })
 
   it.each([
-    ['<section><div><header><h2 data-zh-skip>标题</h2></header><article><p>首屏</p><p hidden>隐藏</p></article></div></section>', '首屏'],
-    ['<section data-chapter-id="2"><article data-reader-part="text">邻章</article></section>', 'content.article'],
-    ['<section data-chapter-id="1"><article data-reader-part="text"><span aria-hidden="true">干扰</span></article></section>', 'content.text'],
-  ])('首屏与无效文章处理 %s', async (html, expected) => {
-    const url = `${base}/read/1`
-    const result = await runSource(source, 'content', [url], {
-      scenario: {
-        version: 1,
-        sourceId: source.id,
-        operation: 'content',
-        args: [url],
-        provenance: 'synthetic',
-        exchanges: [
-          exchange('webview', `${recommended}/read/1`, html),
-        ],
+    [403, '{"message":"READER_TICKET_REQUIRED"}', 'chapter.read'],
+    [403, '非 JSON 错误页', 'chapter.read'],
+    [500, '{}', 'chapter.read'],
+    [200, '{"data":{}}', 'chapter.can_read'],
+    [200, '{"data":{"can_read":true,"content_encoded":"!","content_nonce":"test"}}', 'content.decode'],
+  ] as const)('正文异常 %i %s 保留请求关联，避免误报权限或重取票', async (statusCode, data, field) => {
+    const notify = vi.fn()
+    const request = vi.fn(async (method: string) => method === 'post'
+      ? reply({ token: 'test' })
+      : {
+          ...reply(null),
+          statusCode,
+          data,
+        })
+    const runtime = createRuntime(source, {
+      notify,
+      transport: { request },
+    })
+    await expect(runtime.execute('getContent', { chapterId: `${base}/read/1` })).rejects.toMatchObject({
+      code: statusCode === 200
+        ? 'parse'
+        : 'http',
+      context: {
+        field,
+        requestId: 2,
+        ...(statusCode !== 200 && { statusCode }),
       },
     })
-    expect(result.diagnostic?.field ?? result.data).toBe(expected)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('并发阅读共享取票和失效更新，后续章节复用，明确的权限限制停止读取', async () => {
+    let issued = 0
+    const notify = vi.fn()
+    const runtime = createRuntime(source, {
+      notify,
+      transport: {
+        async request(method, url, opts) {
+          if (method === 'post')
+            return reply({ token: `test-${++issued}` })
+          if (opts?.headers?.['x-reader-token'] === 'test-1') {
+            return {
+              ...reply(null),
+              statusCode: 403,
+              data: '{"code":"READER_TICKET_REQUIRED"}',
+            }
+          }
+          return reply({ can_read: !url.includes('/chapters/4?'), content: '正文' })
+        },
+      },
+    })
+    const read = (id: number) => runtime.execute('getContent', { chapterId: `${base}/read/${id}` })
+    const chapters = await Promise.all([
+      read(1),
+      read(2),
+    ])
+    chapters.push(await read(3))
+    for (const chapter of chapters)
+      expect(chapter).toMatch(/^正文\r\n<img /)
+    await expect(read(4)).rejects.toMatchObject({
+      context: { field: 'content.access' },
+    })
+    expect(notify).toHaveBeenCalledOnce()
+    expect(issued).toBe(2)
   })
 })

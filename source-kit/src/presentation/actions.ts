@@ -45,12 +45,14 @@ export function commentBubble(options: CommentAction) {
 }
 
 /** 独占一行的章末按钮。传入 await ctx.screenWidth() 补偿宽屏等比放大。 */
-export function chapterComments(options: CommentAction & { width?: number }) {
-  if (!isValidCount(options.count))
+export function chapterComments(options: CommentAction & { width?: number, showWithoutCount?: boolean }) {
+  if (!isValidCount(options.count) && !options.showWithoutCount)
     return ''
-  const label = options.count > 9999
-    ? '9999+'
-    : String(options.count)
+  const label = isValidCount(options.count)
+    ? ` ${options.count > 9999
+      ? '9999+'
+      : String(options.count)}`
+    : ''
   const width = options.width && Number.isFinite(options.width)
     ? Math.max(320, Math.round(options.width))
     : 360
@@ -59,7 +61,7 @@ export function chapterComments(options: CommentAction & { width?: number }) {
 <g transform="translate(${(width - 136) / 2} 6)">
 <rect width="136" height="34" rx="17" fill="#116e60"/>
 <path d="M17 10h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-5 3v-3a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM20 16h5M116 13l4 4-4 4" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-<text x="70" y="22" text-anchor="middle" font-size="14" fill="white">&#31456;&#35780; ${label}</text></g></svg>`
+<text x="70" y="22" text-anchor="middle" font-size="14" fill="white">&#31456;&#35780;${label}</text></g></svg>`
   return contentImage({ url: `data:image/svg+xml;base64,${btoa(svg)}`, js: options.action })
 }
 

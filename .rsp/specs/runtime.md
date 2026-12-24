@@ -30,16 +30,17 @@
 #### 会话请求
 
 - 普通客户端和 `ctx.http` 均可按次传入 session，绑定会话的客户端拒绝覆盖。会话请求时，默认使用书源原点，线路书源可显式指定 session.origin。页面、请求目标及实际加载页面必须与所选 HTTPS 原点一致。
-- 携带请求头的显式线路游客回退禁止跟随重定向。在同源页面内读取指定 localStorage 键，以 Bearer 身份发起 GET 或 POST，仅返回状态码和文本。
+- 携带请求头的显式线路游客回退禁止跟随重定向。默认 `transport: 'webview'` 在同源页面内读取指定 localStorage 键，以 Bearer 身份发起 GET 或 POST，仅返回状态码和文本。
+- `transport: 'native'` 由同源页面提供访问令牌，站点负责续期。App 按实例、原点与键合并身份读取，在内存中复用至 JWT 到期前 30 秒，其他令牌与游客状态复用 60 秒。主动打开登录页时清空身份，常规登录检查与阅读共享身份初始化。原生请求禁止重定向，认证 GET 遇到 401 重新读取一次，取得不同的令牌才重发。站点仍提供原令牌或重发再次收到 401 时，按游客状态缓存 60 秒。
 - 过滤调用方 Authorization。
 - 缺少身份时 GET 回退普通请求，启用 retryUnauthorizedAsGuest 时认证 GET 收到 401 也回退一次。POST 缺少身份报 session.required，禁止自动重发。
-- Node 仅在离线回放时模拟会话 POST。
+- Node 仅在离线回放时模拟会话 POST。原生会话 POST 的 Node 和生成 HTML 回放均禁用重定向，场景匹配业务头并排除模拟身份。
 
 #### 请求编码与复用
 
 - 运行时将 `query` 和 POST 的 `body`、`form` 或 `json` 转成最终 URL 和请求体，再交给 transport。查询和默认表单使用 UTF-8，表单可明确选用 GBK，空字符串保留，`undefined` 省略，元组数组按顺序保留重复键。现有查询串及原始 `body` 保持输入字节。三种请求体互斥，JSON 默认使用 `application/json; charset=utf-8`。HTTP 头以大小写不敏感方式合并，显式 `contentType` 优先于头，表单缺省为 `application/x-www-form-urlencoded`。仅 HTTP(S) 合成默认 Origin/Referer。
 - `followRedirects` 和 `throwOnHttpError` 分别控制跟随跳转和非 2xx 检查，均默认为 `true`。显式关闭状态检查后可读取 3xx 的状态和 `Location`。完整 HTTP 响应须满足传输字段类型，缺失或无效字段报告 `response`。WebView 会话读取只要求状态与文本。
-- 同一安装实例复用内存缓存和请求序号。关闭 CookieJar 时，不同回调按方法、完整 URL、规范化后的请求头与跳转策略共享进行中的普通 GET、HEAD。响应头、诊断、状态检查和截止时间各自独立。请求结束或全部等待者离开后释放复用记录。自原生请求首次发起满 60 秒后，下一次调用重新发起请求，原有等待者继续按各自的截止时间等待。单个回调内的显式重复请求按次执行。带取消信号的请求、POST、会话与 WebView 独立执行。
+- 同一安装实例复用内存缓存和请求序号。关闭 CookieJar 时，不同回调按方法、完整 URL、规范化后的请求头与跳转策略共享进行中的普通 GET、HEAD。响应头、诊断、状态检查和截止时间各自独立。请求结束或全部等待者离开后释放复用记录。自原生请求首次发起满 60 秒后，下一次调用重新发起请求，原有等待者继续按各自的截止时间等待。单个回调内的显式重复请求按次执行。带取消信号的请求、POST、网页 XHR 与 WebView 独立执行。原生会话的 HTTP 请求按相同规则复用，身份头参与匹配。
 - 页面入口 `requestPage` 和 `fetchPage` 共用普通 HTTP 的 GET、POST 选项，另支持 `debugType`，兼容小写 `get` 和 `post`。默认 GET，提交 `json`、`form` 或 `body` 须显式指定 `method: 'POST'`。`requestPage` 同时提供响应。作者响应使用 `text` 和 `bodyBase64`，App 传输和版本 1 场景保留其 `data` 和 `body`。`ctx.parseJson` 返回未知值，语法错误关联被解析响应的请求，业务字段由源验证。生成器复用这些入口，未完成实现仍保留 `implementation.todo`。
 
 ### 编码与站点解析

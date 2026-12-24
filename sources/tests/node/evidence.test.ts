@@ -123,7 +123,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     expect(existsSync(join(project, 'frozen'))).toBe(false)
   })
 
-  it('冻结 WebView DOM 后，Node 与正式 HTML 均能按场景回放', () => {
+  it('冻结动态取票和正文后，Node 与正式 HTML 均能按场景回放', () => {
     const project = sandbox()
     const dir = join(project, 'external')
     mkdirSync(dir)
@@ -132,7 +132,8 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
     const materials = [
       scenarioFile,
       expectedFile,
-      'content-live-reader.html',
+      'reader-ticket.json',
+      'content-live-response.json',
     ].map((file) => {
       const bytes = readFileSync(join(exampleRoot, 'tests/fixtures/alicesw', file))
       writeFileSync(join(dir, file), bytes)
@@ -140,7 +141,7 @@ describe('agent 材料到独立证据 fixture', { timeout: 30000 }, () => {
         ? 'scenario'
         : file === expectedFile
           ? 'expected'
-          : 'dom'
+          : 'response'
       return {
         file,
         kind,

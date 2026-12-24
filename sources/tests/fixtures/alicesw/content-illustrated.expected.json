@@ -11,6 +11,7 @@
     "normalization": "visible-reader-lines"
   },
   "responseSha256": {
-    "content-illustrated-reader.html": "4abf473f159c8881b1adbacc91ee89d0f4fde5839dc729c88922e943e6d6bdef"
+    "reader-ticket.json": "eafd1e15b73786a69bcf7680f20ccd996f76ad0bdeb304cbf31a3cf8047832f1",
+    "content-illustrated-response.json": "f14e13ec5e934113551a786bb3791efa0e74317144e2666c500ada4deb7b9736"
   }
 }

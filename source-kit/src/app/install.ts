@@ -35,15 +35,18 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const context = { sourceId: source.id, operation }
     const call = new AppCall(context)
     const notify = feedback(name, env)
+    if (operation === 'getLogin')
+      browser.clearIdentities()
+    const transport = {
+      request: (method, url, options) => http.request(method, url, options, cookieJar ? undefined : call),
+    } satisfies RuntimeServices['transport']
     const runtime = createRuntime(source, {
       renderPage: defaults.renderPage,
       check: () => call.check(),
       pendingRequests: call.pendingRequests,
-      transport: {
-        request: (method, url, options) => http.request(method, url, options, cookieJar ? undefined : call),
-      },
+      transport,
       screenWidth: () => bridge.screenWidth(),
-      sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options),
+      sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, transport, () => call.check()),
       browser: {
         sheet: options => call.interactive(() => browser.sheet(options)),
         open: ({ url, mimeType }) => browser.open(url, { mimeType }),

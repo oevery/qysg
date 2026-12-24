@@ -32,7 +32,7 @@ const tag = chapterTag({ wordCount: 4546, publishedAt: '2026-12-08 15:21' })
 
 ## 章末按钮与缓存点击
 
-在主源用 `chapterComments({ count, action: action('comments', chapterId), width: await ctx.screenWidth() })` 构造章末按钮。行内气泡用 `commentBubble`。缓存中的动作可以跨实例执行。参数只携带公开标识，在 `actions` 处理器中校验后再请求或打开页面。
+在主源用 `chapterComments({ count, action: action('comments', chapterId), width: await ctx.screenWidth() })` 构造章末按钮。接口缺少计数仍需显示章评入口时传入 `showWithoutCount: true`。行内气泡用 `commentBubble`。缓存中的动作可以跨实例执行。参数只携带公开标识，在 `actions` 处理器中校验后再请求或打开页面。
 
 章评动作的页面注册和参数校验见[全屏和半屏示例](pages.md#注册页面)。
 

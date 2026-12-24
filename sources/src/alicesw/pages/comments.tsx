@@ -1,5 +1,6 @@
 import type { CommentItem, CommentQuery } from '@oevery/qysg-source-kit/ui'
 import { CommunityPage, useSource } from '@oevery/qysg-source-kit/ui'
+import { data } from '../books.ts'
 
 interface Row {
   comment_no: number
@@ -14,7 +15,8 @@ interface Row {
 }
 
 export default function Comments() {
-  const { input } = useSource()
+  const ctx = useSource()
+  const { input } = ctx
   if (!input || typeof input !== 'object' || !('kind' in input) || !('id' in input)
     || (input.kind !== 'book' && input.kind !== 'chapter') || typeof input.id !== 'string' || !/^\d+$/.test(input.id)) {
     return <p>评论参数无效</p>
@@ -23,24 +25,25 @@ export default function Comments() {
   const name = 'name' in input && typeof input.name === 'string'
     ? input.name
     : undefined
+  const api = ctx.http.create({ baseUrl: new URL('/api/v1/', document.baseURI).href })
   async function load({ sort, page, parent }: CommentQuery) {
-    const url = new URL('/api/v1/comments', document.baseURI)
-    if (parent) {
-      url.pathname += `/${encodeURIComponent(parent)}/replies`
+    const path = parent
+      ? `/comments/${encodeURIComponent(parent)}/replies`
+      : '/comments'
+    const query = {
+      target_type: parent ? undefined : id,
+      target_id: parent ? undefined : targetId,
+      sort: parent || sort === 'latest'
+        ? undefined
+        : sort,
+      page,
+      page_size: 20,
     }
-    else {
-      url.searchParams.set('target_type', id)
-      url.searchParams.set('target_id', targetId)
-      if (sort && sort !== 'latest')
-        url.searchParams.set('sort', sort)
-    }
-    url.searchParams.set('page', String(page))
-    url.searchParams.set('page_size', '20')
-    // eslint-disable-next-line no-restricted-globals -- 评论接口使用当前 WebView 同源会话，不能改用 App CookieJar。
-    const response = await fetch(url, { credentials: 'same-origin' })
-    if (!response.ok)
-      throw new Error('http')
-    const { data } = await response.json()
+    const result = data<{ comments: Row[], total: number, has_more?: boolean, total_pages: number }>(
+      ctx,
+      await api(path, { query }),
+      'comments',
+    )
     function map(row: Row): CommentItem {
       const author = row.is_anonymous
         ? '匿名读者'
@@ -63,9 +66,9 @@ export default function Comments() {
       }
     }
     return {
-      items: data.comments.map(map),
-      total: data.total,
-      more: data.has_more ?? page < data.total_pages,
+      items: result.comments.map(map),
+      total: result.total,
+      more: result.has_more ?? page < result.total_pages,
     }
   }
   return (

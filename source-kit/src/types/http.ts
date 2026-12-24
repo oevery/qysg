@@ -43,6 +43,8 @@ export interface WebViewSession {
   page: string
   /** localStorage 中保存令牌的键名。 */
   tokenKey: string
+  /** native 在同源页面初始化身份，随后由原生 HTTP 发送，禁止跟随重定向。默认由 WebView 发送。 */
+  transport?: 'native' | 'webview'
   /** 仅 GET 收到 401 时回退一次普通请求，仍遵循 CookieJar 配置。 */
   retryUnauthorizedAsGuest?: boolean
 }

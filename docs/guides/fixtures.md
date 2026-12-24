@@ -77,7 +77,7 @@ pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-
 
 ### WebView 正文
 
-在浏览器保存渲染后的正文及脚本定位当前章所需的祖先节点。按页面实际可见顺序独立记录文字、图片地址和段落位置。以 [alicesw 插图章](../../sources/tests/fixtures/alicesw/content-illustrated.scenario.json) 为例，`request.method` 为 `webview`，通过测试入口的 `identifyRequest('webview', url)` 生成指纹。有自定义请求头时传入第三个参数 `{ headers }`。HTML 材料标为 `dom`，`response.file` 引用该文件。
+在浏览器保存渲染后的正文及脚本定位当前章所需的祖先节点。按页面实际可见顺序独立记录文字、图片地址和段落位置。这类场景的 `request.method` 为 `webview`，通过测试入口的 `identifyRequest('webview', url)` 生成指纹。有自定义请求头时传入第三个参数 `{ headers }`。HTML 材料标为 `dom`，`response.file` 引用该文件。
 
 离线回放为同步脚本提供 `location` 和可查询的 DOM 片段，只支持按 URL 加载并执行脚本。页面样式计算、图片加载与登录态需要在线或实机确认。预期摘要按可见段落顺序插入独占一段的 `<img src="完整地址" />`，每张插图计一段。章末交互按钮由 App 出口测试单独覆盖。
 
@@ -85,7 +85,7 @@ pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-
 
 场景中 response.fileEncoding 描述响应文件实际使用的文本编码：旧快照缺省为 utf-8；保存原始 GBK 字节时显式设为 gbk。HTTP 字符集（exchange.charset、response.charset 或材料 metadata.charset）不能替代文件编码，因为旧录制会把解码文本保存为 UTF-8。冻结保留原始字节及 fileEncoding，回放按该编码严格解码；重新 record 会保存 UTF-8 文本，并将新文件的 fileEncoding 标为 utf-8。未知文件编码不要猜测，先作为部分材料保留，确认后再整理场景。
 
-正文预期字段为 version/sourceId/operation=content、semanticSha256、semanticLength、paragraphCount、oracle 和 responseSha256。浏览器可访问性树使用 browser-accessibility-tree，observedAt 是已知观察时间；responseSha256 的键是相对场景目录的响应文件名。可访问性树的 normalization 支持两种规则：fqsk 既有的 remove-leading-aabook_readfile-and-all-whitespace，以及三源真实正文观察使用的 trim-lines-preserve-whitespace。后者统一 CRLF/CR 为 LF，逐行 trim 并清理整体首尾，保留行内空格和同名协议文本；不移除正文中的 aabook_readfile。字符摘要与段数分别核对，不将去全部空白推广到英文间隔或图片结构。alicesw 新版阅读页使用 `reader-dom-lines` 配合 `visible-reader-lines`，只在核对可见行时忽略采样中位置不同的 U+200B、U+200C、U+2063。未知方法或缺预期仍可保留候选，但不能冻结；严格 verify 对未知规则保持 incomplete。默认 verify 保留既有本地检查语义并报告 unsupported。其他操作以独立确认的字段/链接断言核对，再由正式 HTML 对照验证装配与序列化。
+正文预期字段为 version/sourceId/operation=content、semanticSha256、semanticLength、paragraphCount、oracle 和 responseSha256。浏览器可访问性树使用 browser-accessibility-tree，observedAt 是已知观察时间；responseSha256 的键是相对场景目录的响应文件名。可访问性树的 normalization 支持两种规则：fqsk 既有的 remove-leading-aabook_readfile-and-all-whitespace，以及三源真实正文观察使用的 trim-lines-preserve-whitespace。后者统一 CRLF/CR 为 LF，逐行 trim 并清理整体首尾，保留行内空格和同名协议文本；不移除正文中的 aabook_readfile。字符摘要与段数分别核对，不将去全部空白推广到英文间隔或图片结构。alicesw 新版阅读页使用 `reader-dom-lines` 配合 `visible-reader-lines`，核对可见行时忽略采样中位置不同的 U+200B、U+200C、U+2063，并排除正文末尾附带 `qysgAction` 的 SVG 按钮。正文插图仍参与摘要，完整输出仍需通过 Node 与生成 HTML 的一致性检查。未知方法或缺预期仍可保留候选，但不能冻结；严格 verify 对未知规则保持 incomplete。默认 verify 保留既有本地检查语义并报告 unsupported。其他操作以独立确认的字段/链接断言核对，再由正式 HTML 对照验证装配与序列化。
 
 浏览器快照可能把正文容器内的翻页链接、序号或作者说明一起展示，整理预期时先独立确认正文与界面装饰的边界，保留原观察和失败候选；不能根据源的输出删改预期。实际三源采样、覆盖范围和认证等限制见 [source-live-acceptance](../../.rsp/archives/2026-10-31_source-live-acceptance.md)。
 
@@ -110,7 +110,7 @@ verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 
 
 `po18x` 顶层场景使用 PO18文学的 UTF-8 页面，目录按「全部章节列表」核对。旧站的 GBK 表单、分页目录和历史样本保留在 [legacy](../../sources/tests/fixtures/po18x/legacy/)，仅参与离线回归。
 
-alicesw 顶层场景的搜索、详情、目录和发现使用 2026-12-01 的 API 响应；`content-live` 和 `content-illustrated` 使用 2026-12-22 采集的阅读器 DOM，分别覆盖 469 段纯文字和 282 段文字加两张插图，`info.scenario.json` 另覆盖旧书籍地址迁移。改版前的完整场景与 HTML 保留在 [legacy-202610](../../sources/tests/fixtures/alicesw/legacy-202610/)。JSON 响应可直接保存为 `.json`。
+alicesw 顶层场景的搜索、详情、目录和发现使用 2026-12-01 的 API 响应；`content-live` 和 `content-illustrated` 回放 2026-12-24 的脱敏 HTTP 响应，取票结果使用无效示例值，正文保存为解码后的明文。独立预期来自 2026-12-22 采集的阅读器 DOM，分别覆盖 469 段纯文字和 282 段文字加两张插图，`info.scenario.json` 另覆盖旧书籍地址迁移。改版前的完整场景与 HTML 保留在 [legacy-202610](../../sources/tests/fixtures/alicesw/legacy-202610/)。JSON 响应可直接保存为 `.json`。
 
 2026 年 10 月真实回归范围、完整目录数量及独立观察的审计边界，见 [source-live-acceptance](../../.rsp/archives/2026-10-31_source-live-acceptance.md#默认真实回归)；fqsk 首个真实正文的隐藏字符修复见 [operation-replay](../../.rsp/archives/source-devloop/2026-10-31_operation-replay.md#真实正文验收)。原始观察与后续审计版本必须区分，不把修正后的预期统称为源首次执行前完成，也不补造未知时间。
 

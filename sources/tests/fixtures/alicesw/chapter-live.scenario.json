@@ -12,7 +12,7 @@
       "request": {
         "method": "get",
         "address": "https://www.alicesw.com/api/v1/books/47802/chapters?zh=[redacted]",
-        "fingerprint": "5bfa42335dcec0251e9486b09589c6293a3a0e44c5f46c0166425e751e2322ac"
+        "fingerprint": "a618323edf5de076c565b1978894de926ae7f71e6c4bb0e33eb02e0ee58e9ed2"
       },
       "charset": "utf-8",
       "capturedAt": "2026-12-01T15:11:48.124Z",

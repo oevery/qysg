@@ -142,8 +142,9 @@ export function checkContentExpectation(value: unknown, expected: ContentExpecta
   requireEvidence(typeof value === 'string', 'evidence.content')
   const readerLines = expected.oracle.method === 'reader-dom-lines' && expected.oracle.normalization === 'visible-reader-lines'
   requireEvidence(readerLines || contentNormalizations.includes(expected.oracle.normalization), 'evidence.normalization')
+  // 阅读页的可见正文不含 App 追加的章末动作。普通插图仍参与摘要。
   const visible = readerLines
-    ? value.replace(/[\u200B\u200C\u2063]/g, '')
+    ? value.replace(/\r\n<img src="data:image\/svg\+xml;base64,[\w+/]+=*,\{"js":"qysgAction\([^"\r\n]+\)"\}" \/>$/, '').replace(/[\u200B\u200C\u2063]/g, '')
     : value
   const semantic = readerLines || expected.oracle.normalization === 'trim-lines-preserve-whitespace'
     ? visible.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim()).join('\n').trim()

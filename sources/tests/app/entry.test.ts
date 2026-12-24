@@ -11,7 +11,7 @@ import { defineSource, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '../../../source-kit/src/app/bridge'
-import { SESSION_GET_SCRIPT } from '../../../source-kit/src/app/native'
+import { NATIVE_IDENTITY_SCRIPT, SESSION_GET_SCRIPT } from '../../../source-kit/src/app/native'
 import { replayTransport } from '../../../source-kit/src/node/run'
 import { runNode } from '../../../source-kit/tests/node/process'
 import { recommended } from '../seeds/alicesw'
@@ -140,7 +140,7 @@ function loadPage(
         .every(key => typeof scope[key] === 'function'))
     }
     if (name === 'webview' && load) {
-      if (String(args[1]).startsWith(SESSION_GET_SCRIPT))
+      if (String(args[1]).startsWith(SESSION_GET_SCRIPT) || String(args[1]).startsWith(NATIVE_IDENTITY_SCRIPT))
         return null
       return load({
         headers: JSON.parse(String(args[4])),
@@ -335,28 +335,26 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   it('alicesw 只读取当前章，缓存章末按钮和简介各自只加载对应评论', async () => {
     const site = 'https://www.alicesw.com'
     const page = loadPage('alicesw')
-    const document = page.scope.document
-    page.callHandler.mockImplementation(async (handler, url, script) => {
+    page.callHandler.mockImplementation(async (handler, method) => {
       if (handler === 'getWidth')
         return 820
-      if (handler === 'webview') {
-        return runInNewContext(String(script), {
-          location: new URL(String(url)),
-          document,
-          getComputedStyle: document.defaultView.getComputedStyle.bind(document.defaultView),
-        })
+      if (handler !== 'http')
+        return null
+      if (method === 'post') {
+        return response(JSON.stringify({
+          data: { token: 'test' },
+        }))
       }
-      return null
+      return response(JSON.stringify({
+        data: {
+          chapter: { chapter_no: 52384192, title: '第二章', comment_count: 2 },
+          can_read: true,
+          content: '<p>目\u200B标</p><p><img src="/a.jpg"></p><p>下段</p>',
+        },
+      }))
     })
-    document.head.innerHTML = '<style>.ad { display: none } .noise { visibility: hidden }</style>'
-    document.body.innerHTML = `<section data-chapter-id="1"><article data-reader-part="text">上一章</article></section>
-      <section data-chapter-id="52384192"><h2>第二章</h2><article data-reader-part="text">
-        <p>目\u200B标<span class="noise">干扰</span></p><p class="ad">广告</p>
-        <p><img src="/a.jpg"></p><p>下段</p></article>
-      <aside>作者的话</aside><button aria-label="评论，2 条"></button></section>`
     const url = `${site}/read/52384192`
     const content = await page.scope.content(url, `${site}/books/766346?private=1`)
-    expect(content).not.toMatch(/广告|干扰|上一章/)
     const [, svg, options] = content.match(/^目标\r\n\r\n<img src="https:\/\/www\.alicesw\.homes\/a\.jpg" \/>\r\n\r\n下段\r\n<img src="data:image\/svg\+xml;base64,([^,]+),(\{.*\})" \/>$/)
     expect(atob(svg)).toContain('viewBox="0 0 820 46"')
     expect(atob(svg)).toContain(' 2</text>')
@@ -382,7 +380,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         '47802',
       ],
     ]) {
-      const fresh = loadPage('alicesw')
+      const fresh = loadPage('alicesw', () => response(JSON.stringify({
+        data: {
+          comments: [
+            { comment_no: 1, content: '评论正文' },
+          ],
+        },
+      })))
       await runInContext(script, fresh.context)
       expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
       const sheet = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
@@ -392,20 +396,13 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         expect.stringContaining(name),
         label,
       ])
-      const panel = new Window({ url: site })
+      const panel = new Window({ url: recommended })
       pages.push(panel)
       const html = String(sheet[2])
       Object.assign(panel, {
         flutter_inappwebview: { callHandler: fresh.callHandler },
       })
       panel.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
-      const fetch = vi.fn(async (_url: URL) => Response.json({
-        data: {
-          comments: [
-            { comment_no: 1, content: '评论正文' },
-          ],
-        },
-      }))
       runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], {
         document: panel.document,
         setTimeout,
@@ -413,21 +410,20 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         window: panel,
         location: panel.location,
         URL,
-        fetch,
+        URLSearchParams,
       })
       await vi.waitFor(() => expect(panel.document.querySelector('article p')?.textContent).toBe('评论正文'))
       expect(panel.document.querySelector('nav button')).toBeNull()
-      expect(fetch).toHaveBeenCalledTimes(1)
-      const { searchParams } = fetch.mock.calls[0][0]
+      const requests = fresh.callHandler.mock.calls.filter(([name]) => name === 'http')
+      expect(requests).toHaveLength(1)
+      const { searchParams, origin } = new URL(String(requests[0][2]))
+      expect(origin).toBe(recommended)
       expect(searchParams.get('target_type')).toBe(kind)
       expect(searchParams.get('target_id')).toBe(id)
     }
 
     expect(await page.scope.content(`${site}/read/24248122`)).toBe('')
-    expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('content.article'))
-    expect(page.callHandler.mock.calls.some(([name]) => name === 'showToast')).toBe(false)
-    document.body.innerHTML = '<section><div><header><h2 data-zh-skip>第一章</h2></header><article>首屏正文</article></div></section>'
-    expect(await page.scope.content(`${site}/read/24248122`)).toBe('首屏正文')
+    expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('chapter.number'))
   })
 
   it('爱丽丝三个入口直开完整页面，菜单只携带对应标签', async () => {
@@ -468,124 +464,168 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为01 大陆推荐地址，请点右上角刷新列表')
   })
 
-  it('alicesw 身份和目录使用同源会话，搜索匿名，令牌过期后登录失效', async () => {
-    const origin = recommended
-    const events: { channel: string, method: string, path: string, headers: Record<string, string> }[] = []
-    const asyncRequests: string[] = []
-    let token = 'test-session'
+  it('并发取票的发起者和首个等待者超时后，仍在等待的章节合并补取一次', async () => {
     const page = loadPage('alicesw')
-    page.callHandler.mockImplementation(async (handler, ...args) => {
-      if (handler === 'http') {
-        const method = String(args[0])
-        const path = new URL(String(args[1])).pathname
-        const headers = JSON.parse(String(args[3])) as Record<string, string>
-        events.push({
-          channel: 'http',
-          method,
-          path,
-          headers,
-        })
-        if (path === '/api/v1/search/books') {
-          return response(JSON.stringify({
-            data: { items: [] },
-          }))
-        }
-        return response('{}', 404)
-      }
-      if (handler !== 'webview')
+    const first = Promise.withResolvers<ReturnType<typeof response>>()
+    const deadlines: (() => void)[] = []
+    page.scope.setTimeout = (callback: () => void) => deadlines.push(callback)
+    page.scope.clearTimeout = () => {}
+    let tickets = 0
+    page.callHandler.mockImplementation(async (handler, method) => {
+      if (handler !== 'http')
         return null
-      expect(args[0]).toBe(`${origin}/robots.txt`)
-      expect(String(args[1]).startsWith(SESSION_GET_SCRIPT)).toBe(true)
-      expect(runInNewContext(String(args[1]), {
-        location: { origin: 'https://other.example' },
-      })).toBe('')
-      return runInNewContext(String(args[1]), {
-        document: page.scope.document,
-        location: { origin },
-        localStorage: {
-          getItem: (key: string) => key === 'access_token'
-            ? token
-            : null,
-        },
-        XMLHttpRequest: class {
-          path = ''
-          status = 200
-          responseText = ''
-          headers: Record<string, string> = {}
-          open(method: string, url: string, isAsync?: boolean) {
-            this.path = new URL(url).pathname
-            expect(method).toBe('GET')
-            if (isAsync !== false)
-              asyncRequests.push(this.path)
-          }
+      if (method === 'post' && ++tickets === 1)
+        return first.promise
+      return method === 'post'
+        ? response('{"data":{"token":"replacement"}}')
+        : response('{"data":{"can_read":true,"content":"正文"}}')
+    })
+    const read = (id: number) => page.scope.content(`https://www.alicesw.com/read/${id}`)
+    const owner = read(1)
+    await vi.waitFor(() => expect(tickets).toBe(1))
+    const expired = read(2)
+    const others = [
+      read(3),
+      read(4),
+    ]
+    await new Promise(resolve => setImmediate(resolve))
+    deadlines[0]()
+    deadlines[1]()
+    expect(await owner).toBe('')
+    expect(await expired).toBe('')
+    first.resolve(response('{"data":{"token":"late"}}'))
+    for (const chapter of await Promise.all(others))
+      expect(chapter).toMatch(/^正文\r\n<img /)
+    expect(tickets).toBe(2)
+  })
 
-          setRequestHeader(key: string, value: string) {
-            this.headers[key.toLowerCase()] = value
-          }
+  it('登录检查与预读共享身份和票据，重复拒绝的令牌短期回退游客，缺屏宽仍可打开章评', async () => {
+    const page = loadPage('alicesw')
+    const identity = Promise.withResolvers<string>()
+    let loads = 0
+    let tickets = 0
+    let reject = false
+    const auth: boolean[] = []
+    page.callHandler.mockImplementation(async (handler, ...args) => {
+      if (handler === 'webview') {
+        loads++
+        return identity.promise
+      }
+      if (handler !== 'http')
+        return null
+      if (args[0] === 'post') {
+        tickets++
+        return response('{"data":{"token":"ticket"}}')
+      }
+      if (String(args[1]).includes('/users/me'))
+        return response('{"data":{"id":1}}')
+      const signed = !!JSON.parse(String(args[3])).authorization
+      auth.push(signed)
+      return signed && reject
+        ? response('{}', 401)
+        : response('{"data":{"can_read":true,"content":"正文"}}')
+    })
+    const read = (id: number) => page.scope.content(`https://www.alicesw.com/read/${id}`)
+    const first = read(1)
+    await vi.waitFor(() => expect(loads).toBe(1))
+    const login = page.scope.login()
+    identity.resolve(JSON.stringify({ token: 'test', expiresAt: Date.now() + 120000 }))
+    expect(await login).toBe(true)
+    expect(await first).toContain('qysgAction')
+    expect(loads).toBe(1)
+    reject = true
+    expect(await read(2)).toContain('qysgAction')
+    expect(await read(3)).toContain('qysgAction')
+    expect(auth).toEqual([true, true, false, false])
+    expect(loads).toBe(2)
+    expect(tickets).toBe(1)
+    await page.scope.getloginurl()
+    reject = false
+    expect(await read(4)).toContain('qysgAction')
+    expect(auth.at(-1)).toBe(true)
+    expect(loads).toBe(3)
+    expect(tickets).toBe(2)
+  })
 
-          send() {
-            events.push({
-              channel: 'webview',
-              method: 'GET',
-              path: this.path,
-              headers: this.headers,
-            })
-            if (token === 'expired') {
-              this.status = 401
-              return
-            }
-            switch (this.path) {
-              case '/api/v1/users/me':
-                this.responseText = JSON.stringify({
-                  data: { id: 7 },
-                })
-                break
-              case '/api/v1/books/17/chapters':
-                this.responseText = JSON.stringify({
-                  data: [
-                    {
-                      chapter_no: 22,
-                      title: '已解锁',
-                      is_free: false,
-                      is_unlocked: true,
-                    },
-                    {
-                      chapter_no: 23,
-                      title: '免费章',
-                      is_free: true,
-                      is_unlocked: false,
-                    },
-                  ],
-                })
-                break
-              default:
-                this.status = 404
-            }
-          }
-        },
-      })
+  it('同源身份只读一次，目录并发 401 合并恢复，匿名搜索不带凭据', async () => {
+    const page = loadPage('alicesw')
+    const origin = recommended
+    let token = 'old'
+    let loads = 0
+    const headers: string[] = []
+    page.callHandler.mockImplementation(async (handler, ...args) => {
+      if (handler === 'webview') {
+        loads++
+        expect(args[0]).toBe(`${origin}/`)
+        const script = String(args[1])
+        expect(runInNewContext(script, {
+          location: new URL('https://other.example'),
+        })).toBe('')
+        return runInNewContext(script, {
+          location: { origin },
+          localStorage: {
+            getItem: () => token,
+          },
+        })
+      }
+      if (handler !== 'http')
+        return null
+      const path = new URL(String(args[1])).pathname
+      const { authorization } = JSON.parse(String(args[3]))
+      if (path.endsWith('/search/books')) {
+        expect(authorization).toBeUndefined()
+        return response('{"data":{"items":[]}}')
+      }
+      expect(args[4]).toBe(false)
+      headers.push(authorization)
+      if (authorization
+        ? authorization !== `Bearer ${token}`
+        : path.endsWith('/users/me')) {
+        return response('{}', 401)
+      }
+      if (path.endsWith('/users/me'))
+        return response('{"data":{"id":7}}')
+      return response(JSON.stringify({
+        data: [
+          {
+            chapter_no: 22,
+            title: '已购',
+            is_free: false,
+            is_unlocked: true,
+          },
+          {
+            chapter_no: 23,
+            title: '免费',
+            is_free: true,
+            is_unlocked: false,
+          },
+        ],
+      }))
     })
     expect(await page.scope.getloginurl()).toBe(`${recommended}/login?redirect=%2F`)
     expect(await page.scope.login()).toBe(true)
-    const [paid, free] = JSON.parse(await page.scope.chapter('https://www.alicesw.com/api/v1/books/17/chapters'))
-    expect(paid.isPay).toBe(true)
-    expect(free.isPay).toBe(false)
-    await page.scope.search('明月', 1)
-    token = 'expired'
+    token = 'new'
+    const chapters = (id: number) => page.scope.chapter(`https://www.alicesw.com/api/v1/books/${id}/chapters`)
+    for (const value of await Promise.all([
+      chapters(17),
+      chapters(18),
+    ])) {
+      const [paid, free] = JSON.parse(value)
+      expect(paid.isPay).toBe(true)
+      expect(free.isPay).toBe(false)
+    }
+    expect(loads).toBe(2)
+    expect(headers).toContain('Bearer old')
+    expect(headers.filter(value => value === 'Bearer new')).toHaveLength(2)
+    expect(await page.scope.search('明月', 1)).toBe('[]')
+    token = ''
     expect(await page.scope.login()).toBe(false)
-    expect(asyncRequests, 'WebView 会话请求必须使用同步 XHR').toEqual([])
-    expect(events.map(({ channel, method, path }) => `${channel} ${method} ${path}`)).toEqual([
-      'webview GET /api/v1/users/me',
-      'webview GET /api/v1/books/17/chapters',
-      'http get /api/v1/search/books',
-      'webview GET /api/v1/users/me',
-    ])
-    expect(events[1].headers.authorization).toBe('Bearer test-session')
-    const search = events.find(event => event.path === '/api/v1/search/books')!
-    expect(search.headers.authorization).toBeUndefined()
-    const guest = loadPage('alicesw', () => response('{}', 401))
-    expect(await guest.scope.login()).toBe(false)
-    expect(guest.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
+    expect(headers.at(-1)).toBe('Bearer new')
+    expect(loads).toBe(3)
+    expect(JSON.parse(await chapters(19))).toHaveLength(2)
+    expect(headers.at(-1)).toBeUndefined()
+    expect(loads).toBe(3)
+    expect(page.callHandler.mock.calls.some(([name]) => name === 'log')).toBe(false)
   })
 
   it.each(['sort/1_1/', 'top/dayvisit_1/'])('po18x %s 实际 HTML 区分无效发现页与有效空列表', async (path) => {

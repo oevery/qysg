@@ -4,6 +4,7 @@ import type { RunOptions, RunResult, Scenario } from './run.ts'
 import { deepStrictEqual } from 'node:assert'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
-import { SESSION_GET_SCRIPT, SESSION_POST_SCRIPT } from '../app/native.ts'
+import { NATIVE_IDENTITY_SCRIPT, SESSION_GET_SCRIPT, SESSION_POST_SCRIPT } from '../app/native.ts'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { percentEncodeGBK } from '../core/encoding.ts'
 import { SourceError } from '../core/errors.ts'
@@ -132,6 +133,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       ? replayTransport(scenario, options.defaultUA)
       : undefined
     const cache = new Map(Object.entries(scenario?.initialCache ?? {}))
+    const nativeToken = randomUUID()
     let operationDeadline = Infinity
     let ready = false
     const errors: unknown[] = []
@@ -179,6 +181,14 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
         if (name === 'log')
           errors.push(args[0])
         if (name === 'webview' && replay && !finished) {
+          if (args[1]?.startsWith(NATIVE_IDENTITY_SCRIPT)) {
+            return runInContext(args[1], createContext({
+              location: new URL(args[0]),
+              localStorage: {
+                getItem: () => nativeToken,
+              },
+            }))
+          }
           if (args[1]?.startsWith(SESSION_GET_SCRIPT))
             return null
           if (args[1]?.startsWith(SESSION_POST_SCRIPT))
@@ -196,9 +206,13 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
         if (name === 'http') {
           if (!replay || finished)
             throw new Error('未提供 App 回放场景')
+          const headers = JSON.parse(args[3])
+          // 会话身份由回放环境提供，场景只匹配书源声明的业务头。
+          if (headers.authorization === `Bearer ${nativeToken}`)
+            delete headers.authorization
           return replay.request(args[0], args[1], {
             body: args[2],
-            headers: JSON.parse(args[3]),
+            headers,
             followRedirects: args[4],
           })
         }

@@ -169,6 +169,8 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           const page = new URL(session.page, origin)
           if (page.protocol !== 'https:' || page.origin !== origin || new URL(target).origin !== origin)
             throw new SourceError('operation', { ...context, field: 'session.origin' })
+          if (session.transport === 'native')
+            transport.followRedirects = false
           if (transport.headers)
             delete transport.headers.authorization
           return checkedRequest(async () => {
@@ -181,7 +183,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
               throw new SourceError('unsupported', { ...context, field: 'session.required' })
             services.check?.()
             const { headers } = transport
-            if (session.origin && headers && Object.keys(headers).length)
+            if (session.transport === 'native' || (session.origin && headers && Object.keys(headers).length))
               return services.transport.request('get', target, { headers, followRedirects: false })
             return services.transport.request('get', target, headers
               ? { headers }
@@ -234,6 +236,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
               : context
             throw new SourceError(code, {
               ...(origin ?? { sourceId: source.id, operation }),
+              ...(code === 'http' && response && { statusCode: response.statusCode }),
               field,
             })
           }

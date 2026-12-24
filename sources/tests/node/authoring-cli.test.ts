@@ -682,12 +682,12 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
-  it('会话客户端 POST 在 Node 与 HTML 回放相同的表单和业务头', () => {
+  it.each(['webview', 'native'])('%s 会话客户端 POST 在 Node 与 HTML 回放相同的表单和业务头', (transport) => {
     const { project, verify } = contentSandbox(`async getContent(ctx) {
       const api = ctx.http.create({
         baseUrl: 'https://example.com/api/',
         headers: { 'X-Test': 'yes' },
-        session: { page: '/', tokenKey: 'test' },
+        session: { page: '/', tokenKey: 'test', transport: '${transport}' },
       })
       return (await api("/read?raw=%20'x'", { method: 'POST', form: { q: '我的' }, formEncoding: 'gbk' })).text
     }`)
@@ -697,6 +697,7 @@ for (const file of files) { it(file.split('/').pop(), async () => {
       exchange('post', 'https://example.com/api/read?raw=%20\'x\'', '独立确认的正文。', {
         headers: { 'X-Test': 'yes' },
         body: 'q=%CE%D2%B5%C4',
+        followRedirects: transport !== 'native',
         contentType: 'application/x-www-form-urlencoded',
       }),
     ]

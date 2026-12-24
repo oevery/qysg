@@ -118,8 +118,19 @@ export class FlutterJSBridge {
     }
   }
 
+  private widthRequest?: { until: number, pending: Promise<unknown> }
+
   async screenWidth() {
-    const width = Number(await callNative('getWidth').catch(() => undefined))
+    // 只合并并发预读，旋转或调整窗口后重新测量。
+    const now = Date.now()
+    if (!this.widthRequest || this.widthRequest.until <= now) {
+      const pending = callNative('getWidth').catch(() => undefined)
+      this.widthRequest = { until: now + operationMs, pending }
+    }
+    const request = this.widthRequest
+    const width = Number(await request.pending)
+    if (this.widthRequest === request)
+      this.widthRequest = undefined
     return Number.isFinite(width) && width > 0
       ? width
       : undefined

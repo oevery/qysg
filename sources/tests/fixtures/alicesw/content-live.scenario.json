@@ -2,9 +2,6 @@
   "version": 1,
   "sourceId": "alicesw",
   "operation": "content",
-  "initialCache": {
-    "访问线路": "02 海外永久地址"
-  },
   "args": [
     "https://www.alicesw.com/read/71323298"
   ],
@@ -13,34 +10,59 @@
     "version": 1,
     "materials": [
       {
-        "file": "content-live-reader.html",
-        "kind": "dom",
+        "file": "reader-ticket.json",
+        "kind": "response",
         "provenance": "recorded",
-        "sha256": "fa6640415c8b175f007f896252012df6d42037a7594c9be394120e836a506deb"
+        "sha256": "eafd1e15b73786a69bcf7680f20ccd996f76ad0bdeb304cbf31a3cf8047832f1"
+      },
+      {
+        "file": "content-live-response.json",
+        "kind": "response",
+        "provenance": "recorded",
+        "sha256": "a1ca71d488b8ab21d3e0932da7d5e64cd4eca8daf92a6e7b1826708688680ec0"
       }
     ],
     "transformations": [
-      "Chrome 渲染后仅保留当前章 section 标识和完整正文 article。状态码为场景占位，未记录网络响应。"
+      "推荐线路公开章节，取票响应替换为无效示例值。保留授权结果和章节标识，正文在原客户端解码后按明文分支保存。阅读页独立预期保持原有图文顺序和摘要。"
     ]
   },
   "exchanges": [
     {
       "request": {
-        "method": "webview",
-        "address": "https://www.alicesw.com/read/71323298",
-        "fingerprint": "24a0029a3a162321264eb9f50b498f019ce689abb46e5f4c7807f2c4f2d7fa22"
+        "method": "post",
+        "address": "https://www.alicesw.homes/api/v1/reader/ticket",
+        "fingerprint": "3a8edfe900fcea27b73f70ddc1fafb47146fb0b6fe13ebb0c3584362ad20402a",
+        "dynamicBody": true
       },
       "response": {
-        "method": "webview",
+        "method": "post",
         "body": "",
         "statusCode": 200,
         "statusMessage": "",
         "headers": {},
-        "file": "content-live-reader.html",
+        "file": "reader-ticket.json",
         "fileEncoding": "utf-8"
       },
       "charset": "utf-8",
-      "capturedAt": "2026-12-22T07:59:21.977Z"
+      "capturedAt": "2026-12-24T01:49:44.189Z"
+    },
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.alicesw.homes/api/v1/chapters/71323298?zh=[redacted]",
+        "fingerprint": "c8b5fe23a628e3bddcea90bcfd53a5c671784f73bf6ec65d6fa7cdc00fa97ce2"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "content-live-response.json",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-24T01:49:44.788Z"
     }
   ]
 }
