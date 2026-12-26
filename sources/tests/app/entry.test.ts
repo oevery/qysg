@@ -177,14 +177,14 @@ function loadPage(
 describe('正式 HTML 与真实桥接的运行时边界', () => {
   it('正式构建在临时目录输出完整索引，默认 dist 内容和修改状态保持不变', () => {
     expect(distFingerprint()).toBe(distBefore)
-    const ids = ['69xku', 'alicesw', 'fqsk', 'po18x']
+    const ids = ['alicesw', 'fqsk', 'po18x', 'yaoluku']
     expect(readdirSync(join(outputDir, 'html')).sort()).toEqual(ids.map(id => `${id}.html`))
     expect(readdirSync(join(outputDir, 'json')).sort()).toEqual([
-      '69xku.json',
       'alicesw.json',
       'all.json',
       'fqsk.json',
       'po18x.json',
+      'yaoluku.json',
     ])
     const all: { html: string }[] = JSON.parse(readFileSync(join(outputDir, 'json', 'all.json'), 'utf8'))
     expect(all).toHaveLength(4)
@@ -211,7 +211,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(target).toEqual({})
   })
 
-  it.each(['fqsk', 'alicesw', '69xku', 'po18x'])('%s 在完整入口安装后才通知原生', async (id) => {
+  it.each(['fqsk', 'alicesw', 'yaoluku', 'po18x'])('%s 在完整入口安装后才通知原生', async (id) => {
     const page = loadPage(id)
     expect(page.availableAtReady).toEqual([true])
     expect(await page.scope.gethelp()).toContain(id === 'po18x'
@@ -230,14 +230,12 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
   it.each([
     ['alicesw', 'https://www.alicesw.com/api/v1/books/47802', '明月传'],
-    ['69xku', 'https://www.69xku.com/book/3571/', '我有墙头千千万'],
+    ['yaoluku', 'https://www.yaoluku.com/book/3571/', '我有墙头千千万'],
     ['po18x', 'https://www.po18dd.com/info/75125.html', '赌 （校园，1V1）'],
   ])('%s 迁移后详情通过实际 HTML，失败保持 App 兜底及诊断', async (id, url, name) => {
     const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
       ? 'info-live-response-2.json'
-      : id === 'po18x'
-        ? 'info-live-response-1.html'
-        : 'info.html'}`, import.meta.url), 'utf8')
+      : 'info-live-response-1.html'}`, import.meta.url), 'utf8')
     const success = loadPage(id, () => response(fixture))
     expect(JSON.parse(await success.scope.info(url)).name).toBe(name)
     expect(success.scope.http).toBeUndefined()
@@ -259,14 +257,12 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
   it.each([
     ['alicesw', `${recommended}/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans`, ''],
-    ['69xku', 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
+    ['yaoluku', 'https://www.yaoluku.com/search/', 'searchkey=A%26B%2BC%23D&searchtype=all'],
     ['po18x', 'https://www.po18dd.com/modules/article/search.php', 'searchtype=articlename&searchkey=A%26B%2BC%23D'],
   ])('%s 实际 HTML 的特殊关键词请求没有截断', async (id, url, body) => {
     const fixture = readFileSync(new URL(`../fixtures/${id}/${id === 'alicesw'
       ? 'search-live-response-1.json'
-      : id === 'po18x'
-        ? 'search-live-response-1.html'
-        : 'search.html'}`, import.meta.url), 'utf8')
+      : 'search-live-response-1.html'}`, import.meta.url), 'utf8')
     const page = loadPage(id, () => response(id === 'po18x'
       ? fixture.replace('>我的</b>', '>A&amp;B+C#D</b>')
       : fixture))
@@ -433,6 +429,11 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       undefined,
     ],
     [
+      'yaoluku',
+      ['精选', '找书'],
+      1,
+    ],
+    [
       'fqsk',
       ['找书', '作品榜'],
       1,
@@ -462,7 +463,10 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       }
       else {
         expect(root.dataset.page).toBe('discover')
-        expect(JSON.parse(root.dataset.input)).toEqual({ tab: ['browse', 'books', 'authors'][index] })
+        const tabs = id === 'yaoluku'
+          ? ['featured', 'browse']
+          : ['browse', 'books', 'authors']
+        expect(JSON.parse(root.dataset.input)).toEqual({ tab: tabs[index] })
       }
       expect(doc.querySelector('script')?.textContent).toBeTruthy()
     }
@@ -811,7 +815,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it.each([
-    ...['fqsk', '69xku', 'po18x', 'alicesw'].flatMap(id => recordedCases(id)),
+    ...['fqsk', 'yaoluku', 'po18x', 'alicesw'].flatMap(id => recordedCases(id)),
     ...recordedCases('po18x', 'legacy'),
   ])('$scenario.sourceId/$name：真实场景经正式 HTML 核对独立事实', async (input) => {
     const { scenario } = input

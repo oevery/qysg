@@ -11,12 +11,12 @@ import { createRuntime, replaySource, runSource } from '@oevery/qysg-source-kit/
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identifyRequest, runOperation, summarizeRun } from '../../../source-kit/src/node/run'
 import { loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
-import xku from '../../src/69xku'
 import alice from '../../src/alicesw'
 import fqsk from '../../src/fqsk'
+import yaoluku from '../../src/yaoluku'
 import po from '../fixtures/po18x/legacy/src/po18x'
 import { recommended } from '../seeds/alicesw'
-import { exchange, fixture, legacyScenario } from '../sources/scenarios'
+import { exchange, fixture } from '../sources/scenarios'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -107,7 +107,7 @@ describe('操作执行、匹配和诊断', () => {
     expect(JSON.stringify(summarizeRun(profiled))).not.toMatch(/secret|保留|排除|example\.com/)
   })
 
-  it.each([alice, xku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
+  it.each([alice, yaoluku, po, fqsk])('$id 本地录制边界与请求回放的详情语义一致', async (source) => {
     const file = new URL(`../fixtures/${source === po
       ? 'po18x/legacy'
       : source.id}/info.scenario.json`, import.meta.url)
@@ -131,13 +131,15 @@ describe('操作执行、匹配和诊断', () => {
 
   it.each([
     [alice, `${recommended}/api/v1/search/books?q=A%26B%2BC%23D&sort=relevance&page=1&page_size=12&zh=hans`, undefined],
-    [xku, 'https://www.69xku.com/search/', 'searchkey=A%26B%2BC%23D&action=login&submit='],
+    [yaoluku, 'https://www.yaoluku.com/search/', 'searchkey=A%26B%2BC%23D&searchtype=all'],
     [po, 'https://wap.po18x.vip/s.php', 's=A%26B%2BC%23D&type=articlename'],
     [fqsk, 'https://aabook.xyz/search.html?searchword=A%26B%2BC%23D&page=1', undefined],
   ] as const)('$id 搜索保留特殊关键词的实际 URL/body', async (source, expectedUrl, expectedBody) => {
     const request = vi.fn(async () => response(source.id === 'alicesw'
       ? readFileSync(new URL('../fixtures/alicesw/search-live-response-1.json', import.meta.url), 'utf8')
-      : fixture(source.id, 'search')))
+      : fixture(source.id, source.id === 'yaoluku'
+          ? 'search-live-response-1'
+          : 'search')))
     const result = await runOperation(source, 'search', ['A&B+C#D', 1], {
       transport: { request },
     })
@@ -156,7 +158,7 @@ describe('操作执行、匹配和诊断', () => {
     ['extra', 'unconsumed-request'],
     ['webview', 'transport-mismatch'],
   ] as const)('%s 不匹配必须失败且无网络回退', async (kind, reason) => {
-    const scenario = legacyScenario('69xku', 'search')
+    const scenario = loadScenario(fileURLToPath(new URL('../fixtures/yaoluku/search-live.scenario.json', import.meta.url)))
     if (kind === 'webview') {
       scenario.exchanges[0].request.method = 'webview'
     }
@@ -170,21 +172,21 @@ describe('操作执行、匹配和诊断', () => {
       scenario.exchanges[0].request = identifyRequest(kind === 'method'
         ? 'get'
         : 'post', kind === 'url'
-        ? 'https://www.69xku.com/wrong/'
-        : 'https://www.69xku.com/search/', {
+        ? 'https://www.yaoluku.com/wrong/'
+        : 'https://www.yaoluku.com/search/', {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: kind === 'body'
           ? 'wrong'
-          : 'searchkey=%E6%88%91%E7%9A%84&action=login&submit=',
+          : `searchkey=${encodeURIComponent('我有墙头千千万')}&searchtype=all`,
       })
     }
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const result = await runOperation(xku, 'search', scenario.args, { scenario })
+    const result = await runOperation(yaoluku, 'search', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.diagnostic).toMatchObject({
       code: 'mismatch',
-      sourceId: '69xku',
+      sourceId: 'yaoluku',
       operation: 'search',
       requestId: expect.any(Number),
       reason,
@@ -263,7 +265,7 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it('手写操作与 CLI 使用相同的具名参数校验', async () => {
-    const result = runSource(xku, 'search', { keyword: '书', page: 0 })
+    const result = runSource(yaoluku, 'search', { keyword: '书', page: 0 })
     await expect(result).rejects.toMatchObject({ field: 'operation.input.page' })
   })
 

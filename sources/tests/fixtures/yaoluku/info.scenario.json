@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "sourceId": "yaoluku",
+  "operation": "info",
+  "args": [
+    "https://www.yaoluku.com/book/3571/"
+  ],
+  "provenance": "synthetic",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.yaoluku.com/book/3571/",
+        "fingerprint": "6f267b28c49dc81fd004ddb10d62bd02b4c17140c4160e3d71f954b0c4868158"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "info-live-response-1.html",
+        "fileEncoding": "utf-8"
+      },
+      "charset": null,
+      "capturedAt": null
+    }
+  ],
+  "note": "复用要撸小说详情样本，合成单次成功响应供本地录制与回放对照。"
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "sourceId": "yaoluku",
+  "operation": "content",
+  "args": [
+    "https://www.yaoluku.com/book/3571/599078.html"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.yaoluku.com/book/3571/599078.html",
+        "fingerprint": "5bacf551e0c6a7f2b4041476228727d70f7e95c6437027e6e3e0e52bd59d4f55"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "content-live-response-1.html",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-26T15:04:21.904Z"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "content-live-response-1.html",
+        "sha256": "c6b27fe7f7ac7deb4578c829816577e4c458b4f7677d5dd9c7055086a31c2e10",
+        "kind": "response",
+        "provenance": "recorded",
+        "origin": {
+          "file": "imports/yaoluku-1226/content.html",
+          "sha256": "330b875d08c7a4cf7b82ac6e229c3645da033ffc89d28dfcf377a85a54dd11ed"
+        }
+      }
+    ],
+    "transformations": [
+      "主站匿名 HTTP 成功响应，采集时间取落盘时间，保留请求指纹，省略会话和响应头，统一换行和行尾空白。",
+      "从站点编码块独立解码，在 Chrome 读取段落文本。"
+    ]
+  }
+}

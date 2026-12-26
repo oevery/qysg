@@ -27,6 +27,14 @@ if (window.preview.id === 'fqsk') {
     { label: '相关推荐', name: 'recommendations', input: '7' },
   ]
 }
+if (window.preview.id === 'yaoluku') {
+  window.preview.actions = [
+    { label: '精选', name: 'discover', input: 'featured' },
+    { label: '找书', name: 'discover', input: 'browse' },
+    { label: '穿越历史', name: 'category', input: '5' },
+    { label: '作者作品', name: 'author', input: '青山' },
+  ]
+}
 if (window.preview.id === 'po18x') {
   window.preview.actions = [
     { label: '找书', name: 'browse' },
@@ -41,6 +49,33 @@ window.offlineFetch = async (request, body) => {
     ? 'POST'
     : 'GET'
   window.recordCall(`${method} ${url.pathname}${decodeURI(url.search)}`)
+  if (window.preview.id === 'yaoluku') {
+    const list = (id, name) => `<div class="side_commend"><ul class="flex"><li>
+      <div class="img_span"><span>穿越 / 全本</span></div>
+      <a href="/book/${id}/"><h2>${name}</h2></a>
+      <a href="/author/青山/">青山</a><em class="orange">32万字</em>
+    </li></ul></div>`
+    const row = (id, name) => `<li><a href="/book/${id}/">${name}</a><a href="/author/青山/">青山</a></li>`
+    if (url.pathname === '/') {
+      return new Response(`${list(7, '云海来信')}
+        <aside><ul class="popular">${row(8, '山中来信')}</ul></aside>
+        <div class="sortvisit"><a href="/sort/5/1/">穿越历史</a><ul>${row(9, '江上月')}</ul></div>
+        <div class="lastupdate"><ul>${row(10, '明月照远山')}</ul></div>
+        <aside><ul class="popular">${row(11, '新雨')}</ul></aside>`)
+    }
+    if (url.pathname.startsWith('/author/') || url.pathname === '/search/') {
+      return new Response(`<div class="side_commend"><ul class="flex"><li class="searchresult">
+        <a href="/book/8/"><h3>山中来信</h3></a>
+        <p><i class="fa-user-circle-o"></i>青山<span class="s_gray">32 万字</span></p>
+      </li></ul></div>`)
+    }
+    if (url.pathname.includes('/sort/')) {
+      const second = url.pathname.endsWith('/2/')
+      return new Response(second
+        ? `${list(9, '江上月')}<div id="pagelink"><strong>2</strong></div>`
+        : `${list(7, '云海来信')}<div id="pagelink"><strong>1</strong><a href="/sort/2/">2</a></div>`)
+    }
+  }
   if (window.preview.id === 'fqsk') {
     if (url.pathname === '/book-7.html') {
       return new Response(`<h1 class="book_name">云海来信</h1><div class="book_title"><p class="author">作者：青山</p></div>

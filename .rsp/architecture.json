@@ -34,7 +34,7 @@
       "id": "sources",
       "parent": "qysg",
       "title": "sources · 示例项目",
-      "description": "sources/src：alicesw、69xku、po18x、fqsk 通过显式上下文实现站点操作。alicesw、po18x 和 fqsk 组合浏览组件并负责站点参数和筛选联动。三者共用 shared/discovery.ts 的发现页直开入口，alicesw 与 fqsk 共用 shared/routes.ts 的线路设置。"
+      "description": "sources/src：alicesw、yaoluku、po18x、fqsk 通过显式上下文实现站点操作。四个书源组合浏览组件并负责站点参数和筛选联动，共用 shared/discovery.ts 的发现页直开入口，alicesw 与 fqsk 共用 shared/routes.ts 的线路设置。"
     },
     {
       "id": "app",

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sourceId": "yaoluku",
+  "operation": "content",
+  "semanticLength": 1663,
+  "semanticSha256": "81bda2f3fcc9d1cb66e9ac654bc0260acb8fe0038a9178518a16b3628c67bf79",
+  "paragraphCount": 40,
+  "oracle": {
+    "method": "reader-dom-lines",
+    "observedAt": "2026-12-26T15:09:18.373Z",
+    "normalization": "visible-reader-lines"
+  },
+  "responseSha256": {
+    "content-live-response-1.html": "c6b27fe7f7ac7deb4578c829816577e4c458b4f7677d5dd9c7055086a31c2e10"
+  }
+}

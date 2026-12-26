@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "sourceId": "yaoluku",
+  "operation": "info",
+  "args": [
+    "https://www.yaoluku.com/book/3571/"
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.yaoluku.com/book/3571/",
+        "fingerprint": "6f267b28c49dc81fd004ddb10d62bd02b4c17140c4160e3d71f954b0c4868158"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "info-live-response-1.html",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-26T15:04:17.490Z"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "info-live-response-1.html",
+        "sha256": "ab8b85a0115fe4dd39b94385a1dcd2c8b246f9d35fb4324fa78a7d3e09308f9f",
+        "kind": "response",
+        "provenance": "recorded",
+        "origin": {
+          "file": "imports/yaoluku-1226/info.html",
+          "sha256": "45337146be5fac7f91f8c77da9c83c0cb8114fe1d193cf0a738c1cfc30101643"
+        }
+      }
+    ],
+    "transformations": [
+      "主站匿名 HTTP 成功响应，采集时间取落盘时间，保留请求指纹，省略会话和响应头，统一换行和行尾空白。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "a31134b55862ea86face20df30621ceb1fb613388c1e02c8b277e3ccbbc1905a"
+    }
+  }
+}

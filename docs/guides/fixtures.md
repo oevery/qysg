@@ -103,7 +103,7 @@ verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 
 
 | 源 | 正式真实场景 | 独立断言 |
 | --- | --- | --- |
-| 69xku、po18x、alicesw | 各自的 search-live、info-live、chapter-live、content-live、find-live | 搜索/发现首项书名与链接，详情书名与书籍/目录地址，完整有序目录链接及全部标题，正文摘要/字符数/段数 |
+| yaoluku、po18x、alicesw | 各自的 search-live、info-live、chapter-live、content-live、find-live | 搜索/发现首项书名与链接，详情书名与书籍/目录地址，完整有序目录链接及全部标题，正文摘要/字符数/段数 |
 | fqsk | content-live、content-live-462751 | 两个章节各自的两响应请求链及浏览器独立正文预期；其他操作仍为历史样本，不升级采集来源 |
 
 场景名对应同名 `.scenario.json`，正文另有 `.expected.json`；三源非正文的独立事实保存在 `live.observations.json`。[显式场景清单与事实检查](../../sources/tests/sources/recorded.ts)由四源测试和[正式 HTML 入口测试](../../sources/tests/app/entry.test.ts)共用，缺文件直接失败，不根据目录里剩余文件减少回归。超时、503、循环目录、错误编码、验证页等合成反例继续保留，测试失败契约，不冒充真实采集。

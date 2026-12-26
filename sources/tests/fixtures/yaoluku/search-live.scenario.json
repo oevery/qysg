@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "sourceId": "yaoluku",
+  "operation": "search",
+  "args": [
+    "我有墙头千千万",
+    1
+  ],
+  "provenance": "recorded",
+  "exchanges": [
+    {
+      "request": {
+        "method": "post",
+        "address": "https://www.yaoluku.com/search/",
+        "fingerprint": "8cb3151a69c88c4b54c17826d1936b424eacb97444c3de38f85288bc10ae523a"
+      },
+      "response": {
+        "method": "post",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "search-live-response-1.html",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": "2026-12-26T15:04:55.231Z"
+    }
+  ],
+  "evidence": {
+    "version": 1,
+    "materials": [
+      {
+        "file": "search-live-response-1.html",
+        "sha256": "2b63eaa5664bcb01ffb766537c4d2f276ebfe1cf25358ae9aa235ba7d0420181",
+        "kind": "response",
+        "provenance": "recorded",
+        "origin": {
+          "file": "imports/yaoluku-1226/search.html",
+          "sha256": "a57fe02c7115bab97b47e399ed5169653b9c0970d8875c7167a7e3325983d752"
+        }
+      }
+    ],
+    "transformations": [
+      "主站匿名 HTTP 成功响应，采集时间取落盘时间，保留请求指纹，省略会话和响应头，统一换行和行尾空白。"
+    ],
+    "observation": {
+      "file": "live.observations.json",
+      "sha256": "a31134b55862ea86face20df30621ceb1fb613388c1e02c8b277e3ccbbc1905a"
+    }
+  }
+}
