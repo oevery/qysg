@@ -129,7 +129,7 @@ describe('最小操作 CLI 的真实进程', { timeout: integrationTimeout }, ()
   it('具名操作缺少必填字段时非零退出并报告该字段', () => {
     const invalid = run(['run', 'fqsk', 'getBook', '{}'])
     expect(invalid.status).toBe(1)
-    expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input.bookUrl' })
+    expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input.bookUrl', reason: 'missing-argument' })
     expect(invalid.stderr).not.toBe('')
   })
 
@@ -141,7 +141,7 @@ describe('最小操作 CLI 的真实进程', { timeout: integrationTimeout }, ()
       '{"extra":true}',
     ])
     expect(invalid.status, invalid.stderr).toBe(1)
-    expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input' })
+    expect(invalid.json.diagnostic).toMatchObject({ code: 'operation', field: 'operation.input', reason: 'invalid-value' })
   })
 
   it('回放文件缺失时非零退出并报告文件定位', () => {

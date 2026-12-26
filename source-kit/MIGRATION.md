@@ -2,6 +2,13 @@
 
 按项目正在使用的接口选择章节。已发布的 0.1 项目先读 [0.2 迁移](#从-source-kit-01-迁移到-02)。跟随仓库开发版的项目只需核对用过的中间接口。
 
+## 开发版测试与命令行
+
+- 从 `@oevery/qysg-source-kit/testing` 导入 `runSource`。将 `runSource(source, 'content', [chapterId], options)` 改为 `runSource(source, 'getContent', { chapterId }, options)`。第三个参数固定为业务输入，第四个参数为可选的运行选项。无参操作使用 `runSource(source, 'getHelp', {}, options)`。操作名是联合类型时，先按名称分支再传入对应输入。已有场景直接调用 `replaySource(source, scenario)`。
+- `Operation` 使用作者操作名。原来标注场景操作的地方改用 `Scenario['operation']`。版本 1 场景和执行报告仍用 `content` 等协议名。可用 `RunResult<'getContent'>` 标注具名执行的结果。
+- 解析 `source help` 输出的脚本从 `commands.replay.usage` 读取用法，从 `commands.replay.required` 和 `commands.replay.options` 读取必填项和选项类型。也可以运行 `source replay --help` 直接取得该命令的帮助。使用 `source run` 保存录制时同时传入 `--record` 和 `--outdir`。
+- `verify` 输出中的 `runs[].file` 和 `checks[].scenario` 统一相对命令运行目录，可直接按路径关联。
+
 ## 开发版发现与 UI 变更
 
 ### 原生展示与发现
@@ -90,7 +97,7 @@ export default {
 - 根入口移除了 `ResolvedMeta`。项目共享配置使用 `SourceDefaults`，需要所有字段的书源元数据使用 `Required<SourceMeta>`。
 - `Book.coverUrl` 和 `Book.intro` 仍可传字符串。读取时先用 `typeof` 判断，遇到对象时分别读取 `coverUrl.url` 和 `intro.html`。
 - 自定义 `HttpTransport.request` 或编写测试替身时，从 `@oevery/qysg-source-kit/testing` 导入 `TransportOptions` 和 `TransportResponse`。传输层仍返回 `data` 和 `body`，运行时将它们转换为书源操作读取的 `text` 和 `bodyBase64`。
-- `createRuntime` 返回的运行时使用新操作名和具名输入，例如 `runtime.execute('getContent', { chapterId })`。回放版本 1 场景时，`runSource(source, 'content', [chapterId], options)` 仍使用原操作名和位置参数数组。
+- `createRuntime` 返回的运行时使用新操作名和具名输入，例如 `runtime.execute('getContent', { chapterId })`。测试调用的调整见[开发版测试与命令行](#开发版测试与命令行)。
 
 ### 回放和验证
 

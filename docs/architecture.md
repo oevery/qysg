@@ -64,9 +64,9 @@ sequenceDiagram
 
 ## Node 离线回放
 
-对应 [本地运行器](../source-kit/src/node/run.ts)。调用方先加载场景，再传给 `runSource`。运行器将版本 1 的操作名和位置参数映射为作者操作，回放 transport 使用内存里的场景响应。
+对应 [本地运行器](../source-kit/src/node/run.ts)。调用方先加载场景，再传给 `replaySource`。运行器将版本 1 的操作名和位置参数映射为作者操作，回放 transport 使用内存里的场景响应。
 
-`source replay` 直接从场景文件取得源和输入。`source run` 和单次录制先将作者操作名及具名输入转为版本 1 的参数。同一[配置加载器](../source-kit/src/node/config.ts)为构建与本地命令提供默认 UA。
+`source replay` 直接从场景文件取得源和输入。[命令定义](../source-kit/src/node/cli-options.ts)同时用于帮助和选项校验。测试 API `runSource`、`source run` 和录制通过[操作输入](../source-kit/src/node/operation-input.ts)将具名输入转为版本 1 的参数，交由 `runOperation` 执行。同一[配置加载器](../source-kit/src/node/config.ts)为构建与本地命令提供默认 UA。
 
 ```mermaid
 sequenceDiagram

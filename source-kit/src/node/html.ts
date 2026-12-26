@@ -7,6 +7,8 @@ import { OperationInputError } from './operation-input.ts'
 interface HtmlOptions {
   selector: string
   attr?: string
+  within?: string
+  limit?: number
   details?: boolean
   explain?: boolean
   content?: ExtractContentOptions
@@ -20,7 +22,20 @@ export async function inspectHtml(mode: 'query' | 'content', html: string, optio
   try {
     const page = parseHtml(html, dom.document as unknown as Document)
     if (mode === 'query') {
-      const items = page.findAll(options.selector)
+      let scope = page
+      if (options.within !== undefined) {
+        if (!options.within.trim())
+          throw new OperationInputError('html.within')
+        try {
+          scope = page.find(options.within)
+        }
+        catch {
+          throw new OperationInputError('html.within')
+        }
+        if (!scope.exists())
+          dom.document.querySelector(options.selector)
+      }
+      const items = scope.findAll(options.selector)
       const data: string[] | undefined = options.details
         ? []
         : undefined
@@ -31,13 +46,15 @@ export async function inspectHtml(mode: 'query' | 'content', html: string, optio
           : item.text()
         if (value)
           nonEmpty++
-        data?.push(value)
+        if (data && (options.limit === undefined || data.length < options.limit))
+          data.push(value)
       }
       return {
         version: 1,
         status: items.length ? 'success' : 'empty',
         count: items.length,
         nonEmpty,
+        ...(data && data.length < items.length && { truncated: true }),
         data,
       }
     }

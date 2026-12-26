@@ -58,6 +58,7 @@ export default defineSource({
 ```sh
 pnpm exec qysg html query tests/fixtures/demo/content.html --selector 'article p'
 pnpm exec qysg html content tests/fixtures/demo/content.html --selector article --explain
+pnpm exec qysg source inspect demo --scenarios
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 ```
 
@@ -69,7 +70,7 @@ pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 | 原生展示与设置 | `@oevery/qysg-source-kit` | `action`、`bookIntro`、`chapterTag`、`openSettings` |
 | Preact 页面 | `@oevery/qysg-source-kit/ui` | `BrowsePage`、`CommunityPage`、`SettingsPage`、`useSource` |
 | Vite 开发 | `@oevery/qysg-source-kit/vite` | `qysg()`、`previewSources(root)` |
-| 离线测试 | `@oevery/qysg-source-kit/testing` | `createRuntime`、`runSource` |
+| 离线测试 | `@oevery/qysg-source-kit/testing` | `replaySource`、`runSource`、`createRuntime` |
 
 ## 浏览页与独立页面
 

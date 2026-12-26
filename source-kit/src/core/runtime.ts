@@ -83,8 +83,12 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           result = await send()
         }
         catch (cause) {
-          if (cause instanceof SourceError)
-            throw new SourceError(cause.code, { ...requestContext, field: cause.context.field }, cause)
+          if (cause instanceof SourceError) {
+            // 场景序号包含 WebView 交换，HTTP 计数器只记录 HTTP 请求。
+            if (cause.context.field === 'scenario.requests')
+              throw cause
+            throw new SourceError(cause.code, { ...requestContext, field: cause.context.field, reason: cause.context.reason }, cause)
+          }
           if (cause instanceof EncodingError)
             throw new SourceError('encoding', { ...requestContext, field: 'response.charset' }, cause)
           throw new SourceError('transport', requestContext, cause)

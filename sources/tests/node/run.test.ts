@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeBase64, decodeBase64Utf8, defineSource, defineStore, encodeText, EncodingError, extractContent, find, percentEncodeGBK, readTextContent } from '@oevery/qysg-source-kit'
-import { createRuntime } from '@oevery/qysg-source-kit/testing'
+import { createRuntime, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { identifyRequest, runSource, summarizeRun } from '../../../source-kit/src/node/run'
+import { identifyRequest, runOperation, summarizeRun } from '../../../source-kit/src/node/run'
 import { loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
 import xku from '../../src/69xku'
 import alice from '../../src/alicesw'
@@ -78,7 +78,7 @@ describe('操作执行、匹配和诊断', () => {
       ],
     }
     const [regular, profiled] = await Promise.all([false, true].map(profile =>
-      runSource(source, 'content', [url], { scenario, profile })))
+      runOperation(source, 'content', [url], { scenario, profile })))
     expect(regular.data).toBe('保留')
     expect(profiled.data).toEqual(regular.data)
     expect(summarizeRun(regular)).not.toHaveProperty('profile')
@@ -115,14 +115,14 @@ describe('操作执行、匹配和诊断', () => {
     expect(scenario.provenance).toBe('synthetic')
     expect(scenario.exchanges[0].capturedAt).toBeNull()
     let index = 0
-    const recorded = await runSource(source, 'info', scenario.args, {
+    const recorded = await runOperation(source, 'info', scenario.args, {
       transport: {
         async request() {
           return scenario.exchanges[index++].response
         },
       },
     })
-    const replayed = await runSource(source, 'info', scenario.args, { scenario })
+    const replayed = await runOperation(source, 'info', scenario.args, { scenario })
     expect(recorded.status).toBe('success')
     expect(replayed.status).toBe('success')
     expect(replayed.data).toEqual(recorded.data)
@@ -138,7 +138,7 @@ describe('操作执行、匹配和诊断', () => {
     const request = vi.fn(async () => response(source.id === 'alicesw'
       ? readFileSync(new URL('../fixtures/alicesw/search-live-response-1.json', import.meta.url), 'utf8')
       : fixture(source.id, 'search')))
-    const result = await runSource(source, 'search', ['A&B+C#D', 1], {
+    const result = await runOperation(source, 'search', ['A&B+C#D', 1], {
       transport: { request },
     })
     expect(result.status).toBe('success')
@@ -149,14 +149,18 @@ describe('操作执行、匹配和诊断', () => {
   })
 
   it.each([
-    'method',
-    'url',
-    'body',
-    'missing',
-    'extra',
-  ] as const)('%s 不匹配必须失败且无网络回退', async (kind) => {
+    ['method', 'method-mismatch'],
+    ['url', 'address-mismatch'],
+    ['body', 'fingerprint-mismatch'],
+    ['missing', 'unexpected-request'],
+    ['extra', 'unconsumed-request'],
+    ['webview', 'transport-mismatch'],
+  ] as const)('%s 不匹配必须失败且无网络回退', async (kind, reason) => {
     const scenario = legacyScenario('69xku', 'search')
-    if (kind === 'missing') {
+    if (kind === 'webview') {
+      scenario.exchanges[0].request.method = 'webview'
+    }
+    else if (kind === 'missing') {
       scenario.exchanges = []
     }
     else if (kind === 'extra') {
@@ -176,13 +180,14 @@ describe('操作执行、匹配和诊断', () => {
     }
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const result = await runSource(xku, 'search', scenario.args, { scenario })
+    const result = await runOperation(xku, 'search', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.diagnostic).toMatchObject({
       code: 'mismatch',
       sourceId: '69xku',
       operation: 'search',
       requestId: expect.any(Number),
+      reason,
     })
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -211,7 +216,7 @@ describe('操作执行、匹配和诊断', () => {
         exchange('get', url, '正文'),
       ],
     }
-    const result = await runSource(source, 'content', scenario.args, { scenario })
+    const result = await runOperation(source, 'content', scenario.args, { scenario })
     expect(result.status).toBe('failed')
     expect(result.diagnostic).toMatchObject({ code: 'mismatch', field: 'scenario.requests', requestId: 2 })
   })
@@ -249,12 +254,17 @@ describe('操作执行、匹配和诊断', () => {
       provenance: 'synthetic',
       exchanges: [],
     }
-    expect((await runSource(source, 'content', args)).diagnostic).toMatchObject({ code: 'unsupported', field: 'cache' })
-    const first = await runSource(source, 'content', args, { cache, profile: true })
+    expect((await runOperation(source, 'content', args)).diagnostic).toMatchObject({ code: 'unsupported', field: 'cache' })
+    const first = await runOperation(source, 'content', args, { cache, profile: true })
     expect(first.data).toBe('1')
     expect(first.profile?.cache).toEqual({ reads: 1, writes: 1, removals: 0 })
-    expect((await runSource(source, 'content', args, { cache, scenario })).data).toBe('1')
-    expect((await runSource(source, 'content', args, { cache })).data).toBe('2')
+    expect((await runOperation(source, 'content', args, { cache, scenario })).data).toBe('1')
+    expect((await runOperation(source, 'content', args, { cache })).data).toBe('2')
+  })
+
+  it('手写操作与 CLI 使用相同的具名参数校验', async () => {
+    const result = runSource(xku, 'search', { keyword: '书', page: 0 })
+    await expect(result).rejects.toMatchObject({ field: 'operation.input.page' })
   })
 
   it('发现回放默认使用独立空缓存，也可按控件标题预置选项', async () => {
@@ -281,7 +291,7 @@ describe('操作执行、匹配和诊断', () => {
       provenance: 'synthetic',
       exchanges: [],
     }
-    const seeded = await runSource(source, 'getfinds', [], {
+    const seeded = await runSource(source, 'getDiscoveryEntries', {}, {
       scenario: {
         ...scenario,
         initialCache: { 频道: '文学' },
@@ -290,7 +300,13 @@ describe('操作执行、匹配和诊断', () => {
     expect(seeded.data).toMatchObject([
       { default: '文学' },
     ])
-    const replay = await runSource(source, 'getfinds', [], { scenario })
+    const cancelled = await runSource(source, 'getDiscoveryEntries', {}, {
+      signal: AbortSignal.abort(),
+      profile: true,
+    })
+    expect(cancelled.diagnostic?.code).toBe('cancelled')
+    expect(cancelled.profile).toBeDefined()
+    const replay = await runOperation(source, 'getfinds', [], { scenario })
     expect(replay.data).toMatchObject([
       { default: '全部' },
     ])
@@ -336,22 +352,22 @@ describe('操作执行、匹配和诊断', () => {
         },
       ],
     }
-    expect((await runSource(source, 'content', [url], { scenario })).data).toBe('ok')
+    expect((await runOperation(source, 'content', [url], { scenario })).data).toBe('ok')
     scenario.exchanges[0].request = identifyRequest('post', url, {
       headers: { 'X-Client': 'web' },
       body: '',
     })
-    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    expect((await runOperation(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
     scenario.exchanges[0].request = identifyRequest('post', url, {
       headers: { 'X-Client': 'other' },
       dynamicBody: true,
     })
-    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    expect((await runOperation(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
     scenario.exchanges[0].request = identifyRequest('post', 'https://example.com/api/other', {
       headers: { 'X-Client': 'web' },
       dynamicBody: true,
     })
-    expect((await runSource(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    expect((await runOperation(source, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
   })
 
   it('明确合成的 fqsk 两请求正文，匹配后续 URL 和 Referer', async () => {
@@ -370,14 +386,14 @@ describe('操作执行、匹配和诊断', () => {
         }),
       ],
     }
-    const result = await runSource(fqsk, 'content', [url], { scenario })
+    const result = await runOperation(fqsk, 'content', [url], { scenario })
     expect(result.data).toBe('合成正文第一段')
     expect(result.requests).toHaveLength(2)
     const summary = JSON.stringify(summarizeRun(result))
     expect(summary).not.toContain('sampleToken')
     expect(summary).not.toContain('合成正文第一段')
     scenario.exchanges.pop()
-    expect((await runSource(fqsk, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
+    expect((await runOperation(fqsk, 'content', [url], { scenario })).diagnostic?.code).toBe('mismatch')
   })
 
   it('同 URL 重复响应按实际请求次序消费', async () => {
@@ -405,7 +421,7 @@ describe('操作执行、匹配和诊断', () => {
         exchange('get', url, '第二'),
       ],
     }
-    expect((await runSource(source, 'content', [url], { scenario })).data).toBe('第一第二')
+    expect((await runOperation(source, 'content', [url], { scenario })).data).toBe('第一第二')
   })
 
   it('已有查询编码与重复字段保持，3xx 仅在显式选择时返回给书源', async () => {
@@ -436,16 +452,16 @@ describe('操作执行、匹配和诊断', () => {
         },
       },
     })
-    const denied = await runSource(source, 'content', [url], {
+    const denied = await runOperation(source, 'content', [url], {
       transport: { request },
     })
-    const allowed = await runSource(source, 'content', [url, undefined, 1], {
+    const allowed = await runOperation(source, 'content', [url, undefined, 1], {
       transport: { request },
     })
     expect(denied.diagnostic).toMatchObject({ code: 'http', statusCode: 302 })
     expect(allowed.data).toBe('/next|AA==|')
     expect(request).toHaveBeenLastCalledWith('get', 'https://example.com/read?existing=%20&q=A%20B&q=#part', expect.objectContaining({ followRedirects: false }))
-    const invalid = await runSource(source, 'content', [url, undefined, 1], {
+    const invalid = await runOperation(source, 'content', [url, undefined, 1], {
       transport: {
         async request() { return response('', 0) },
       },
@@ -637,7 +653,7 @@ describe('操作执行、匹配和诊断', () => {
           ? 'null'
           : '{ incomplete')
       : '{"ok":true}'))
-    const result = await runSource(source, 'content', [url], {
+    const result = await runOperation(source, 'content', [url], {
       transport: { request },
     })
     expect(result.requests).toHaveLength(2)
@@ -667,7 +683,7 @@ describe('操作执行、匹配和诊断', () => {
       },
     })
     const request = vi.fn(async () => response(''))
-    const result = await runSource(source, 'content', [url], {
+    const result = await runOperation(source, 'content', [url], {
       transport: { request },
     })
     expect(request).toHaveBeenCalledExactlyOnceWith('post', url, expect.objectContaining({ body: '{"page":1}', contentType: 'application/json; charset=utf-8' }))
@@ -709,13 +725,13 @@ describe('操作执行、匹配和诊断', () => {
       [1, 'q=%E6%88%91%E7%9A%84%20%26&empty='],
       [2, 'q=%CE%D2%B5%C4%20%26&empty='],
     ] as const) {
-      const result = await runSource(source, 'search', ['我的 &', page], {
+      const result = await runOperation(source, 'search', ['我的 &', page], {
         transport: { request },
       })
       expect(result.status).toBe('empty')
       expect(request).toHaveBeenLastCalledWith('post', url, expect.objectContaining({ body, contentType: 'application/x-www-form-urlencoded' }))
     }
-    const invalid = await runSource(source, 'search', ['我的 &', 3], {
+    const invalid = await runOperation(source, 'search', ['我的 &', 3], {
       transport: { request },
     })
     expect(invalid.diagnostic).toMatchObject({ code: 'operation', field: 'request.form' })
@@ -740,8 +756,8 @@ describe('操作执行、匹配和诊断', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const result = kind === 'login' || kind === 'getloginurl' || kind === 'gethelp'
-      ? await runSource(source, kind, [])
-      : await runSource(fqsk, 'info', [
+      ? await runOperation(source, kind, [])
+      : await runOperation(fqsk, 'info', [
           kind === 'protocol'
             ? 'https2://aabook.xyz/book-1.html'
             : 'https://aabook.xyz/book-1.html',
@@ -793,7 +809,7 @@ describe('目录完整性与执行预算', () => {
         ? 503
         : 200))
     }
-    const result = await runSource(po, 'chapter', [a], {
+    const result = await runOperation(po, 'chapter', [a], {
       scenario,
       maxPages: kind === 'budget'
         ? 1
@@ -815,6 +831,33 @@ describe('目录完整性与执行预算', () => {
           : 'pagination')
     }
     expect(result.requests.length).toBeLessThanOrEqual(2)
+  })
+
+  it('webView 后的 HTTP 失配保留场景中的第二个交换序号', async () => {
+    const url = 'https://example.org/read'
+    const source = defineSource({
+      id: 'reader',
+      name: '阅读页',
+      url,
+      operations: {
+        async getContent(ctx) {
+          await ctx.browser.load({ url, script: '"ok"' })
+          return (await ctx.http.get(`${url}/other`)).text
+        },
+      },
+    })
+    const result = await replaySource(source, {
+      version: 1,
+      sourceId: source.id,
+      operation: 'content',
+      args: [url],
+      provenance: 'synthetic',
+      exchanges: [
+        exchange('webview', url, '<p>正文</p>'),
+        exchange('get', url, '正文'),
+      ],
+    })
+    expect(result.diagnostic).toMatchObject({ field: 'scenario.requests', reason: 'address-mismatch', requestId: 2 })
   })
 
   it('回放 WebView 指纹忽略头名称大小写，仍区分值和缺省头', () => {
@@ -852,7 +895,7 @@ describe('目录完整性与执行预算', () => {
         exchange('get', url, '迟到'),
       ],
     }
-    const result = await runSource(source, 'content', [url], {
+    const result = await runOperation(source, 'content', [url], {
       scenario,
       requestMs: kind === 'request'
         ? 20
@@ -950,7 +993,7 @@ describe('目录完整性与执行预算', () => {
         },
       },
     })
-    const results = await Promise.all(['甲', '乙'].map(text => runSource(source, 'content', [a], {
+    const results = await Promise.all(['甲', '乙'].map(text => runOperation(source, 'content', [a], {
       transport: {
         async request() {
           await Promise.resolve()
@@ -971,7 +1014,7 @@ describe('目录完整性与执行预算', () => {
     const request = vi.fn(() => new Promise<TransportResponse>((resolve) => {
       setTimeout(() => resolve(response(page([1], b))), 12)
     }))
-    const pending = runSource(po, 'chapter', [a], {
+    const pending = runOperation(po, 'chapter', [a], {
       transport: { request },
       requestMs: 100,
       operationMs: 20,

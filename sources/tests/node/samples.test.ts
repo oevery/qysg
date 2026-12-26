@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runSource } from '../../../source-kit/src/node/run'
+import { runOperation } from '../../../source-kit/src/node/run'
 import { importSample, loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
 import fqsk from '../../src/fqsk'
 import po from '../fixtures/po18x/legacy/src/po18x'
@@ -110,7 +110,7 @@ describe('样本导入与操作录制', () => {
       'content-type': ['text/html; charset=utf-8'],
     })
     expect(scenario.provenance).toBe('synthetic')
-    const replayed = await runSource(fqsk, 'info', [url], { scenario })
+    const replayed = await runOperation(fqsk, 'info', [url], { scenario })
     expect(replayed.status).toBe(result.status)
     expect(replayed.diagnostic?.code).toBe(result.diagnostic?.code)
     if (kind === 'success') {
@@ -167,7 +167,7 @@ describe('样本导入与操作录制', () => {
       const stored = JSON.parse(readFileSync(join(saved.path!, 'scenario.json'), 'utf8'))
       expect(stored.status).toBe(invalid ? 'failed' : 'empty')
       expect(readFileSync(join(saved.path!, 'response-1.html'), 'utf8')).toBe(data)
-      const replayed = await runSource(po, 'find', args, {
+      const replayed = await runOperation(po, 'find', args, {
         scenario: loadScenario(join(saved.path!, 'scenario.json')),
       })
       expect(replayed.status).toBe(invalid ? 'failed' : 'empty')
@@ -214,7 +214,7 @@ describe('样本导入与操作录制', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(bytes, {
       headers: { 'Content-Type': 'text/html; charset=gbk' },
     })))
-    const result = await runSource(po, 'info', ['https://wap.po18x.vip/book/123027/'], { network: true })
+    const result = await runOperation(po, 'info', ['https://wap.po18x.vip/book/123027/'], { network: true })
     expect(result.status).toBe('success')
     expect(result.data).toMatchObject({ name: '我的' })
     expect(result.exchanges[0].charset).toBe('gbk')

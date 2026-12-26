@@ -5,7 +5,7 @@ import { deepStrictEqual } from 'node:assert'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -21,15 +21,16 @@ import { PageError } from '../vite/pages.ts'
 import { buildSources, SourceBuildError } from './build.ts'
 import { ProjectConfigError } from './config.ts'
 import { checkContentExpectation, EvidenceError, scenarioEvidence } from './evidence.ts'
-import { FIXTURES_DIR, ROOT } from './paths.ts'
+import { ROOT } from './paths.ts'
 import { loadSource } from './record.ts'
-import { replayTransport, runSource, scenarioInputs, summarizeRun } from './run.ts'
-import { loadScenario } from './samples.ts'
+import { replaySource, replayTransport, runOperation, scenarioInputs, summarizeRun } from './run.ts'
+import { loadScenario, scenarioFiles, scenarioPath } from './samples.ts'
 
 interface Check {
+  scenario?: string
   name: string
   status: 'passed' | 'failed' | 'skipped'
-  diagnostic?: { code: string, field?: string, replacement?: string, sourceId?: string, page?: string }
+  diagnostic?: { code: string, field?: string, reason?: string, requestId?: number, replacement?: string, sourceId?: string, page?: string }
   command?: string
   counts?: { passed: number, failed: number, skipped: number }
   details?: {
@@ -226,7 +227,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
     // App 检查也消费已有执行器的截止/取消，不再维护一套等待器。
     if (result)
       operationDeadline = performance.now() + result.budget.operationMs
-    const observed = await runSource({
+    const observed = await runOperation({
       id: source.id,
       name: source.name,
       url: source.url,
@@ -427,10 +428,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     finally { rmSync(temp, { recursive: true, force: true }) }
     checks.push(check)
   }
-  const directory = join(FIXTURES_DIR, id)
-  const files = options.scenarioFiles ?? (existsSync(directory)
-    ? readdirSync(directory).filter(file => file.endsWith('.scenario.json')).sort().map(file => join(directory, file))
-    : [])
+  const files = options.scenarioFiles ?? scenarioFiles(id)
   if (!files.length) {
     checks.push({
       name: 'replay',
@@ -439,9 +437,11 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     })
   }
   for (const file of files) {
+    const path = scenarioPath(file)
     if (cancelled()) {
       checks.push({
         name: 'replay',
+        scenario: path,
         status: 'skipped',
         diagnostic: { code: 'cancelled', field: 'scenario' },
       })
@@ -449,16 +449,12 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     }
     try {
       const scenario = loadScenario(file)
-      const result = await runSource(source, scenario.operation, scenario.args, {
-        ...options,
-        network: false,
-        transport: undefined,
-        scenario,
-      })
-      const entry: typeof runs[number] = { file, result, scenario }
+      const result = await replaySource(source, scenario, options)
+      const entry: typeof runs[number] = { file: path, result, scenario }
       runs.push(entry)
       checks.push({
         name: `replay:${scenario.operation}`,
+        scenario: path,
         status: result.status === 'failed'
           ? 'failed'
           : 'passed',
@@ -476,6 +472,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
           const complete = evidence.expected === 'passed' && (!options.requireEvidence || evidence.requests === 'complete')
           checks.push({
             name: `evidence:${scenario.operation}`,
+            scenario: path,
             status: complete ? 'passed' : 'skipped',
             ...(!complete
               ? {
@@ -498,6 +495,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         entry.evidence.expected = 'failed'
         checks.push({
           name: `evidence:${scenario.operation}`,
+          scenario: path,
           status: 'failed',
           diagnostic: {
             code: 'evidence',
@@ -511,6 +509,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     catch {
       checks.push({
         name: 'replay',
+        scenario: path,
         status: 'failed',
         diagnostic: { code: 'operation', field: 'scenario.file' },
       })
@@ -538,6 +537,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         name: 'build',
         status: output.warnings.length ? 'failed' : 'passed',
       })
+      let appScenario: string | undefined
       try {
         if (cancelled())
           throw new Error('cancelled')
@@ -553,6 +553,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
               entry.evidence!.appExpected = 'passed'
           }
           catch (error) {
+            appScenario = entry.file
             if (expectation)
               entry.evidence!.appExpected = 'failed'
             throw error
@@ -563,6 +564,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
       catch (error) {
         checks.push({
           name: 'app',
+          scenario: appScenario,
           status: 'failed',
           diagnostic: {
             code: cancelled()

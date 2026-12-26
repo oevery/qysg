@@ -5,19 +5,20 @@
 直接在已保存的 UTF-8 文件上试选择器。下面的命令使用[随包示例](../examples/offline/tests/fixtures/demo/content.html)。
 
 ```sh
-pnpm exec qysg html query tests/fixtures/demo/content.html --selector 'article p' --json
+pnpm exec qysg html query tests/fixtures/demo/content.html --within article --selector p --details --limit 5
 pnpm exec qysg html content tests/fixtures/demo/content.html --selector article --exclude '.noise' --explain
 ```
 
-`query` 报告匹配数 `count` 和非空值数 `nonEmpty`。默认取文本，可用 `--attr href` 检查属性。未命中返回 `empty`，退出 0。`content` 检查首个匹配容器，成功时报告字符串长度，失败时退出 1。选择器无效时按 `html.selector` 或 `html.exclude` 定位参数。显式加 `--details` 才输出匹配值数组或正文。
+`query` 报告匹配数 `count` 和非空值数 `nonEmpty`。默认取文本，可用 `--attr href` 检查属性。未命中返回 `empty`，退出 0。`--within CSS` 与书单、目录一样只查首个匹配容器的后代。用 `--details --limit 5` 只看前五项，截断时标记 `truncated: true`，统计仍覆盖全部匹配。`content` 检查首个匹配容器，成功时报告字符串长度，失败时退出 1。选择器无效时按 `html.within`、`html.selector` 或 `html.exclude` 定位参数。显式加 `--details` 才输出匹配值数组或正文。
 
 `--explain` 汇总遍历节点、选择器排除、标签和类名跳过、短广告文本、保留图片和深拷贝次数。`excluded` 按选择器匹配的节点计数，嵌套命中分别计入。用 `--no-classes`、`--sanitize`、`--keep-indent`、`--no-images` 和 `--url` 对照[运行时选项](parsing.md#正文与图片)。`diagnostic.reason` 区分 `container-missing`、`empty`、`empty-after-filter`、`notice` 和 `page-notice`。页面依赖后续请求时，应回放完整场景来核对回退逻辑。
 
 ## 回放与统计
 
-`replay` 从场景读取源 ID、操作和输入，始终离线执行。
+用 `inspect --scenarios` 查看默认验证目录下的场景，按作者操作名和来源选择 `file`。路径相对于命令运行目录，可直接交给 `replay` 或 `verify --scenario`。清单损坏时该项标记 `scenario.file`。发现阶段只读清单，`replay` 才加载响应并离线执行。
 
 ```sh
+pnpm exec qysg source inspect demo --scenarios
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --details
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 ```
@@ -33,9 +34,17 @@ pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 pnpm exec qysg source run demo getContent '{"chapterId":"https://example.invalid/chapter/1"}' --scenario tests/fixtures/demo/content.scenario.json
 ```
 
+命令参数出错时先看 `diagnostic.field` 和 `reason`。遇到 `unsupported-option` 时按 `option` 核对当前命令的 `--help`，例如 `replay` 始终离线，不能加 `--network`。缺少业务字段会报告 `missing-argument`，字段值不合法时看 `invalid-value`。遇到 `unknown-option` 时对照选项表检查拼写。
+
 ## 请求匹配
 
 版本 1 场景和执行报告继续使用 `content` 等操作名，场景参数仍为位置数组。回放按次序匹配请求，失败时从 `diagnostic.code`、`field`、`requestId` 定位。`scenario.input` 表示输入与清单不同，`scenario.requests` 表示请求序列不符。易变 POST 可在录制前声明 `dynamicBody: true`。回放按场景标记忽略整个请求体，源测试应另行核对其业务字段。
+
+遇到 `scenario.requests` 时，按 `requestId` 从 1 开始对照场景中的 HTTP 和 WebView 交换，查看 `diagnostic.reason`。
+
+- `unexpected-request` / `unconsumed-request` 分别表示多发请求或尚有响应未消费，先核对分页和回退分支。
+- `transport-mismatch` / `method-mismatch` 分别检查 WebView 调用方式和 HTTP 方法。
+- `address-mismatch` 表示脱敏地址已不同。`fingerprint-mismatch` 时检查完整地址、请求头、请求体和重定向策略，整体指纹只能说明组合有差异。
 
 WebView 正文使用浏览器渲染后的 DOM 作为 `webview` 交换材料。用 `identifyRequest('webview', url)` 匹配实际加载地址，回放时在 DOM 片段上运行书源脚本。独立预期按原文顺序计入每张插图。
 
@@ -53,7 +62,7 @@ WebView 正文使用浏览器渲染后的 DOM 作为 `webview` 交换材料。�
 
 ## 检查结果
 
-将目标测试放在 `tests/sources/demo.test.ts`，通过 `@oevery/qysg-source-kit/testing` 使用 `loadScenario` 和 `runSource`。默认读取 `tests/fixtures/demo/*.scenario.json`，必需场景缺失时让回归失败。
+将目标测试放在 `tests/sources/demo.test.ts`，通过 `@oevery/qysg-source-kit/testing` 使用 `loadScenario` 和 `replaySource`。默认读取 `tests/fixtures/demo/*.scenario.json`，必需场景缺失时让回归失败。
 
 ```sh
 pnpm exec vitest run tests/sources/demo.test.ts
@@ -62,4 +71,8 @@ pnpm exec qysg source verify demo
 
 `verify` 汇总类型、目标源测试、场景回放和实际生成 HTML 的 App 出口检查。`--scenario` 可缩小回放和对应出口的检查范围。需要完整实录和可执行的独立预期时，选定场景并加 `--require-evidence`。证据缺失返回 `incomplete`，核对不符返回 `failed`。
 
-失败时可加 `--details`。报告的 `checks[].details` 在可定位时给出首个 TypeScript 诊断的文件、行列和编号，失败测试文件与首个用例名，或构建失败的配置、源文件和阶段。要查看完整工具输出，运行失败项的 `command`；构建可用 `pnpm exec qysg build --outdir <专用目录>` 单独复现。
+回放已有清单时使用 `const result = await replaySource(source, scenario, { profile: true })`，第三个参数可省略。先检查 `result.status`，再用 `result.operation` 收窄 `data`，例如 `content` 对应字符串。
+
+手写输入时用 `runSource(source, 'getContent', { chapterId }, { transport })`，无参操作也在第三位传空对象，例如 `runSource(source, 'getHelp', {}, { profile: true })`。参数校验错误会拒绝 Promise，执行失败看报告的 `diagnostic`。`Operation` 表示作者操作，例如 `getContent`。显式标注结果时可用 `RunResult<'getContent'>`，场景中的操作名用 `Scenario['operation']`。
+
+先看失败项的 `checks[].scenario`，按同一路径找到 `runs[].file` 查看请求和统计，或用该文件单独回放。若只有 App 出口失败，用 `verify --scenario` 复查生成 HTML。失败时可加 `--details`。报告的 `checks[].details` 在可定位时给出首个 TypeScript 诊断的文件、行列和编号，失败测试文件与首个用例名，或构建失败的配置、源文件和阶段。要查看完整工具输出，运行失败项的 `command`；构建可用 `pnpm exec qysg build --outdir <专用目录>` 单独复现。

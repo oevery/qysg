@@ -9,8 +9,10 @@ export type SourceErrorCode = 'transport' | 'response' | 'http' | 'parse' | 'ope
 
 export type ContentFailure = 'container-missing' | 'empty' | 'empty-after-filter' | 'notice' | 'page-notice'
 
+export type ReplayMismatch = 'unexpected-request' | 'unconsumed-request' | 'transport-mismatch' | 'method-mismatch' | 'address-mismatch' | 'fingerprint-mismatch'
+
 export interface ErrorContext {
-  reason?: ContentFailure
+  reason?: ContentFailure | ReplayMismatch
   sourceId: string
   operation: keyof SourceMethods | PositionalOperation | 'action'
   requestId?: number

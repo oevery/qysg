@@ -4,7 +4,7 @@ import type { Manifest } from '../../../source-kit/src/node/evidence'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { freezeFixture, importEvidence } from '../../../source-kit/src/node/evidence'
 import { integrationTimeout, runCli as run, runVerify } from '../../../source-kit/tests/node/process'
@@ -277,11 +277,13 @@ describe('agent 材料到独立证据 fixture', { timeout: integrationTimeout },
     const plain = runVerify(project, ['fqsk'])
     expect(plain.exit).toBe(0)
     const expectedFiles = ['content-live-462751.scenario.json', 'content-live.scenario.json', 'info.scenario.json']
-    expect(plain.report.runs.map(item => basename(item.file)).sort()).toEqual(expectedFiles)
+      .map(file => join('tests', 'fixtures', 'fqsk', file))
+    expect(plain.report.runs.map(item => item.file)).toEqual(expectedFiles)
+    expect(plain.report.checks.filter(check => check.name.startsWith('replay:')).map(check => check.scenario)).toEqual(expectedFiles)
     const strict = runVerify(project, ['fqsk', '--require-evidence'])
     expect(strict.exit).toBe(1)
     expect(strict.report.status).toBe('incomplete')
-    expect(strict.report.runs.map(item => basename(item.file)).sort()).toEqual(expectedFiles)
+    expect(strict.report.runs.map(item => item.file)).toEqual(expectedFiles)
     const historical = strict.report.runs.find(item => item.operation === 'info')
     expect(historical?.evidence?.requests).toBe('partial')
     expect(historical?.evidence?.expected).toBe('missing')

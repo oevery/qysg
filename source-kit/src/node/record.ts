@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { safeParse } from 'valibot'
+import { APP_OPERATIONS } from '../app/protocol.ts'
 import { SourceDefinitionError } from '../core/source-definition.ts'
 import { commandArgs } from './operation-input.ts'
 import { FIXTURES_DIR, SEEDS_DIR, SOURCES_DIR } from './paths.ts'
@@ -13,13 +14,15 @@ import { recordOperation } from './samples.ts'
 import { objectInput, validateNodeSource } from './schemas.ts'
 import { sourceEntries } from './source-entries.ts'
 
-const seedOperations = {
-  search: 'search',
-  getBook: 'info',
-  getChapters: 'chapter',
-  getContent: 'content',
-  browse: 'find',
-} as const satisfies Record<keyof TestSeeds, Operation>
+const seedOperations = [
+  'search',
+  'info',
+  'chapter',
+  'content',
+  'find',
+] as const
+const seedEntries = seedOperations.map(operation =>
+  [APP_OPERATIONS[operation].operation, operation] as const satisfies readonly [keyof TestSeeds, Operation])
 
 export async function loadSource(id: string): Promise<SourceDefinition> {
   const [entry] = sourceEntries(SOURCES_DIR, id)
@@ -54,14 +57,13 @@ async function seedInputs(id: string, required: boolean): Promise<[Operation, un
   if (!parsed.success)
     throw new SourceDefinitionError(id, 'testSeeds')
   const seeds = parsed.output
-  const entries = Object.entries(seedOperations)
   for (const name of Object.keys(seeds)) {
-    if (Object.hasOwn(seedOperations, name))
+    if (seedEntries.some(([author]) => author === name))
       continue
-    const replacement = entries.find(([, operation]) => operation === name)?.[0]
+    const replacement = seedEntries.find(([, operation]) => operation === name)?.[0]
     throw new SourceDefinitionError(id, `testSeeds.${name}`, replacement && `testSeeds.${replacement}`)
   }
-  return entries.filter(([name]) => seeds[name] !== undefined)
+  return seedEntries.filter(([name]) => seeds[name] !== undefined)
     .map(([name, operation]) => [
       operation,
       commandArgs(operation, seeds[name], `testSeeds.${name}`),

@@ -71,7 +71,7 @@ pnpm exec qysg build
 
 构建默认写入项目的 `dist/`。例如，从其他目录运行 `qysg --project ./my-sources build` 会生成 `./my-sources/dist/`。其中 `html/demo.html` 是书源页面，`json/demo.json` 是单源订阅，`json/all.json` 是合集，部署地址由 `baseUrl` 决定。构建会替换整个输出目录，显式 `--outdir` 的相对路径从调用目录解析，请使用专用目录。
 
-准备好源测试和场景后，按[离线验证手册](offline-verification.md#检查结果)检查生成的 App 出口。全部选项见 `pnpm exec qysg source help`。
+准备好源测试和场景后，按[离线验证手册](offline-verification.md#检查结果)检查生成的 App 出口。用 `pnpm exec qysg source help` 查命令和作者操作。给具体命令加 `--help` 可只看它的用法、必填项和选项类型，例如 `pnpm exec qysg source verify --help` 或 `pnpm exec qysg html query --help`。
 
 ## 下一步
 

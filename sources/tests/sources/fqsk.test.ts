@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto'
 import { SourceError } from '@oevery/qysg-source-kit'
-import { createRuntime, Http, runSource } from '@oevery/qysg-source-kit/testing'
+import { createRuntime, Http, replaySource } from '@oevery/qysg-source-kit/testing'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import source from '../../src/fqsk'
@@ -43,7 +43,7 @@ afterAll(() => dom.happyDOM.close())
 describe('fqsk 内部模型与真实桥接', () => {
   it.each(recordedCases(source.id))('$name：正式实录经统一执行器核对独立预期', async (input) => {
     const { scenario } = input
-    const result = await runSource(source, scenario.operation, scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.diagnostic).toBeUndefined()
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { runSource } from '@oevery/qysg-source-kit/testing'
-import { describe, expect, it } from 'vitest'
+import { replaySource, runSource } from '@oevery/qysg-source-kit/testing'
+import { assert, describe, expect, it } from 'vitest'
 import current from '../../src/po18x'
 import source from '../fixtures/po18x/legacy/src/po18x'
 import { assertRecordedResult, recordedCases } from './recorded'
@@ -17,7 +17,7 @@ const expectedFirst = {
 describe('po18x 旧站离线回归', () => {
   it.each(recordedCases(source.id, 'legacy'))('$name：正式实录与独立预期', async (input) => {
     const { scenario } = input
-    const result = await runSource(source, scenario.operation, scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.diagnostic).toBeUndefined()
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
@@ -32,28 +32,30 @@ describe('po18x 旧站离线回归', () => {
   ] as const) {
     it(`${operation}：历史页面与独立请求预期`, async () => {
       const scenario = legacyScenario(source.id, operation)
-      const result = await runSource(source, operation, scenario.args, { scenario })
+      const result = await replaySource(source, scenario)
       expect(result.diagnostic).toBeUndefined()
-      expect(result.status).toBe('success')
-      if (operation === 'info') {
+      assert(result.status === 'success')
+      if (result.operation === 'info') {
         expect(result.data).toMatchObject({ name: '赌 （校园，1V1）', bookUrl: scenario.args[0] })
       }
-      else if (operation === 'content') {
+      else if (result.operation === 'content') {
         expect(typeof result.data).toBe('string')
-        expect((result.data as string).length).toBeGreaterThan(0)
+        expect(result.data.length).toBeGreaterThan(0)
         expect(result.data).toContain('艳阳高照，蝉鸣不休，篮球场上正进行一场激烈的比赛。')
       }
       else {
-        const items = result.data as Record<string, unknown>[]
+        const items = result.data
         expect(items.length).toBeGreaterThan(0)
-        expect(items[0]).toMatchObject(expectedFirst[operation])
+        expect(items[0]).toMatchObject(expectedFirst[result.operation])
         for (const [index, item] of items.entries()) {
           expect(item.name).toBeTruthy()
           if (operation === 'chapter') {
+            assert('chapterId' in item)
             expect(item.chapterId).toBeTruthy()
             expect(item.index).toBe(index)
           }
           else {
+            assert('bookUrl' in item)
             expect(item.bookUrl).toBeTruthy()
           }
         }
@@ -73,7 +75,7 @@ describe('po18x 旧站离线回归', () => {
         exchange('get', url, '<div class="articlegeneral"><span class="p1">玄幻</span><span class="p2"><a href="/book/1/">示例书</a></span><span class="p3"><a>示例作者</a></span></div>'),
       ],
     }
-    const result = await runSource(source, 'find', scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.status).toBe('success')
     expect(result.data).toMatchObject([
       {
@@ -89,15 +91,16 @@ describe('po18x 旧站离线回归', () => {
 describe('po18x 新站 PO18文学', () => {
   it.each(recordedCases(current.id))('$name：新站真实响应和独立预期', async (input) => {
     const { scenario } = input
-    const result = await runSource(current, scenario.operation, scenario.args, { scenario })
+    const result = await replaySource(current, scenario)
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
   })
 
   it('详情简介展示站点元数据，章数只统计完整目录', async () => {
     const { scenario } = recordedCases(current.id).find(input => input.name === 'info-live')!
-    const result = await runSource(current, 'info', scenario.args, { scenario })
-    const { html } = (result.data as { intro: { html: string } }).intro
+    const result = await replaySource(current, scenario)
+    assert(result.status === 'success' && result.operation === 'info' && typeof result.data.intro !== 'string', '详情应提供 HTML 简介')
+    const { html } = result.data.intro
     expect(html).toContain('2023-11-20 03:51 · 共 105 章')
     expect(html).toContain('作者作品 @onclick:qysgAction')
     expect(html).not.toContain('search.php')
@@ -121,8 +124,8 @@ describe('po18x 新站 PO18文学', () => {
         return exchange('get', url, html).response
       },
     }
-    const info = await runSource(current, 'info', [url], { transport })
-    const toc = await runSource(current, 'chapter', [url], { transport })
+    const info = await runSource(current, 'getBook', { bookUrl: url }, { transport })
+    const toc = await runSource(current, 'getChapters', { tocUrl: url }, { transport })
     expect(toc.data).toMatchObject([
       { name: '第一章' },
     ])
@@ -135,7 +138,7 @@ describe('po18x 新站 PO18文学', () => {
 
   it('作者唯一命中时从详情恢复可访问的书籍和目录地址', async () => {
     const info = recordedCases(current.id).find(input => input.name === 'info-live')!
-    const result = await runSource(current, 'search', ['作者：木口银', 1], {
+    const result = await runSource(current, 'search', { keyword: '作者：木口银', page: 1 }, {
       transport: {
         async request(method, url, options) {
           expect(method).toBe('post')
@@ -163,7 +166,7 @@ describe('po18x 新站 PO18文学', () => {
       const html = `<div class="c_nav"><b class="hot">${keyword}</b></div>
         <div id="jieqi_page_contents"><div class="c_row"><span class="c_subject"><a href="/info/1.html">我的书</a></span></div></div>
         <div id="pagelink"><strong>${page}/3</strong></div>`
-      const result = await runSource(current, 'search', ['我的', 2], {
+      const result = await runSource(current, 'search', { keyword: '我的', page: 2 }, {
         transport: {
           async request(method, url) {
             expect(method).toBe('get')
@@ -184,7 +187,7 @@ describe('po18x 新站 PO18文学', () => {
       <li class="li_header">文章名称</li>
       <li><span class="s1"><a href="/info/1.html">示例</a></span><span class="s2"><a>第二章</a></span><span class="s3">作者</span></li>
       </ul></div></div><div id="pagelink"><strong>2/3</strong></div>`
-    const result = await runSource(current, 'find', ['https://www.po18dd.com/top/allvisit/{{page}}.html', 2], {
+    const result = await runSource(current, 'browse', { url: 'https://www.po18dd.com/top/allvisit/{{page}}.html', page: 2 }, {
       transport: {
         async request(method, address) {
           expect(address).toBe(url)

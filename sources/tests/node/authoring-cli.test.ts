@@ -10,6 +10,7 @@ import { build } from 'esbuild'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRuntime } from '../../../source-kit/src/core/runtime'
+import { parseCli } from '../../../source-kit/src/node/cli-options'
 import { loadProjectConfig } from '../../../source-kit/src/node/config'
 import { inspectHtml } from '../../../source-kit/src/node/html'
 import { generateTemplate } from '../../../source-kit/src/node/new'
@@ -49,11 +50,11 @@ export default defineSource({ id: 'demo', name: '正文测试源', url: 'https:/
   mkdirSync(join(project, 'tests/sources'), { recursive: true })
   writeFileSync(testFile, `// @vitest-environment node
 import { expect, it } from 'vitest'
-import { loadScenario, runSource } from '@oevery/qysg-source-kit/testing'
+import { loadScenario, replaySource } from '@oevery/qysg-source-kit/testing'
 import source from '../../src/demo'
 it('正文符合独立预期', async () => {
   const scenario = loadScenario(${JSON.stringify(file)})
-  const result = await runSource(source, 'content', scenario.args, { scenario })
+  const result = await replaySource(source, scenario)
   expect(result.status).toBe('success')
   expect(result.data).toBe('独立确认的正文。')
 })
@@ -222,7 +223,7 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
     const page = method === 'GET'
       ? 2
       : 1
-    const result = await runSource(source, 'search', ['A&B', page], {
+    const result = await runSource(source, 'search', { keyword: 'A&B', page }, {
       transport: {
         async request(...args) {
           requests.push(args)
@@ -246,7 +247,7 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
     ])
     if (method === 'POST') {
       expect(requests[0][2]).toMatchObject({ body: 'keyword=A%26B', contentType: 'application/x-www-form-urlencoded' })
-      const next = await runSource(source, 'search', ['A&B', 2])
+      const next = await runSource(source, 'search', { keyword: 'A&B', page: 2 })
       expect(next).toMatchObject({ data: [], requests: [] })
     }
   })
@@ -317,6 +318,7 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
         'OTHER',
       ],
       field: 'source.method',
+      diagnostic: { reason: 'invalid-value' },
     },
     {
       reason: '冲突的发现页选项',
@@ -330,22 +332,26 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
         '--find',
         '--no-find',
       ],
-      field: 'cli.input',
+      field: 'cli.option',
+      diagnostic: { reason: 'conflicting-options', option: 'find' },
     },
     {
       reason: 'verify 不支持的联网选项',
       args: ['verify', 'demo', '--network'],
-      field: 'cli.input',
+      field: 'cli.option',
+      diagnostic: { reason: 'unsupported-option', option: 'network' },
     },
     {
       reason: 'replay 不支持的联网选项',
       args: ['replay', 'case.json', '--network'],
-      field: 'cli.input',
+      field: 'cli.option',
+      diagnostic: { reason: 'unsupported-option', option: 'network' },
     },
     {
       reason: '旧 replay 位置参数',
       args: ['replay', 'demo', 'content', '[]'],
       field: 'cli.input',
+      diagnostic: { reason: 'unexpected-argument' },
     },
     {
       reason: '为零的请求时限',
@@ -357,24 +363,116 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
         '--request-ms',
         '0',
       ],
-      field: 'cli.input',
+      field: 'cli.option',
+      diagnostic: { reason: 'invalid-value', option: 'request-ms' },
     },
-  ])('命令行拒绝$reason', ({ args, field }) => {
+    {
+      reason: '未知选项及其值',
+      args: ['verify', 'demo', '--secret-option=private-value'],
+      field: 'cli.option',
+      diagnostic: { reason: 'unknown-option' },
+    },
+    {
+      reason: '录制缺少输出位置',
+      args: ['record', 'demo', 'getHelp'],
+      field: 'cli.option',
+      diagnostic: { reason: 'missing-option', option: 'outdir' },
+    },
+    {
+      reason: '输入不是 JSON',
+      args: [
+        'run',
+        'demo',
+        'getContent',
+        'private-value',
+      ],
+      field: 'operation.input',
+      diagnostic: { reason: 'invalid-json' },
+    },
+  ])('命令行拒绝$reason', ({ args, field, diagnostic }) => {
     const result = run(sandbox(), args)
     expect(result.exit).toBe(1)
     expect(result.report).toMatchObject({
       status: 'failed',
-      diagnostic: { field },
+      diagnostic: { field, ...diagnostic },
     })
     expect(result.stderr).not.toBe('')
+    expect(JSON.stringify(result)).not.toMatch(/secret-option|private-value/)
+  })
+
+  it.each([
+    {
+      args: [
+        'run',
+        'demo',
+        'getHelp',
+        '--outdir',
+        'tmp',
+      ],
+      option: 'record',
+      reason: 'missing-option',
+    },
+    {
+      args: ['run', 'demo', 'getHelp', '--record'],
+      option: 'outdir',
+      reason: 'missing-option',
+    },
+    {
+      args: [
+        'import',
+        'file',
+        '--format',
+        'evidence',
+        '--charset',
+        'utf8',
+      ],
+      option: 'charset',
+      reason: 'conflicting-options',
+    },
+    {
+      args: [
+        'new',
+        'demo',
+        '--name',
+        '示例',
+        '--url',
+        'https://example.org',
+        '--login',
+        '--no-login',
+      ],
+      option: 'login',
+      reason: 'conflicting-options',
+    },
+    {
+      args: ['verify', 'demo', '--request-ms'],
+      option: 'request-ms',
+      reason: 'missing-value',
+    },
+  ])('参数冲突或缺值定位到 $option', ({ args, option, reason }) => {
+    expect(() => parseCli(args, false)).toThrow(expect.objectContaining({ field: 'cli.option', option, reason }))
   })
 
   it('source help 列出场景回放和具名操作字段', () => {
     const result = run(sandbox(), ['help'])
     expect(result.exit).toBe(0)
-    expect(result.report.commands.verify).toContain('source verify')
-    expect(result.report.commands.replay).toBe('source replay <场景文件> [--details] [--profile]')
-    expect(result.report.commands.htmlContent).toContain('html content')
+    const { commands } = result.report
+    expect(commands.verify.usage).toContain('source verify')
+    expect(commands.replay.options).toMatchObject({ 'details': 'boolean', 'profile': 'boolean', 'request-ms': 'number' })
+    expect(commands.replay.options).not.toHaveProperty('network')
+    expect(commands.htmlContent.usage).toContain('html content')
+    const replay = run(sandbox(), ['replay', '--help'])
+    expect(replay.exit).toBe(0)
+    expect(replay.report).toEqual({
+      version: 1,
+      status: 'help',
+      command: 'replay',
+      ...commands.replay,
+    })
+    const query = run(sandbox(), ['query', '--help'], { command: 'html' })
+    expect(query.report).toMatchObject({
+      required: ['selector'],
+      options: { within: 'string', limit: 'number' },
+    })
     expect(result.report.operations.getContent).toEqual(['chapterId', 'bookUrl?', 'index?'])
     expect(result.report.operations.getDiscoveryEntries).toEqual([])
   })
@@ -413,6 +511,30 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
       writeFileSync(join(project, 'article.html'), page)
       return run(project, args, { command: 'html' })
     }
+
+    it('在首个容器内统计全部条目，只展示限量详情', async () => {
+      const project = sandbox()
+      writeFileSync(join(project, 'list.html'), '<ul><li>A</li><li>B</li><li></li></ul><ul><li>C</li></ul>')
+      const args = [
+        'query',
+        'list.html',
+        '--within',
+        'ul',
+        '--selector',
+        'li',
+        '--details',
+        '--limit',
+      ]
+      const query = run(project, [...args, '1'], { command: 'html' })
+      expect(query.report).toMatchObject({
+        count: 3,
+        nonEmpty: 2,
+        data: ['A'],
+        truncated: true,
+      })
+      expect(run(project, [...args, '0'], { command: 'html' }).report.diagnostic.field).toBe('html.limit')
+      expect(await inspectHtml('query', page, { within: 'aside', selector: 'a' })).toMatchObject({ status: 'empty' })
+    })
 
     it('命令行按需输出查询和正文详情，正文解释默认只输出摘要', () => {
       const query = htmlCli([
@@ -518,7 +640,7 @@ describe('非交互生成与源开发流程', { timeout: integrationTimeout }, (
     writeFileSync(join(project, 'qysg.config.ts'), `import { defineConfig } from '@oevery/qysg-source-kit'
 export default defineConfig({ baseUrl: 'https://reader.example/subscriptions/', defaultUserAgent: 'Project UA', sourceDefaults: { author: '项目作者', enabledFind: true } })
 `)
-    writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('{ scenario })', '{ scenario, defaultUA: \'Project UA\' })'))
+    writeFileSync(testFile, readFileSync(testFile, 'utf8').replace('replaySource(source, scenario)', 'replaySource(source, scenario, { defaultUA: \'Project UA\' })'))
     const record = run(project, [
       'record',
       'demo',
@@ -724,16 +846,17 @@ export default defineSource({ id: 'demo', name: '样本源', url: 'https://examp
     mkdirSync(join(project, 'tests/sources'), { recursive: true })
     writeFileSync(join(project, 'tests/sources/demo.test.ts'), `// @vitest-environment node
 import { expect, it } from 'vitest'
-import { loadScenario, runSource } from '@oevery/qysg-source-kit/testing'
+import { loadScenario, replaySource } from '@oevery/qysg-source-kit/testing'
 import source from '../../src/demo'
 const files = ${JSON.stringify(files)}
 for (const file of files) { it(file.split('/').pop(), async () => {
   const scenario = loadScenario(file)
-  const result = await runSource(source, scenario.operation, scenario.args, { scenario })
-  expect(result.status).toBe('success')
-  if (scenario.operation === 'content') expect(result.data).toBe('独立确认的第一段。')
-  else if (scenario.operation === 'chapter') expect(result.data).toMatchObject([{ name: '第一章', chapterId: 'https://example.com/read/1' }])
-  else expect(scenario.operation === 'info' ? result.data : result.data[0]).toMatchObject({ name: '独立样本书', author: '样本作者', bookUrl: 'https://example.com/book/1' })
+  const result = await replaySource(source, scenario)
+  if (result.status !== 'success') throw new Error(result.status)
+  if (result.operation === 'content') expect(result.data).toBe('独立确认的第一段。')
+  else if (result.operation === 'chapter') expect(result.data).toMatchObject([{ name: '第一章', chapterId: 'https://example.com/read/1' }])
+  else if (result.operation === 'info' || result.operation === 'search') expect(result.operation === 'info' ? result.data : result.data[0]).toMatchObject({ name: '独立样本书', author: '样本作者', bookUrl: 'https://example.com/book/1' })
+  else throw new Error(result.operation)
 }) }
 `)
     const verify = [
@@ -843,17 +966,56 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     expect(report.status, JSON.stringify(report.checks)).toBe('passed')
   })
 
+  it('同操作第二个场景请求失配时，回放与 App 失败都指向该文件', () => {
+    const { project, verify } = contentSandbox()
+    const scenario = JSON.parse(readFileSync(verify[2], 'utf8'))
+    scenario.exchanges = []
+    writeFileSync(join(project, 'second.scenario.json'), JSON.stringify(scenario))
+    const { exit, report } = runVerify(project, [...verify, '--scenario', 'second.scenario.json'])
+    expect(exit).toBe(1)
+    const failed = report.checks.filter(check => check.status === 'failed')
+    expect(failed).toMatchObject([
+      {
+        name: 'replay:content',
+        scenario: 'second.scenario.json',
+        diagnostic: { reason: 'unexpected-request' },
+      },
+      { name: 'app', scenario: 'second.scenario.json' },
+    ])
+  })
+
   it('inspect 列出声明，verify 定位页面名和相对入口', () => {
     const { project, sourceFile, verify } = contentSandbox()
     const source = readFileSync(sourceFile, 'utf8')
     writeFileSync(sourceFile, source.replace('operations:', 'pages: { comments: \'./pages/comments.tsx\' }, operations:'))
-    const { report } = run(project, ['inspect', 'demo', '--json'])
+    const dir = join(project, 'tests/fixtures/demo')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'ok.scenario.json'), readFileSync(verify[2]))
+    writeFileSync(join(dir, 'bad.scenario.json'), '{')
+    const { report } = run(project, [
+      'inspect',
+      'demo',
+      '--scenarios',
+      '--json',
+    ])
     expect(report).toMatchObject({
       entry: 'src/demo.ts',
+      scenarios: [
+        {
+          file: 'tests/fixtures/demo/bad.scenario.json',
+          diagnostic: { field: 'scenario.file' },
+        },
+        { file: 'tests/fixtures/demo/ok.scenario.json', operation: 'getContent', provenance: 'synthetic' },
+      ],
       operations: ['getContent'],
       pages: { comments: './pages/comments.tsx' },
     })
-    const failed = runVerify(project, [...verify, '--details'])
+    const failed = runVerify(project, ['demo', '--details'])
+    expect(failed.report.checks).toContainEqual(expect.objectContaining({
+      name: 'replay',
+      scenario: 'tests/fixtures/demo/bad.scenario.json',
+      status: 'failed',
+    }))
     expect(failed.report.checks).toContainEqual(expect.objectContaining({
       name: 'build',
       diagnostic: expect.objectContaining({ code: 'page.entry.not-found', page: 'comments', sourceId: 'demo' }),

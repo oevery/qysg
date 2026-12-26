@@ -1,4 +1,4 @@
-import type { Operation, Scenario, TransportOptions } from '@oevery/qysg-source-kit/testing'
+import type { Scenario, TransportOptions } from '@oevery/qysg-source-kit/testing'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +27,7 @@ export function exchange(method: string, url: string, data: string, opts?: Trans
 }
 
 // 历史 HTML + 人工给定请求预期及合成 200；不冒充完整网络采集。
-export function legacyScenario(id: string, operation: Operation): Scenario {
+export function legacyScenario<K extends Scenario['operation']>(id: string, operation: K): Scenario & { operation: K } {
   const origin = { '69xku': 'https://www.69xku.com', 'po18x': 'https://wap.po18x.vip' }[id]!
   const paths = {
     '69xku': {

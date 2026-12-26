@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { Buffer } from 'node:buffer'
-import { runSource } from '@oevery/qysg-source-kit/testing'
-import { describe, expect, it } from 'vitest'
+import { replaySource } from '@oevery/qysg-source-kit/testing'
+import { assert, describe, expect, it } from 'vitest'
 import source from '../../src/69xku'
 import { assertRecordedResult, recordedCases } from './recorded'
 import { exchange, legacyScenario } from './scenarios'
@@ -17,7 +17,7 @@ const expectedFirst = {
 describe('69xku 真实操作的请求感知回放', () => {
   it.each(recordedCases(source.id))('$name：正式实录与独立预期', async (input) => {
     const { scenario } = input
-    const result = await runSource(source, scenario.operation, scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.diagnostic).toBeUndefined()
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
@@ -36,7 +36,7 @@ describe('69xku 真实操作的请求感知回放', () => {
         exchange('get', url, html),
       ],
     }
-    const result = await runSource(source, 'content', scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.status).toBe('success')
     expect(result.data).toBe('中文\r\n\r\nHello world')
   })
@@ -54,7 +54,7 @@ describe('69xku 真实操作的请求感知回放', () => {
         exchange('get', url, html),
       ],
     }
-    return runSource(source, 'content', scenario.args, { scenario })
+    return replaySource(source, scenario)
   }
 
   it('解码片段中的验证标题和附加说明不能作为正文返回', async () => {
@@ -78,28 +78,30 @@ describe('69xku 真实操作的请求感知回放', () => {
   ] as const) {
     it(`${operation}：历史页面与独立请求预期`, async () => {
       const scenario = legacyScenario(source.id, operation)
-      const result = await runSource(source, operation, scenario.args, { scenario })
+      const result = await replaySource(source, scenario)
       expect(result.diagnostic).toBeUndefined()
-      expect(result.status).toBe('success')
-      if (operation === 'info') {
+      assert(result.status === 'success')
+      if (result.operation === 'info') {
         expect(result.data).toMatchObject({ name: '我有墙头千千万', bookUrl: scenario.args[0] })
       }
-      else if (operation === 'content') {
+      else if (result.operation === 'content') {
         expect(typeof result.data).toBe('string')
-        expect((result.data as string).length).toBeGreaterThan(0)
+        expect(result.data.length).toBeGreaterThan(0)
         expect(result.data).toContain('第1章我真的很高冷')
       }
       else {
-        const items = result.data as Record<string, unknown>[]
+        const items = result.data
         expect(items.length).toBeGreaterThan(0)
-        expect(items[0]).toMatchObject(expectedFirst[operation])
+        expect(items[0]).toMatchObject(expectedFirst[result.operation])
         for (const [index, item] of items.entries()) {
           expect(item.name).toBeTruthy()
           if (operation === 'chapter') {
+            assert('chapterId' in item)
             expect(item.chapterId).toBeTruthy()
             expect(item.index).toBe(index)
           }
           else {
+            assert('bookUrl' in item)
             expect(item.bookUrl).toBeTruthy()
           }
         }

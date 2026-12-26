@@ -1,6 +1,7 @@
 import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse, WebViewOptions } from '../types/index.ts'
-import type { RuntimeProfile } from '../types/runtime.ts'
+import type { ReplayMismatch, RuntimeProfile } from '../types/runtime.ts'
 import type { PositionalOperation } from '../types/source.ts'
+import type { ReadOperation } from './operation-input.ts'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
@@ -11,6 +12,7 @@ import { DEFAULT_UA, normalizeHeaders, requestHeaders } from '../core/http.ts'
 import { contentStats } from '../core/parsing/content.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
+import { isReadOperation } from './operation-input.ts'
 
 export type Operation = PositionalOperation
 export interface RequestIdentity {
@@ -32,7 +34,7 @@ export interface Scenario {
   initialCache?: Record<string, string>
   version: 1
   sourceId: string
-  operation: Operation
+  operation: ReadOperation
   args: unknown[]
   provenance: 'historical' | 'synthetic' | 'recorded'
   exchanges: Exchange[]
@@ -121,14 +123,30 @@ const DEFAULT_OPERATION_MS = 30000
 export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
   let index = 0
   let failure: SourceError | undefined
-  function mismatch() {
+  function mismatch(reason: ReplayMismatch) {
     failure ??= new SourceError('mismatch', {
       sourceId: scenario.sourceId,
       operation: scenario.operation,
       requestId: index + 1,
       field: 'scenario.requests',
+      reason,
     })
     return failure
+  }
+  function match(expected: Exchange | undefined, candidate: RequestIdentity) {
+    if (!expected)
+      throw mismatch('unexpected-request')
+    const request = expected.request
+    if (request.method !== candidate.method) {
+      if (request.method === 'webview' || candidate.method === 'webview')
+        throw mismatch('transport-mismatch')
+      throw mismatch('method-mismatch')
+    }
+    if (request.fingerprint !== candidate.fingerprint) {
+      if (request.address && request.address !== candidate.address)
+        throw mismatch('address-mismatch')
+      throw mismatch('fingerprint-mismatch')
+    }
   }
   return {
     async load({ url, script, html, body, headers, capture }: WebViewOptions, requestMs = DEFAULT_REQUEST_MS, operationDeadline = Infinity) {
@@ -136,8 +154,9 @@ export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
       const deadline = Math.min(requestDeadline, operationDeadline)
       const expected = scenario.exchanges[index]
       const candidate = identifyRequest('webview', url, { headers })
-      if (!script || html || body || capture || expected?.request.method !== 'webview' || expected.request.fingerprint !== candidate.fingerprint)
-        throw mismatch()
+      match(expected, candidate)
+      if (!script || html || body || capture)
+        throw mismatch('transport-mismatch')
       const requestId = ++index
       function timeout() {
         failure ??= new SourceError('timeout', {
@@ -178,14 +197,13 @@ export function replayTransport(scenario: Scenario, defaultUA = DEFAULT_UA) {
     async request(method: 'get' | 'head' | 'post', url: string, opts?: TransportOptions) {
       const expected = scenario.exchanges[index]
       const candidate = identifyRequest(method, url, { ...opts, dynamicBody: expected?.request.dynamicBody }, defaultUA)
-      if (!expected || expected.request.fingerprint !== candidate.fingerprint || expected.request.method !== method)
-        throw mismatch()
+      match(expected, candidate)
       index++
       return structuredClone(expected.response)
     },
     finish() {
       if (failure || index !== scenario.exchanges.length)
-        throw mismatch()
+        throw mismatch('unconsumed-request')
     },
   }
 }
@@ -230,16 +248,6 @@ export function networkTransport(defaultUA = DEFAULT_UA): HttpTransport {
   }
 }
 
-export const READ_OPERATIONS = [
-  'search',
-  'info',
-  'chapter',
-  'content',
-  'getfinds',
-  'find',
-  'gethelp',
-] as const
-
 /** 版本 1 的 JSON 数组用 null 占位，允许只指定正文 index 而省略 bookUrl。 */
 export function scenarioInputs(operation: Operation, args: unknown[]) {
   return operation === 'content' && args[1] === null
@@ -251,8 +259,31 @@ export function scenarioInputs(operation: Operation, args: unknown[]) {
     : args
 }
 
+// 按操作保留结果的对应关系，动态读取的场景也可以通过 operation 收窄。
+export type OperationResult<K extends Operation> = RunResult & {
+  [P in K]: { operation: P } & (
+    | { status: 'failed', data?: never }
+    | { status: 'success' | 'empty', data: Awaited<ReturnType<typeof APP_OPERATIONS[P]['execute']>> }
+  )
+}[K]
+
+/** 从场景读取操作和参数，始终使用场景响应与独立缓存。 */
+export function replaySource<K extends ReadOperation>(
+  source: SourceDefinition,
+  scenario: Scenario & { operation: K },
+  options: Omit<RunOptions, 'scenario' | 'transport' | 'network' | 'cache'> = {},
+) {
+  return runOperation<K>(source, scenario.operation, scenario.args, {
+    ...options,
+    scenario,
+    network: false,
+    transport: undefined,
+  })
+}
+
 /** 默认离线；每次调用独立 DOM，核心不安装 Node 全局对象。 */
-export async function runSource(source: SourceDefinition, operation: Operation, args: unknown[], options: RunOptions = {}): Promise<RunResult> {
+export function runOperation<K extends Operation>(source: SourceDefinition, operation: K, args: unknown[], options?: RunOptions): Promise<OperationResult<K>>
+export async function runOperation(source: SourceDefinition, operation: Operation, args: unknown[], options: RunOptions = {}): Promise<RunResult> {
   const budget = { requestMs: options.requestMs ?? DEFAULT_REQUEST_MS, operationMs: options.operationMs ?? DEFAULT_OPERATION_MS, maxPages: options.maxPages ?? 100 }
   const started = performance.now()
   const context = { sourceId: source.id, operation }
@@ -298,7 +329,7 @@ export async function runSource(source: SourceDefinition, operation: Operation, 
     if (Object.values(budget).some(value => !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)))
       throw new SourceError('operation', { ...context, field: 'budget' })
     validateSourceOperations(source)
-    if (!(READ_OPERATIONS as readonly Operation[]).includes(operation) || typeof source.operations[APP_OPERATIONS[operation].operation] !== 'function')
+    if (!isReadOperation(operation) || typeof source.operations[APP_OPERATIONS[operation].operation] !== 'function')
       throw new SourceError('unsupported', { ...context, field: 'operation' })
     const pageInput = operation === 'search' || operation === 'find'
     const noInput = operation === 'getfinds' || operation === 'gethelp'

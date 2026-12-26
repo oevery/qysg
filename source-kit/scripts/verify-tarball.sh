@@ -48,7 +48,7 @@ cat > consumer.mts <<'TS'
 import type { PageOptions, SettingsValues, SourceContext, SourceDefinition } from '@oevery/qysg-source-kit'
 import { find } from '@oevery/qysg-source-kit'
 import type { OpenSettingsOptions } from '@oevery/qysg-source-kit'
-import { runSource, type RunOptions, type RunResult } from '@oevery/qysg-source-kit/testing'
+import { runSource, replaySource, type Scenario, type Operation, type RunOptions, type RunResult } from '@oevery/qysg-source-kit/testing'
 
 declare const ctx: SourceContext, source: SourceDefinition, opts: RunOptions
 const baseUrl = 'https://example.org/api'
@@ -64,7 +64,26 @@ const reader = ctx.http.create({ baseUrl, session: { page: '/', tokenKey: 'test'
 const headers = (await api('/books')).headers
 // @ts-expect-error 会话响应仅提供状态码和文本。
 const unavailable = (await reader('/me')).headers
-const run: Promise<RunResult> = runSource(source, 'content', ['1'], opts)
+const operation: Operation = 'getContent'
+const run: Promise<RunResult<'getContent'>> = runSource(source, operation, { chapterId: '1' }, opts)
+const content = await run
+if (content.status === 'success') content.data.trim()
+declare const scenario: Scenario
+const result: RunResult = await replaySource(source, scenario)
+if (result.status === 'success' && result.operation === 'content') result.data.trim()
+// @ts-expect-error 书籍地址不能代替章节标识。
+runSource(source, 'getContent', { bookUrl: '1' })
+const help = await runSource(source, 'getHelp', {}, opts)
+if (help.status === 'success') help.data.trim()
+// @ts-expect-error 业务输入不能混入运行选项。
+runSource(source, 'getContent', { chapterId: '1', profile: true })
+declare const dynamic: 'getBook' | 'getContent', mixed: 'getHelp' | 'getContent'
+// @ts-expect-error 先收窄操作名，再传入对应的业务字段。
+runSource(source, dynamic, { chapterId: '1' })
+// @ts-expect-error 混合操作也需要明确的输入。
+runSource(source, mixed, undefined, opts)
+// @ts-expect-error 无参操作的第三个参数是空对象。
+runSource(source, 'getHelp', { profile: true })
 TS
 "$tsc" --noEmit --strict --target ES2022 --module NodeNext consumer.mts
 

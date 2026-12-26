@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { SourceError } from '@oevery/qysg-source-kit'
-import { createRuntime, replayTransport, runSource } from '@oevery/qysg-source-kit/testing'
+import { createRuntime, replaySource, replayTransport, runSource } from '@oevery/qysg-source-kit/testing'
 import { Window } from 'happy-dom'
 import { describe, expect, it, vi } from 'vitest'
 import source from '../../src/alicesw'
@@ -34,7 +34,7 @@ function normalizedUrl(address: string) {
 describe('alicesw API', () => {
   it.each(recordedCases(source.id))('$name 实录与独立预期', async (input) => {
     const { scenario } = input
-    const result = await runSource(source, scenario.operation, scenario.args, { scenario })
+    const result = await replaySource(source, scenario)
     expect(result.status).toBe('success')
     assertRecordedResult(input, result.data)
     if (input.name === 'content-illustrated') {
@@ -437,7 +437,7 @@ describe('alicesw API', () => {
       exchange('get', `${api}/books/by-no/766346?zh=hans`, fixture('info-live-response-1.json')),
       exchange('get', `${api}/books/47802/chapters?zh=hans`, fixture('chapter-live-response-1.json'), { followRedirects: false }),
     ]
-    const result = await runSource(source, 'chapter', [legacy], {
+    const result = await runSource(source, 'getChapters', { tocUrl: legacy }, {
       scenario: {
         version: 1,
         sourceId: source.id,
@@ -454,7 +454,7 @@ describe('alicesw API', () => {
   it('旧书架正文沿 canonical 找到当前线路章节接口', async () => {
     const legacy = `${base}/book/51226/7c7c49563a3ec.html`
     const { scenario } = recordedCases(source.id).find(input => input.name === 'content-live')!
-    const result = await runSource(source, 'content', [legacy], {
+    const result = await runSource(source, 'getContent', { chapterId: legacy }, {
       scenario: {
         ...scenario,
         args: [legacy],

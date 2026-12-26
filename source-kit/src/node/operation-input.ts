@@ -1,10 +1,10 @@
+import type { PositionalOperation } from '../types/source.ts'
 import * as v from 'valibot'
 import { APP_OPERATIONS } from '../app/protocol.ts'
-import { READ_OPERATIONS } from './run.ts'
 import { objectInput } from './schemas.ts'
 
 const page = v.pipe(v.number(), v.integer(), v.minValue(1))
-const schemas: Record<typeof READ_OPERATIONS[number], v.StrictObjectSchema<v.ObjectEntries, undefined>> = {
+const schemas = {
   search: v.strictObject({
     keyword: v.string(),
     page,
@@ -28,9 +28,20 @@ const schemas: Record<typeof READ_OPERATIONS[number], v.StrictObjectSchema<v.Obj
     page,
   }),
   gethelp: v.strictObject({}),
+} satisfies Partial<Record<PositionalOperation, v.StrictObjectSchema<v.ObjectEntries, undefined>>>
+
+export type ReadOperation = keyof typeof schemas
+const operations = Object.keys(schemas) as ReadOperation[]
+
+export type ReadOperations = {
+  [K in ReadOperation as typeof APP_OPERATIONS[K]['operation']]: K
 }
 
-export const commandOperations = Object.fromEntries(READ_OPERATIONS.map(operation => [
+export function isReadOperation(name: string): name is ReadOperation {
+  return Object.hasOwn(schemas, name)
+}
+
+export const commandOperations = Object.fromEntries(operations.map(operation => [
   APP_OPERATIONS[operation].operation,
   Object.entries(schemas[operation].entries).map(([name, field]) => field.type === 'optional'
     ? `${name}?`
@@ -38,25 +49,25 @@ export const commandOperations = Object.fromEntries(READ_OPERATIONS.map(operatio
 ]))
 
 export function commandOperation(name: string) {
-  return READ_OPERATIONS.find(operation => APP_OPERATIONS[operation].operation === name)
+  return operations.find(operation => APP_OPERATIONS[operation].operation === name)
 }
 
 export class OperationInputError extends Error {
-  constructor(readonly field: string) {
+  constructor(readonly field: string, readonly reason = 'invalid-value') {
     super(`${field} 无效`)
   }
 }
 
 /** 将 CLI 和录制种子的具名输入转为版本 1 的位置参数。 */
-export function commandArgs(operation: typeof READ_OPERATIONS[number], input: unknown, inputField = 'operation.input'): unknown[] {
-  const schema = schemas[operation]
+export function commandArgs(operation: ReadOperation, input: unknown, inputField = 'operation.input'): unknown[] {
+  const schema: v.StrictObjectSchema<v.ObjectEntries, undefined> = schemas[operation]
   const result = v.safeParse(v.pipe(objectInput, schema), input, { abortEarly: true })
   if (!result.success) {
     const key = result.issues[0].path?.[0]?.key
-    const field = typeof key === 'string' && Object.hasOwn(schema.entries, key)
-      ? `.${key}`
-      : ''
-    throw new OperationInputError(`${inputField}${field}`)
+    if (typeof key !== 'string' || !Object.hasOwn(schema.entries, key))
+      throw new OperationInputError(inputField)
+    const missing = typeof input === 'object' && input !== null && !Object.hasOwn(input, key)
+    throw new OperationInputError(`${inputField}.${key}`, missing ? 'missing-argument' : 'invalid-value')
   }
   const args = Object.keys(schema.entries).map(name => result.output[name] ?? null)
   while (args.length > 0 && args.at(-1) === null)
