@@ -17,6 +17,16 @@ if (window.preview.id === 'alicesw') {
     { label: '作者榜', name: 'discover', input: 'authors' },
   ]
 }
+if (window.preview.id === 'fqsk') {
+  window.preview.actions = [
+    { label: '找书', name: 'discover', input: 'browse' },
+    { label: '作品榜', name: 'discover', input: 'books' },
+    { label: '书源设置', name: 'editRoute' },
+    { label: '仙侠分类', name: 'category', input: 'xianxia' },
+    { label: '作者作品', name: 'author', input: '7' },
+    { label: '相关推荐', name: 'recommendations', input: '7' },
+  ]
+}
 if (window.preview.id === 'po18x') {
   window.preview.actions = [
     { label: '找书', name: 'browse' },
@@ -31,6 +41,40 @@ window.offlineFetch = async (request, body) => {
     ? 'POST'
     : 'GET'
   window.recordCall(`${method} ${url.pathname}${decodeURI(url.search)}`)
+  if (window.preview.id === 'fqsk') {
+    if (url.pathname === '/book-7.html') {
+      return new Response(`<h1 class="book_name">云海来信</h1><div class="book_title"><p class="author">作者：青山</p></div>
+        <ul class="zztj_list"><li><a href="book-7.html">云海来信</a></li><li><a href="book-8.html">云海续篇</a></li></ul>
+        <ul class="tlzp_list"><li><div class="tlzp_r"><h3><a href="book-11.html">远山</a></h3><p>作者：星河</p></div></li></ul>`)
+    }
+    if (url.pathname === '/search.html') {
+      if (page === 2) {
+        return new Response(`<div class="sousuojieguo"><ul><li><a class="biaoti" href="book-12.html">山中来信</a></li></ul></div>
+          <a class="pageBtn">2</a>`)
+      }
+      return new Response(`<div class="sousuojieguo"><ul><li><cite>完本小说</cite>[仙侠]
+        <a class="biaoti" href="book-8.html">云海续篇</a><a class="zuozhe">青山</a></li></ul></div>
+        <a class="pageBtn">1</a><a class="pageBtn" href="/search.html?page=2&searchword=青山">2</a>`)
+    }
+    if (url.pathname === '/toplist.html') {
+      const tabs = ['周', '月'].map((period, index) => `<li class="bang_btn_li"><a class="btn">${period}</a>
+        <ul class="bang"><li><div class="li_title"><a href="book-${index + 9}.html">${period}榜作品</a></div>
+        <div class="li_txt"><p>作者：青山<br>类型：仙侠<br>状态：完结</p></div></li></ul></li>`)
+      return new Response(`<div class="list"><p class="bang_name">点击榜</p><ul>${tabs.join('')}</ul></div>`)
+    }
+    if (url.pathname === '/category.html' || url.pathname === '/ranking.php') {
+      const second = url.searchParams.get('pageNum') === '2'
+      const pagination = second
+        ? '<a class="on">2</a>'
+        : '<a class="on">1</a><a title="下一页" href="/category.html?pageNum=2">下一页</a>'
+      return new Response(`<table class="yuepiaobang"><tbody><tr><td class="fenlei">[仙侠]</td>
+        <td class="shuming">${second ? '<a href="book-13.html">江上月</a>' : '<a href="book-7.html">云海来信</a>'}</td>
+        <td class="author">青山</td><td class="update">2026-12-24 12:30:00</td></tr></tbody></table>
+        ${url.pathname === '/category.html'
+          ? pagination
+          : ''}`)
+    }
+  }
   if (window.preview.id === 'po18x') {
     if (url.pathname.startsWith('/sort/')) {
       return new Response(`<div class="filterbook"><dl>

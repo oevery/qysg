@@ -1,5 +1,6 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
-import { action, defineSource, extractChapters, find, readContent } from '@oevery/qysg-source-kit'
+import { defineSource, extractChapters, find, readContent } from '@oevery/qysg-source-kit'
+import { discoveryPage } from '../shared/discovery.ts'
 import { baseUrl, browseBooks, chapterItems, detail, prepareChapterList, ranks, searchBooks } from './books.ts'
 
 function checkAddress(ctx: SourceContext, url: string) {
@@ -59,9 +60,9 @@ export default defineSource({
       return readContent(ctx, document, '#content', { sanitize: true })
     },
 
-    async getDiscoveryEntries() {
+    async getDiscoveryEntries(ctx) {
       return [
-        find.button('找书', action('browse')),
+        discoveryPage(ctx, 'browse', '找书'),
         ...find.group('排行', Object.entries(ranks).map(([key, label]) => find.list(label, `${baseUrl}/top/${key}/{{page}}.html`))),
       ]
     },

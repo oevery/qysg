@@ -749,7 +749,7 @@ describe('agent 材料到独立证据 fixture', { timeout: integrationTimeout },
 
   it('无源部分材料补齐后生成 TODO 骨架，同一冻结输入定位并修复正文污染', () => {
     const project = sandbox()
-    const workingSource = readFileSync(join(project, 'src/fqsk.ts'), 'utf8')
+    const entry = join(project, 'src/fqsk/index.ts')
     rmSync(join(project, 'src'), { recursive: true })
     const partial = candidate(project, true)
     const partialResult = run(project, [
@@ -787,9 +787,13 @@ describe('agent 材料到独立证据 fixture', { timeout: integrationTimeout },
     const todo = run(project, operation)
     expect(todo.exit).toBe(1)
     expect(todo.report.diagnostic.field).toBe('implementation.todo')
-    writeFileSync(join(project, 'evidence-reference.ts'), workingSource)
-    writeFileSync(join(project, 'src/fqsk.ts'), `import { defineSource } from '@oevery/qysg-source-kit'
-import reference from '../evidence-reference'
+    rmSync(join(project, 'src/fqsk.ts'))
+    for (const dir of ['src/fqsk', 'src/shared'])
+      cpSync(join(exampleRoot, dir), join(project, dir), { recursive: true })
+    const workingSource = readFileSync(entry, 'utf8')
+    writeFileSync(join(project, 'src/fqsk/reference.ts'), workingSource)
+    writeFileSync(entry, `import { defineSource } from '@oevery/qysg-source-kit'
+import reference from './reference'
 export default defineSource({
   ...reference,
   operations: {
@@ -809,7 +813,8 @@ export default defineSource({
     const failed = runVerify(project, args)
     expect(failed.report.checks.some(check => check.diagnostic?.field === 'evidence.content')).toBe(true)
     expect(failed.report.runs[0].evidence).toMatchObject({ expected: 'failed', appExpected: 'failed' })
-    writeFileSync(join(project, 'src/fqsk.ts'), workingSource)
+    writeFileSync(entry, workingSource)
+    rmSync(join(project, 'src/fqsk/reference.ts'))
     expect(runVerify(project, args).report.status).toBe('passed')
     expect(hash(readFileSync(join(full.dir, 'content-live-entry.html')))).toBe(full.evidence.materials[0].sha256)
     expect(JSON.parse(readFileSync(join(partialResult.report.path, 'sample.json'), 'utf8')).evidence.scenarioFile).toBeNull()

@@ -60,7 +60,9 @@ sequenceDiagram
 
 [编译器](../source-kit/src/vite/compile.ts)按源把声明的 TSX 页面编译为一份独立脚本并内联样式。每次打开全屏或半屏时，[页面入口](../source-kit/src/ui/mount.tsx)将当前页面和独立运行时绑定。通过 `useSource()` 访问解析、缓存、请求和原生详情。主源持有操作注册和设置提交权。[评论页](../source-kit/src/ui/community.tsx)按需加载列表和回复。[设置入口](../source-kit/src/presentation/settings.ts)校验本次页面返回的草稿，再交给[核心设置模块](../source-kit/src/core/settings.ts)提交。接入示例见[独立页面](../skills/qysg-source-authoring/references/pages.md)和[控件、评论与设置](../skills/qysg-source-authoring/references/ui.md)。
 
-以 [AliceSW 发现页](../sources/src/alicesw/pages/discover.tsx)为例，主源动作传入线路和初始面板。作品榜使用 `BrowsePage`，作者榜通过 `PagedList` 渲染非书籍条目。选择作者后，`Drilldown` 在同一 WebView 显示作品列表，点击书籍时才调用原生详情。状态恢复与失败语义见[页面契约](../.rsp/specs/ui.md)。
+以 [AliceSW 发现页](../sources/src/alicesw/pages/discover.tsx)为例，原生发现菜单直开指定面板，页面挂载时读取线路。作品榜使用 `BrowsePage`，作者榜通过 `PagedList` 渲染非书籍条目。选择作者后，`Drilldown` 在同一 WebView 显示作品列表，点击书籍时才调用原生详情。状态恢复与失败语义见[页面契约](../.rsp/specs/ui.md)。
+
+[App 安装器](../source-kit/src/app/install.ts)在同一主源的回调间共享全屏占用状态。原生直开的发现页可以保留在详情下方，详情动作通过 `startBrowser` 打开的全屏列表则持续占用到原生返回。此时再次打开全屏会直接提示，详见[运行时契约](../.rsp/specs/runtime.md#失败预算与反馈)。
 
 ## Node 离线回放
 

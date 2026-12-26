@@ -126,7 +126,7 @@
           window.recordCall(String(key).slice(0, 240))
           return null
         case 'addbook': {
-          if (window.preview?.id === 'alicesw' || window.preview?.id === 'po18x') {
+          if (['alicesw', 'po18x', 'fqsk'].includes(window.preview?.id)) {
             show('打开书籍详情\n' + key)
             return null
           }

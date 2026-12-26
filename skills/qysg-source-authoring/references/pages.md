@@ -2,6 +2,13 @@
 
 主源负责向 App 注册操作和命名动作。发现菜单直开用 `ctx.page.url`，需要等待全屏页面返回时用 `ctx.page.open`，阅读时打开评论用 `ctx.page.sheet`。三者都按页面名加载独立的 Preact 组件。原生菜单的构造见[原生展示](presentation.md)。
 
+## 选择打开路径
+
+- 找书、榜单等列表用 `find.webview` 配合 `ctx.page.url` 直开。用户从列表点书进入原生详情后，简介按钮仍可通过 `ctx.page.open` 打开作者作品或相关推荐。
+- 设置等需要回传的页面用 `await ctx.page.open(...)`。同一 App 主源实例的 `ctx.page.open`、`ctx.browser.startHtml` 和 `ctx.browser.start` 共用一个全屏位置。占用时再次打开会立即拒绝并按动作反馈规则提示（`operation / browser.busy`）。等待原页面关闭后再由用户点击，避免自动重试。省略 `await` 仍会占用该位置。
+- 全屏列表内可继续打开原生书籍详情。需要连续浏览多层列表时，用 [Drilldown](browse.md#通用列表与单层详情) 在当前页面切换。半屏评论、后台请求和原生直开独立处理。
+- 实机验收时从发现直开列表，点书进入详情，再打开关联列表。进入第二本书后尝试再次打开全屏，检查提示是否即时、返回时是否有积压弹窗、关闭列表后能否重新打开。跨实例或原生延迟派发的点击需要实机确认。
+
 ## 注册页面
 
 普通源只需要 SDK 根入口。开发页面时安装 `preact@10`，在 TypeScript 配置里使用 `jsx: "react-jsx"`、`jsxImportSource: "preact"`，包含 `src/**/*.tsx`。主源只登记相对路径，避免 Node 导入书源时加载样式和页面。

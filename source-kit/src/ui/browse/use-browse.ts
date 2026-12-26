@@ -30,6 +30,8 @@ export interface BrowseOptions<T extends BookItem = BookItem> {
   footer?: ComponentChildren
   search?: SearchOptions | boolean
   filters?: readonly FilterGroup[]
+  /** 仅在首次查询时选中，清除和重置仍使用各组的默认值。 */
+  initialValues?: Values
   sort?: SingleChoice
   layout?: 'list' | 'grid'
   card?: BooksProps<T>['card']
@@ -92,9 +94,12 @@ export function useBrowse<T extends BookItem>(options: BrowseOptions<T>) {
   }
   const current = useRef<ReturnType<typeof session> | null>(null)
   if (!current.current) {
+    const initial = options.initialValues
+      ? normalize(groups, options.initialValues)
+      : defaults
     current.current = session('', search
       ? initialValue({ options: scopes })
-      : '', defaults)
+      : '', initial)
   }
   const [draft, setDraft] = useState('')
   const saved = useRef<{ query: ReturnType<typeof session>, scroll: number } | null>(null)

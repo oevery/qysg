@@ -209,17 +209,14 @@ export class AppBrowser {
     )
   }
 
-  async startHtml(
-    { title, html }: { title: string, html: string },
-    open: (page: BrowserStartOptions) => Promise<string> = page => this.start(page),
-  ): Promise<string> {
+  async htmlPage({ title, html }: { title: string, html: string }): Promise<BrowserStartOptions> {
     const result = await callNative<unknown>('base64encode', html)
     const encoded = typeof result === 'string'
       ? result.replace(/\s/g, '')
       : ''
     if (!isStandardBase64(encoded))
       throw new BridgeError('call', 'base64encode')
-    return open({ title, url: `data:text/html;base64,${encoded}` })
+    return { title, url: `data:text/html;base64,${encoded}` }
   }
 
   load(options: WebViewOptions): Promise<string> {

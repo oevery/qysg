@@ -15,7 +15,7 @@ function setup(operations: SourceOperations, request = vi.fn(), cookieJar = fals
       messages.push(value)
     if (name === 'log')
       logs.push(value)
-    if (name === 'http' || name === 'webview' || name === 'startBrowser')
+    if (name === 'http' || name === 'webview' || name === 'startBrowser' || name === 'base64encode')
       return request()
     return null
   }
@@ -222,6 +222,24 @@ it('用户在网页停留不计时，后台 WebView 加载仍有时限', async (
   expect(await page).toBe('已完成')
   expect(messages).toEqual([])
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('内嵌页面编码期间也防重入，编码超时释放占用且迟到结果不会打开页面', async () => {
+  const encoding = Promise.withResolvers<string>()
+  const request = vi.fn().mockReturnValueOnce(encoding.promise).mockResolvedValue('已关闭')
+  const { app, messages } = setup({
+    getHelp: ctx => ctx.browser.startHtml({ title: '找书', html: '中文' }),
+    getContent: ctx => ctx.browser.start({ title: '网页', url }),
+  }, request)
+  const first = app.gethelp()
+  expect(await app.content(url)).toBe('')
+  expect(messages).toEqual(['当前已有页面打开，请先返回并关闭上一层页面'])
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(await first).toBe('')
+  expect(await app.content(url)).toBe('已关闭')
+  encoding.resolve('5Lit5paH')
+  await vi.runAllTimersAsync()
+  expect(request).toHaveBeenCalledTimes(2)
 })
 
 it('后台主动提示静默，阅读重复提示去重并保留不同原因', async () => {

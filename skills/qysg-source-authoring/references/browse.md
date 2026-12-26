@@ -77,6 +77,7 @@ export default function Browse() {
 | 纯分类或纯搜索 | 省略 `search` 或设置 `search.only: true` |
 | 历史记录 | `search.history: true` 保存最近十组关键词和范围，也可传入源内缓存键 |
 | 默认排序 | `sort: { label: '排序', options: { new: '最新', hot: '热门' }, default: 'new' }` |
+| 从详情进入分类 | `initialValues={{ catId: 'xianxia' }}` 首次选中分类，清除时回到 `catId` 组的默认值 |
 
 ## 动态筛选
 

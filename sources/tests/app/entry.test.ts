@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createContext, runInContext, runInNewContext } from 'node:vm'
-import { defineSource, percentEncodeGBK } from '@oevery/qysg-source-kit'
+import { action, defineSource, percentEncodeGBK } from '@oevery/qysg-source-kit'
 import { Window } from 'happy-dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Http } from '../../../source-kit/src/app/bridge'
@@ -426,12 +426,29 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(page.callHandler).toHaveBeenCalledWith('log', expect.stringContaining('chapter.number'))
   })
 
-  it('爱丽丝三个入口直开完整页面，菜单只携带对应标签', async () => {
-    const page = loadPage('alicesw')
+  it.each([
+    [
+      'alicesw',
+      ['找书', '作品榜', '作者榜'],
+      undefined,
+    ],
+    [
+      'fqsk',
+      ['找书', '作品榜'],
+      1,
+    ],
+    [
+      'po18x',
+      ['找书'],
+      undefined,
+    ],
+  ] as const)('%s 发现入口直开完整页面，菜单只携带对应标签', async (id, titles, width) => {
+    const page = loadPage(id)
     const menu = JSON.parse(await page.scope.getfinds())
     const entries = menu.filter((item: { type: number }) => item.type === 1)
-    expect(entries.map((item: { title: string }) => item.title)).toEqual(['找书', '作品榜', '作者榜'])
+    expect(entries.map((item: { title: string }) => item.title)).toEqual(titles)
     for (const [index, entry] of entries.entries()) {
+      expect(entry.width).toBe(width)
       expect(entry.action).toBeUndefined()
       expect(entry.url.startsWith('data:text/html;base64,')).toBe(true)
       const html = Buffer.from(entry.url.split(',')[1], 'base64').toString('utf8')
@@ -439,8 +456,14 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       doc.documentElement.innerHTML = html
       const root = doc.getElementById('qysg-page')
       expect(doc.title).toBe(entry.title)
-      expect(root.dataset.page).toBe('discover')
-      expect(JSON.parse(root.dataset.input)).toEqual({ tab: ['browse', 'books', 'authors'][index] })
+      if (id === 'po18x') {
+        expect(root.dataset.page).toBe('browse')
+        expect(JSON.parse(root.dataset.input)).toBeNull()
+      }
+      else {
+        expect(root.dataset.page).toBe('discover')
+        expect(JSON.parse(root.dataset.input)).toEqual({ tab: ['browse', 'books', 'authors'][index] })
+      }
       expect(doc.querySelector('script')?.textContent).toBeTruthy()
     }
     expect(page.callHandler.mock.calls.some(([name]) => name === 'startBrowser' || name === 'http')).toBe(false)
@@ -841,19 +864,119 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     })
   })
 
-  it('合成动态正文验证实际两次请求及序列化，不冒充真实后续响应', async () => {
+  it('fqsk 备用线路读取旧书架，简介中的作者、分类和推荐动作可在新实例打开', async () => {
+    const page = loadPage('fqsk', (_method, url) => {
+      const file = String(url).includes('chapterList')
+        ? 'chapter'
+        : 'info'
+      return response(readFileSync(new URL(`../fixtures/fqsk/${file}.html`, import.meta.url), 'utf8'))
+    }, false, { 访问线路: '02 备用线路' })
+    const book = JSON.parse(await page.scope.info('https://aabook.xyz/book-6580.html'))
+    expect(book).toMatchObject({
+      bookUrl: 'https://aabook.xyz/book-6580.html',
+      tocUrl: 'https://aabook.xyz/chapterList-6580.html',
+      coverUrl: 'https://fqbook.cc/img-6580.jpg',
+    })
+    const chapters = JSON.parse(await page.scope.chapter(book.tocUrl))
+    expect(chapters[0].chapterId).toBe('https://aabook.xyz/read-462749.html')
+    expect(page.callHandler.mock.calls.filter(([name]) => name === 'http').map(call => call[2])).toEqual([
+      'https://fqbook.cc/book-6580.html',
+      'https://fqbook.cc/chapterList-6580.html',
+    ])
+    const fresh = loadPage('fqsk')
+    const inputs = []
+    for (const [, script] of book.intro.matchAll(/@onclick:([^<]+)<\/button>/g)) {
+      await runInContext(script, fresh.context)
+      const call = fresh.callHandler.mock.calls.findLast(([name]) => name === 'startBrowser')!
+      const html = Buffer.from(String(call[1]).split(',')[1], 'base64').toString('utf8')
+      const doc = fresh.scope.document.implementation.createHTMLDocument('')
+      doc.documentElement.innerHTML = html
+      const root = doc.getElementById('qysg-page')
+      inputs.push([
+        root.dataset.page,
+        JSON.parse(root.dataset.input),
+      ])
+    }
+    expect(inputs).toEqual([
+      [
+        'related',
+        { kind: 'author', id: '6580' },
+      ],
+      [
+        'discover',
+        { category: 'yineng' },
+      ],
+      [
+        'related',
+        { kind: 'recommendations', id: '6580' },
+      ],
+    ])
+    expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
+  })
+
+  it('fqsk 全屏列表未关闭时拒绝嵌套和设置提交，返回后仅响应新的点击', async () => {
+    const page = loadPage('fqsk')
+    const opened = Promise.withResolvers<void>()
+    const closed = Promise.withResolvers<string>()
+    const handler = page.callHandler.getMockImplementation()!
+    page.callHandler.mockImplementation(async (name, ...args) => {
+      if (name === 'startBrowser') {
+        opened.resolve()
+        return closed.promise
+      }
+      return handler(name, ...args)
+    })
+    const click = (name: string, id = '') => runInContext(action(name, id), page.context)
+    const first = click('author', '6580')
+    await opened.promise
+    await click('author', '5215')
+    await click('category', 'yineng')
+    await click('recommendations', '5215')
+    await click('editRoute')
+    const calls = (key: string) => page.callHandler.mock.calls.filter(([name]) => name === key)
+    expect(calls('showToast')).toHaveLength(4)
+    for (const [, message] of calls('showToast'))
+      expect(message).toBe('当前已有页面打开，请先返回并关闭上一层页面')
+    expect(calls('log')).toHaveLength(4)
+    for (const [, log] of calls('log'))
+      expect(JSON.parse(String(log))).toMatchObject({ code: 'operation', field: 'browser.busy' })
+    expect(calls('base64encode')).toHaveLength(1)
+    expect(calls('cache.set')).toHaveLength(0)
+    closed.resolve('null')
+    await first
+    expect(calls('startBrowser').map(call => call[2])).toEqual(['作者作品'])
+    await click('recommendations', '5215')
+    expect(calls('startBrowser').map(call => call[2])).toEqual(['作者作品', '相关推荐'])
+  })
+
+  it('fqsk 切线及恢复默认时提示重新打开独立页面', async () => {
+    const page = loadPage('fqsk', undefined, false, { 访问线路: '02 备用线路' })
+    const menu = JSON.parse(await page.scope.getfinds())
+    await runInContext(menu.find((item: { title: string }) => item.title === '访问线路').action, page.context)
+    expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为02 备用线路，请重新打开找书或作品榜')
+    await runInContext(menu.find((item: { title: string }) => item.title === '恢复默认').action, page.context)
+    expect(page.callHandler).toHaveBeenLastCalledWith('showToast', '当前线路为01 默认线路，请重新打开找书或作品榜')
+  })
+
+  it.each([
+    [{}, 'https://aabook.xyz'],
+    [
+      { 访问线路: '自定义', 自定义地址: 'https://mirror.example/' },
+      'https://mirror.example',
+    ],
+  ] as const)('合成动态正文在同一线路完成两次请求和 Referer 序列化 %s', async (cache, origin) => {
     const requested: unknown[][] = []
     const page = loadPage('fqsk', (...args) => {
       requested.push(args)
       return requested.length === 1
         ? response('<script>ajaxGetContent("321"); var u="_getcontent.php?id="+chapid+"&v=synthetic-token";</script><div id="chapter_content">内容读取中</div>')
         : response('<p>aabook_readfile</p><p>合成第一段。</p><p>合成第二段。</p>')
-    })
+    }, false, cache)
     const url = 'https://aabook.xyz/read-321.html'
     expect(await page.scope.content(url)).toBe('合成第一段。\r\n\r\n合成第二段。')
     expect(requested).toHaveLength(2)
-    expect(requested[0][1]).toBe(url)
-    expect(requested[1][1]).toBe('https://aabook.xyz/_getcontent.php?id=321&v=synthetic-token')
-    expect(JSON.parse(requested[1][3] as string).referer).toBe(url)
+    expect(requested[0][1]).toBe(`${origin}/read-321.html`)
+    expect(requested[1][1]).toBe(`${origin}/_getcontent.php?id=321&v=synthetic-token`)
+    expect(JSON.parse(requested[1][3] as string).referer).toBe(requested[0][1])
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { replaySource, runSource } from '@oevery/qysg-source-kit/testing'
+import { createRuntime, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
 import { assert, describe, expect, it } from 'vitest'
 import current from '../../src/po18x'
 import source from '../fixtures/po18x/legacy/src/po18x'
@@ -89,6 +89,24 @@ describe('po18x 旧站离线回归', () => {
 })
 
 describe('po18x 新站 PO18文学', () => {
+  it('缺少页面渲染器时保留找书动作和原生排行', async () => {
+    const runtime = createRuntime(current, {
+      transport: {
+        request: async () => null,
+      },
+    })
+    const entries = await runtime.execute('getDiscoveryEntries')
+    expect(entries[0]).toMatchObject({
+      kind: 'button',
+      title: '找书',
+      action: expect.stringContaining('browse'),
+    })
+    expect(entries).toContainEqual(expect.objectContaining({
+      kind: 'list',
+      url: 'https://www.po18dd.com/top/allvisit/{{page}}.html',
+    }))
+  })
+
   it.each(recordedCases(current.id))('$name：新站真实响应和独立预期', async (input) => {
     const { scenario } = input
     const result = await replaySource(current, scenario)

@@ -34,7 +34,7 @@
       "id": "sources",
       "parent": "qysg",
       "title": "sources · 示例项目",
-      "description": "sources/src：alicesw、69xku、po18x、fqsk；通过显式上下文实现站点操作。alicesw 与 po18x 组合浏览组件并负责站点参数和筛选联动。"
+      "description": "sources/src：alicesw、69xku、po18x、fqsk 通过显式上下文实现站点操作。alicesw、po18x 和 fqsk 组合浏览组件并负责站点参数和筛选联动。三者共用 shared/discovery.ts 的发现页直开入口，alicesw 与 fqsk 共用 shared/routes.ts 的线路设置。"
     },
     {
       "id": "app",
@@ -46,7 +46,7 @@
       "id": "install",
       "parent": "app",
       "title": "App 适配入口",
-      "description": "source-kit/src/app/install.ts 装配主源并通知就绪。app/page.ts 为独立 WebView 绑定页面上下文。"
+      "description": "source-kit/src/app/install.ts 装配主源、通知就绪并按实例保护全屏交互。app/page.ts 为独立 WebView 绑定页面上下文。"
     },
     {
       "id": "app-protocol",

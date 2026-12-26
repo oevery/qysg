@@ -13,6 +13,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
   const bridge = new FlutterJSBridge(cookieJar)
   const http = new Http(defaults.userAgent)
   const browser = new AppBrowser()
+  let fullscreenActive = false
   const target = window as unknown as Record<string, unknown>
   // App 可能主动派发阅读事件，默认交还原生处理。
   target.callbackjs ??= async () => false
@@ -35,6 +36,20 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const context = { sourceId: source.id, operation }
     const call = new AppCall(context)
     const notify = feedback(name, env)
+    // 不同动作有各自的 AppCall，但共用当前主源的前台浏览器。
+    async function fullscreen(open: () => Promise<string>) {
+      if (fullscreenActive) {
+        notify('当前已有页面打开，请先返回并关闭上一层页面')
+        throw new SourceError('operation', { ...context, field: 'browser.busy' })
+      }
+      fullscreenActive = true
+      try {
+        return await open()
+      }
+      finally {
+        fullscreenActive = false
+      }
+    }
     if (operation === 'getLogin')
       browser.clearIdentities()
     const transport = {
@@ -51,8 +66,10 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
       browser: {
         sheet: options => call.interactive(() => browser.sheet(options)),
         open: ({ url, mimeType }) => browser.open(url, { mimeType }),
-        start: options => call.interactive(() => browser.start(options)),
-        startHtml: options => browser.startHtml(options, (page) => {
+        start: options => fullscreen(() => call.interactive(() => browser.start(options))),
+        startHtml: options => fullscreen(async () => {
+          // 编码仍受回调截止时间约束，只有等待用户关闭页面时暂停计时。
+          const page = await call.wait(browser.htmlPage(options))
           call.check()
           return call.interactive(() => browser.start(page))
         }),

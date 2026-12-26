@@ -9,6 +9,110 @@ import { EncodingError } from '../../src/index'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('复用混合参数时按调用方法区分网页和内嵌 HTML', async () => {
+  const options = {
+    url: 'https://example.org/book',
+    title: '详情',
+    headers: { Referer: 'https://example.org/' },
+    intercept: true,
+    html: '中文',
+  }
+  const callHandler = vi.fn(async (name: string) => name === 'base64encode'
+    ? '5Lit5paH'
+    : '已关闭')
+  const target: Record<string, any> = {
+    flutter_inappwebview: { callHandler },
+  }
+  vi.stubGlobal('window', target)
+  installApp(defineSource({
+    id: 'mixed',
+    name: '混合参数',
+    url: options.url,
+    operations: {
+      shouldAllowNavigation: () => true,
+    },
+    actions: {
+      async open(ctx) {
+        await ctx.browser.start(options)
+        await ctx.browser.startHtml(options)
+      },
+    },
+  }))
+  callHandler.mockClear()
+  await target.qysgAction(JSON.stringify(['open', '']))
+  expect(callHandler.mock.calls).toEqual([
+    [
+      'startBrowserWithShouldOverrideUrlLoading',
+      options.url,
+      '详情',
+      JSON.stringify(options.headers),
+    ],
+    ['base64encode', '中文'],
+    [
+      'startBrowser',
+      'data:text/html;base64,5Lit5paH',
+      '详情',
+      '{}',
+    ],
+  ])
+})
+
+it('同一安装实例在全屏返回前拒绝再次打开，独立实例和半屏仍能使用，失败后可重试', async () => {
+  const url = 'https://example.org'
+  const opened = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<string>()
+  const callHandler = vi.fn(async (name: string) => {
+    if (name === 'startBrowser') {
+      opened.resolve()
+      return closed.promise
+    }
+    if (name === 'base64encode')
+      return '5Lit5paH'
+    return null
+  })
+  const source = defineSource({
+    id: 'foreground',
+    name: '前台交互',
+    url,
+    operations: {
+      shouldAllowNavigation: () => true,
+    },
+    actions: {
+      async html(ctx) {
+        await ctx.browser.startHtml({ title: '内嵌', html: '中文' })
+      },
+      async link(ctx) {
+        await ctx.browser.start({ url, title: '网页', intercept: true })
+      },
+      async sheet(ctx) {
+        await ctx.browser.sheet({ url, title: '评论' })
+      },
+    },
+  })
+  const target: Record<string, any> = {
+    flutter_inappwebview: { callHandler },
+  }
+  vi.stubGlobal('window', target)
+  installApp(source)
+  const first = target.qysgAction
+  const invoke = (name: string) => first(JSON.stringify([name, '']))
+  const pending = invoke('html')
+  await opened.promise
+  await invoke('link')
+  expect(callHandler).not.toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')
+  expect(callHandler).toHaveBeenCalledWith('showToast', '当前已有页面打开，请先返回并关闭上一层页面')
+  await invoke('sheet')
+  expect(callHandler).toHaveBeenCalledWith('startBrowserDp', url, '评论')
+  installApp(source)
+  await target.qysgAction(JSON.stringify(['link', '']))
+  expect(callHandler).toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')
+  closed.reject(new Error('native rejected'))
+  await pending
+  callHandler.mockClear()
+  await invoke('link')
+  expect(callHandler).toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')
+})
+
 it('前台内置页使用原生编码并传回编辑后的 HTML，编码失败时停止启动', async () => {
   const callHandler = vi.fn().mockResolvedValue(null)
   const target: Record<string, any> = {

@@ -11,9 +11,11 @@
 | [爱丽丝书屋](https://www.alicesw.com) | [JSON API 与 HTTP 图文正文](src/alicesw/index.ts)、[线路](src/alicesw/routes.ts)、[动态筛选](src/alicesw/pages/browse.tsx)、[榜单与作者作品](src/alicesw/pages/rankings.tsx)、[评论](src/alicesw/pages/comments.tsx) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [69库](https://www.69xku.com) | [表单搜索及 Base64 正文解码](src/69xku.ts) | [69xku.json](https://qysg.pages.dev/json/69xku.json) |
 | [PO18文学](https://www.po18dd.com) | [HTML 解析与单页目录](src/po18x/index.ts)、[标准浏览与独立搜索](src/po18x/pages/browse.tsx) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
-| [疯情书库](https://aabook.xyz) | [静态正文和两次请求的动态正文](src/fqsk.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |
+| [疯情书库](https://aabook.xyz) | [书源入口](src/fqsk/index.ts)、[线路](src/fqsk/routes.ts)、[找书](src/fqsk/pages/browse.tsx)、[作品榜](src/fqsk/pages/rankings.tsx)、[目录与正文](src/fqsk/reader.ts) | [fqsk.json](https://qysg.pages.dev/json/fqsk.json) |
 
 ### 站点回归约定
+
+爱丽丝、疯情书库和 PO18 的找书入口由 App [原生直开](src/shared/discovery.ts)。从找书点进详情，可以打开作者作品等全屏列表。再从这个列表进入另一本书时，如需打开新的全屏列表，请先返回并关闭上一层列表。阅读和半屏评论仍可使用。
 
 - `alicesw` 通过原生 HTTP 请求搜索、详情、目录和正文。首次需要身份或身份失效时，App 在同源首页读取访问令牌，续期由站点处理。登录检查调用当前用户接口，恢复后仍为 401 时返回 `false`。
   - **发现**　[找书、作品榜和作者榜](src/alicesw/pages/discover.tsx)共用发现页。找书支持五种搜索范围、分类、状态、来源、分级、标签多选及排序。六种作品榜可选分类，五种作者榜可进入作者作品，周期随榜单变化。点右侧筛选按钮切换线路或打开「书源设置」。自定义仅接受 HTTPS 根地址，确认保存后可在下拉中复用。地址失效时可点「修复自定义地址」或「恢复默认」。切线后重新打开独立页面，原生书单点右上角刷新。
@@ -21,7 +23,13 @@
   - **正文**　[阅读入口](src/alicesw/reader.ts)在同一实例、同一线路下合并并发取票，复用有效[阅读票据](src/alicesw/ticket.ts)。发起取票的回调超时后，其他等待者可合并补取一次。接口明确要求新票时重取一次，仅在明确返回不可读时提示检查权限。插图按原顺序独立成段。离线用脱敏 HTTP 响应回放，按阅读页独立预期核对。
   - **交互**　简介中的作者、分类和去重标签可点击。简介书评和章末 SVG 章评通过 [HTTP 按需加载评论和回复](src/alicesw/pages/comments.tsx)。缺少评论数时只显示章评入口，屏宽不可用时沿用默认宽度。
   - **缓存**　实例内最多缓存 256 对书号与内部 ID，发现入口在本地生成。缓存未命中时按书号请求，取消、预算和超时继续传播。
-- `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。`fqsk` 在动态正文中移除 `aria-hidden="true"` 子树，并检查已知的加载或受限页面，正常叙述中出现提示词仍可阅读。
+- `69xku` 兼容静态正文和已确认的 Base64 UTF-8 数据格式，编码无效或正文为空应失败。
+- `fqsk` 的书架和章节统一用 `aabook.xyz` 标识。找书和作品榜由 App [直接打开内嵌页面](src/shared/discovery.ts)，打开时读取当前线路。
+  - **线路**　默认 `aabook.xyz`，02 至 05 依次为 `fqbook.cc`、`aabook.net`、`aavbook.cc`、`aabook.cyou`。在发现菜单手动切换，或从书源设置填写自定义 HTTPS 根地址。切换后重新打开独立页面。可从[地址发布页](https://myaavideonet.neocities.org/aabook.html)查看其他入口。
+  - **找书**　支持 18 类作品、字数、连载状态、更新时间和五种排序，默认按更新排序。输入书名或作者搜索，保留排序和搜索历史，清空后按当前筛选重新加载。搜索和分类越界回到首页时结束分页。
+  - **作品榜**　点击总榜、新书榜和字数榜取站点完整榜单。点击周榜和月榜取榜单总览各自的前十名。
+  - **详情**　点击分类进入找书，清除筛选可回到全部作品。作者作品和相关推荐按钮只携带书号，打开或刷新时按当前线路重新读取详情。
+  - **阅读**　目录按站点顺序显示字数和更新时间。动态正文的入口、后续请求和 Referer 使用同一线路，清理 `aria-hidden="true"` 子树并检查加载或受限页面，兼容静态正文。
 - `po18x` 沿用原书源标识，旧站书籍需重新搜索并换源。[找书](src/po18x/pages/browse.tsx)支持分类、字数和十种排序，书名与作者独立搜索，清空后恢复列表。原生搜索默认按书名搜索，输入 `作者：笔名` 按作者搜索。搜索翻页遇到关键词或页码不符时结束。详情和目录共用 `/info/<id>.html`，仅取「全部章节列表」下的章节。
 
 ## 维护示例
