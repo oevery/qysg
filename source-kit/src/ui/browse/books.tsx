@@ -31,8 +31,8 @@ async function openBook(ctx: PageContext, url: string, open = ctx.app.openBook) 
   opening.add(ctx)
   let dismiss: (() => void) | undefined
   const timer = setTimeout(() => {
-    dismiss = ctx.notify('正在打开书籍…')
-  }, 1500)
+    dismiss = ctx.notify('正在打开书籍…', { persistent: true })
+  }, 200)
   try {
     await open(url)
   }

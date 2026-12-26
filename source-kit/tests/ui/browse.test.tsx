@@ -8,6 +8,7 @@ const source = { id: 'test', name: '浏览', url: 'https://test.invalid' }
 const book = (name: string) => createBook({ name, bookUrl: `${source.url}/${name}` })
 
 afterEach(() => {
+  vi.useRealTimers()
   document.body.replaceChildren()
   vi.unstubAllGlobals()
 })
@@ -154,6 +155,40 @@ it('前台从原生 HTTP 解析文本，独立搜索忽略迟到响应并还原�
   document.querySelector<HTMLButtonElement>('[data-book]')!.click()
   expect(callHandler).toHaveBeenCalledWith('addbook', 'https://test.invalid/初始')
   expect(callHandler.mock.calls.map(call => call[0])).toEqual(['http', 'addbook'])
+})
+
+it('打开书籍时拦截连点，慢调用持续提示直到返回，失败后可重试', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  const pending = Promise.withResolvers<void>()
+  const callHandler = vi.fn().mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('offline'))
+  vi.stubGlobal('flutter_inappwebview', { callHandler })
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <BookCard book={book('甲')} />
+      <BookCard book={book('乙')} />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  const [first, second] = document.querySelectorAll<HTMLButtonElement>('[data-book]')
+  const status = () => document.querySelector('[role="status"]')?.textContent
+  vi.useFakeTimers()
+  first!.click()
+  first!.click()
+  expect(status()).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(300)
+  expect(status()).toBe('正在打开书籍…')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(status()).toBe('正在打开书籍…')
+  second!.click()
+  expect(callHandler).toHaveBeenCalledTimes(1)
+  pending.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(status()).toBeUndefined()
+  second!.click()
+  await vi.advanceTimersByTimeAsync(300)
+  expect(status()).toBe('打开书籍失败，请重试')
+  second!.click()
+  expect(callHandler).toHaveBeenCalledTimes(3)
 })
 
 it('自定义卡片保留扩展内容、作者检索及详情回调', async () => {

@@ -6,7 +6,7 @@ import { AppBrowser, openBook, searchBooks } from './native.ts'
 
 export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'parsePage' | 'requestPage' | 'fetchPage' | 'parseJson' | 'require' | 'parallel'> {
   input: unknown
-  notify: (message: string) => () => void
+  notify: (message: string, options?: { persistent?: boolean }) => () => void
   app: { openBook: typeof openBook, searchBooks: typeof searchBooks }
 }
 type PageEntry = (ctx: PageContext & { root: HTMLElement }) => void | Promise<void>
@@ -26,14 +26,16 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
     })
   }
   let dismiss: (() => void) | undefined
-  function notify(message: string) {
+  function notify(message: string, { persistent = false } = {}) {
     dismiss?.()
     const toast = document.createElement('div')
     toast.className = 'qysg-toast'
     toast.setAttribute('role', 'status')
     toast.textContent = message
     document.body.append(toast)
-    const timer = setTimeout(close, 2600)
+    const timer = persistent
+      ? undefined
+      : setTimeout(close, 2600)
     function close() {
       clearTimeout(timer)
       toast.remove()
