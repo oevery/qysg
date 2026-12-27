@@ -1,13 +1,158 @@
 // @vitest-environment node
+import type { SourceHttp } from '../../src/index'
+import { Window } from 'happy-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppCache, encodeGbkField } from '../../src/app/bridge'
+import { pageRenderer } from '../../src/app/document'
 import { installApp } from '../../src/app/install'
 import { AppBrowser, BridgeError } from '../../src/app/native'
+import { startPage } from '../../src/app/page'
 import { createRuntime } from '../../src/core/runtime'
 import { defineSource } from '../../src/core/source-definition'
 import { EncodingError } from '../../src/index'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it('全屏超时后按需判断占用，退出前的点击不补开，过期后新点击恢复', async () => {
+  vi.useFakeTimers()
+  const host = new Window()
+  const url = 'https://example.org/'
+  const cache = new Map<string, string>()
+  const native = Promise.withResolvers<string>()
+  const callHandler = vi.fn(async (name: string, key: string, value: string) => {
+    if (name === 'base64encode') {
+      host.document.body.innerHTML = key.split('<body>')[1].split('<script')[0]
+      return 'YWJj'
+    }
+    if (name === 'startBrowser')
+      return native.promise
+    if (name === 'cache.get')
+      return cache.get(key) ?? ''
+    if (name === 'cache.set')
+      cache.set(key, value)
+    if (name === 'cache.remove')
+      cache.delete(key)
+  })
+  const target = Object.assign(host, {
+    flutter_inappwebview: { callHandler },
+  })
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('document', host.document)
+  const meta = { id: 'probe', name: '前台', url }
+  installApp(defineSource({
+    ...meta,
+    pages: { list: './list.tsx' },
+    operations: {},
+    actions: {
+      async list(ctx) { await ctx.page.open('list', { title: '列表' }) },
+      async sheet(ctx) { await ctx.browser.sheet({ url, title: '评论' }) },
+    },
+  }), true, {
+    renderPage: pageRenderer('', ''),
+  })
+  const { qysgAction } = target as unknown as { qysgAction: (payload: string) => Promise<void> }
+  const invoke = (name: string) => qysgAction(JSON.stringify([name, '']))
+  const open = invoke('list')
+  // WebView 比原生调用晚 5.3 秒挂载，首次心跳仍须赶上原生超时。
+  await vi.advanceTimersByTimeAsync(5300)
+  await startPage(() => {}, meta, 'test')
+  await vi.advanceTimersByTimeAsync(48700)
+  expect(cache.size).toBe(0)
+  await vi.advanceTimersByTimeAsync(6000)
+  // 原生返回失败时第一次读缓存也失败，仍应给页面一次刷新机会。
+  callHandler.mockRejectedValueOnce(new Error('cache unavailable'))
+  native.reject(new Error('native'))
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(callHandler).toHaveBeenCalledWith('log', expect.stringContaining('browser.startHtml.detached'))
+  expect(callHandler).not.toHaveBeenCalledWith('showToast', expect.anything())
+  callHandler.mockClear()
+  await vi.advanceTimersByTimeAsync(120000)
+  const idleReads = callHandler.mock.calls.filter(([name]) => name === 'cache.get').length
+  const idleWrites = callHandler.mock.calls.filter(([name]) => name === 'cache.set').length
+  const blocked = Promise.all([
+    invoke('sheet'),
+    invoke('list'),
+  ])
+  await vi.advanceTimersByTimeAsync(850)
+  // 原生销毁 WebView 可能不触发 pagehide，停止前台写入，保留最后一个时间戳。
+  const handler = callHandler.getMockImplementation()!
+  callHandler.mockImplementation(async (name, key, value) => {
+    if (name === 'cache.set')
+      throw new Error('page closed')
+    return handler(name, key, value)
+  })
+  await vi.advanceTimersByTimeAsync(4000)
+  await Promise.all([open, blocked])
+  expect(callHandler.mock.calls.filter(([name]) => name.startsWith('startBrowser'))).toEqual([])
+  expect(callHandler.mock.calls.filter(([name]) => name === 'showToast')).toHaveLength(2)
+  expect(idleReads).toBe(0)
+  expect(idleWrites).toBeLessThanOrEqual(120)
+  await invoke('sheet')
+  expect(callHandler.mock.calls.filter(([name]) => name === 'startBrowserDp')).toHaveLength(1)
+  expect(cache.size).toBe(0)
+  host.dispatchEvent(new host.Event('pagehide'))
+  await host.happyDOM.close()
+})
+
+it('半屏普通请求走同源 fetch，显式原生会话仍通过原生 HTTP 发送', async () => {
+  const url = 'https://example.org/'
+  const host = new Window({ url })
+  host.document.body.innerHTML = '<main id="qysg-page" data-sheet></main>'
+  const callHandler = vi.fn()
+  const fetch = vi.fn(async (_url: string, _options: RequestInit) => new Response('中文', {
+    status: 429,
+    headers: { 'Retry-After': '10' },
+  }))
+  Object.assign(host, {
+    flutter_inappwebview: { callHandler },
+    fetch,
+  })
+  vi.stubGlobal('window', host)
+  vi.stubGlobal('document', host.document)
+  let http!: SourceHttp
+  await startPage((ctx) => {
+    http = ctx.http
+  }, { id: 'sheet', name: '评论', url }, 'test')
+  const result = await http(url, {
+    method: 'POST',
+    json: { page: 1 },
+    throwOnHttpError: false,
+  })
+  expect(result).toMatchObject({
+    text: '中文',
+    bodyBase64: '5Lit5paH',
+    statusCode: 429,
+    headers: {
+      'retry-after': ['10'],
+    },
+  })
+  await expect(http(url)).rejects.toMatchObject({
+    code: 'http',
+    context: { statusCode: 429 },
+  })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  const options = fetch.mock.calls[0][1]
+  expect(options).toMatchObject({
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    method: 'POST',
+    body: '{"page":1}',
+  })
+  expect(new Headers(options.headers).get('content-type')).toContain('application/json')
+  expect(callHandler).not.toHaveBeenCalled()
+  callHandler.mockResolvedValueOnce(JSON.stringify({ token: 'fixture', expiresAt: Date.now() + 60000 }))
+    .mockResolvedValueOnce({ statusCode: 200, data: '原生结果' })
+  const session = await http(url, {
+    session: { transport: 'native', page: '/', tokenKey: 'test' },
+  })
+  expect(session.text).toBe('原生结果')
+  expect(callHandler.mock.calls.map(([name]) => name)).toEqual(['webview', 'http'])
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await host.happyDOM.close()
+})
 
 it('复用混合参数时按调用方法区分网页和内嵌 HTML', async () => {
   const options = {
@@ -57,7 +202,7 @@ it('复用混合参数时按调用方法区分网页和内嵌 HTML', async () =>
   ])
 })
 
-it('同一安装实例在全屏返回前拒绝再次打开，独立实例和半屏仍能使用，失败后可重试', async () => {
+it('全屏返回前拒绝本实例的全屏与半屏，独立实例可用，返回后仅响应新点击', async () => {
   const url = 'https://example.org'
   const opened = Promise.withResolvers<void>()
   const closed = Promise.withResolvers<string>()
@@ -87,6 +232,9 @@ it('同一安装实例在全屏返回前拒绝再次打开，独立实例和半�
       async sheet(ctx) {
         await ctx.browser.sheet({ url, title: '评论' })
       },
+      async inline(ctx) {
+        await ctx.browser.sheet({ url, title: '评论', html: '<p>评论</p>' })
+      },
     },
   })
   const target: Record<string, any> = {
@@ -100,14 +248,21 @@ it('同一安装实例在全屏返回前拒绝再次打开，独立实例和半�
   await opened.promise
   await invoke('link')
   expect(callHandler).not.toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')
-  expect(callHandler).toHaveBeenCalledWith('showToast', '当前已有页面打开，请先返回并关闭上一层页面')
+  expect(callHandler).toHaveBeenCalledWith('showToast', '请先关闭上一层页面，稍后再试')
   await invoke('sheet')
-  expect(callHandler).toHaveBeenCalledWith('startBrowserDp', url, '评论')
+  await invoke('inline')
+  expect(callHandler.mock.calls.filter(([name]) => name === 'showToast')).toHaveLength(3)
+  expect(callHandler.mock.calls.some(([name]) => name.startsWith('startBrowserDp'))).toBe(false)
   installApp(source)
   await target.qysgAction(JSON.stringify(['link', '']))
   expect(callHandler).toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')
   closed.reject(new Error('native rejected'))
   await pending
+  expect(callHandler.mock.calls.some(([name]) => name.startsWith('startBrowserDp'))).toBe(false)
+  await invoke('sheet')
+  await invoke('inline')
+  expect(callHandler).toHaveBeenCalledWith('startBrowserDp', url, '评论')
+  expect(callHandler).toHaveBeenCalledWith('startBrowserDpwithHtml', url, '<p>评论</p>', '评论')
   callHandler.mockClear()
   await invoke('link')
   expect(callHandler).toHaveBeenCalledWith('startBrowserWithShouldOverrideUrlLoading', url, '网页', '{}')

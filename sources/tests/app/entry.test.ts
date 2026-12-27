@@ -376,13 +376,14 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         '47802',
       ],
     ]) {
-      const fresh = loadPage('alicesw', () => response(JSON.stringify({
+      const fresh = loadPage('alicesw')
+      const fetchComments = vi.fn(async (_url: string, _options: RequestInit) => Response.json({
         data: {
           comments: [
             { comment_no: 1, content: '评论正文' },
           ],
         },
-      })))
+      }))
       await runInContext(script, fresh.context)
       expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
       const sheet = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
@@ -397,6 +398,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       const html = String(sheet[2])
       Object.assign(panel, {
         flutter_inappwebview: { callHandler: fresh.callHandler },
+        fetch: fetchComments,
       })
       panel.document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
       runInNewContext(html.split('<script type="text/javascript">')[1].split('</script>')[0], {
@@ -405,14 +407,19 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
         clearTimeout,
         window: panel,
         location: panel.location,
+        TextDecoder,
+        Headers,
+        btoa,
         URL,
         URLSearchParams,
       })
       await vi.waitFor(() => expect(panel.document.querySelector('article p')?.textContent).toBe('评论正文'))
       expect(panel.document.querySelector('nav button')).toBeNull()
-      const requests = fresh.callHandler.mock.calls.filter(([name]) => name === 'http')
-      expect(requests).toHaveLength(1)
-      const { searchParams, origin } = new URL(String(requests[0][2]))
+      expect(fresh.callHandler.mock.calls.some(([name]) => name === 'http')).toBe(false)
+      expect(fetchComments).toHaveBeenCalledTimes(1)
+      const [address, init] = fetchComments.mock.calls[0]
+      expect(init).toMatchObject({ mode: 'same-origin', credentials: 'same-origin', method: 'GET' })
+      const { searchParams, origin } = new URL(address)
       expect(origin).toBe(recommended)
       expect(searchParams.get('target_type')).toBe(kind)
       expect(searchParams.get('target_id')).toBe(id)
@@ -940,7 +947,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     const calls = (key: string) => page.callHandler.mock.calls.filter(([name]) => name === key)
     expect(calls('showToast')).toHaveLength(4)
     for (const [, message] of calls('showToast'))
-      expect(message).toBe('当前已有页面打开，请先返回并关闭上一层页面')
+      expect(message).toBe('请先关闭上一层页面，稍后再试')
     expect(calls('log')).toHaveLength(4)
     for (const [, log] of calls('log'))
       expect(JSON.parse(String(log))).toMatchObject({ code: 'operation', field: 'browser.busy' })

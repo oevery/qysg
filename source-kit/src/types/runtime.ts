@@ -26,6 +26,13 @@ export interface PageRequest {
   theme?: { mode?: 'auto' | 'light' | 'dark' }
 }
 
+export interface FullscreenPage {
+  id: string
+  openedAt: number
+}
+
+export type PageTarget = 'sheet' | FullscreenPage
+
 export interface ContentStats {
   visited: number
   excluded: number
@@ -46,7 +53,7 @@ export interface RuntimeProfile {
 }
 
 export interface RuntimeServices {
-  renderPage?: (name: string, options: PageRequest) => string
+  renderPage?: (name: string, options: PageRequest, target?: PageTarget) => string
   transport: HttpTransport
   sessionRequest?: (method: 'get' | 'post', url: string, session: WebViewSession, options: TransportOptions) => Promise<SessionTransportResponse | null>
   sessionGet?: (url: string, session: WebViewSession, headers?: Record<string, string>) => Promise<SessionTransportResponse | null>
@@ -60,7 +67,9 @@ export interface RuntimeServices {
   profile?: RuntimeProfile
   maxPages?: number
   screenWidth?: () => Promise<number | undefined>
-  browser?: Partial<BrowserService>
+  browser?: Partial<Omit<BrowserService, 'startHtml'>> & {
+    startHtml?: (options: { title: string, html: string, fullscreen?: FullscreenPage }) => Promise<string>
+  }
   cookie?: Partial<CookieService>
   cache?: {
     get?: (key: string) => Promise<string | null>

@@ -12,6 +12,8 @@ function actionableMessage(error: SourceError, action: boolean) {
     return '设置状态未确认，请重新打开核对设置'
   if (field === 'refreshExplore')
     return '刷新失败，请手动刷新发现页'
+  if (field === 'browser.startHtml.detached')
+    return
   if (field === 'browser.startHtml')
     return '无法打开内置页面，请更新书源或重试'
   if (field === 'browser.start' || field === 'browser.sheet' || field === 'browser.open')

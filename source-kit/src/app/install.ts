@@ -4,6 +4,7 @@ import { createRuntime } from '../core/runtime.ts'
 import { validateSourceOperations } from '../core/source-definition.ts'
 import { AppCache, AppCookie, encodeGbkField, FlutterJSBridge, getHelp, Http } from './bridge.ts'
 import { AppCall, createFeedback } from './feedback.ts'
+import { heartbeatDelay, heartbeatKey, isLive } from './fullscreen.ts'
 import { AppBrowser } from './native.ts'
 import { APP_OPERATIONS, NATIVE_DEBUG_TYPES } from './protocol.ts'
 
@@ -14,6 +15,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
   const http = new Http(defaults.userAgent)
   const browser = new AppBrowser()
   let fullscreenActive = false
+  let detached: string | undefined
   const target = window as unknown as Record<string, unknown>
   // App 可能主动派发阅读事件，默认交还原生处理。
   target.callbackjs ??= async () => false
@@ -36,12 +38,27 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
     const context = { sourceId: source.id, operation }
     const call = new AppCall(context)
     const notify = feedback(name, env)
-    // 不同动作有各自的 AppCall，但共用当前主源的前台浏览器。
-    async function fullscreen(open: () => Promise<string>) {
-      if (fullscreenActive) {
-        notify('当前已有页面打开，请先返回并关闭上一层页面')
-        throw new SourceError('operation', { ...context, field: 'browser.busy' })
+    // 原生全屏会把后续开页请求推迟到退出后执行，半屏也必须在派发前检查。
+    function busy(): never {
+      notify('请先关闭上一层页面，稍后再试')
+      throw new SourceError('operation', { ...context, field: 'browser.busy' })
+    }
+    async function foreground<T>(mode: 'sheet' | 'full', open: () => Promise<T>) {
+      if (fullscreenActive)
+        busy()
+      if (detached) {
+        const key = detached
+        const clicked = Date.now()
+        const stamp = await call.local(cache.get(key), 'cache').catch(() => undefined)
+        call.check()
+        // 以点击时刻判断。等待期间即使页面退出，也不能把旧点击变成新请求。
+        if (key !== detached || fullscreenActive || stamp === undefined || isLive(stamp, clicked))
+          busy()
+        detached = undefined
+        void cache.remove(key).catch(() => {})
       }
+      if (mode === 'sheet')
+        return open()
       fullscreenActive = true
       try {
         return await open()
@@ -64,14 +81,31 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
       screenWidth: () => bridge.screenWidth(),
       sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, transport, () => call.check()),
       browser: {
-        sheet: options => call.interactive(() => browser.sheet(options)),
+        sheet: options => foreground('sheet', () => call.interactive(() => browser.sheet(options))),
         open: ({ url, mimeType }) => browser.open(url, { mimeType }),
-        start: options => fullscreen(() => call.interactive(() => browser.start(options))),
-        startHtml: options => fullscreen(async () => {
+        start: options => foreground('full', () => call.interactive(() => browser.start(options))),
+        startHtml: options => foreground('full', async () => {
           // 编码仍受回调截止时间约束，只有等待用户关闭页面时暂停计时。
           const page = await call.wait(browser.htmlPage(options))
           call.check()
-          return call.interactive(() => browser.start(page))
+          const { fullscreen } = options
+          const key = fullscreen && heartbeatKey(fullscreen.id)
+          try {
+            return await call.interactive(() => browser.start(page))
+          }
+          catch (cause) {
+            if (!key || Date.now() - fullscreen.openedAt < heartbeatDelay)
+              throw cause
+            const read = () => call.local(cache.get(key), 'cache').catch(() => null)
+            if (!isLive(await read() ?? await read()))
+              throw cause
+            detached = key
+            throw new SourceError('timeout', { ...context, field: 'browser.startHtml.detached' }, cause)
+          }
+          finally {
+            if (key && key !== detached && Date.now() - fullscreen.openedAt >= heartbeatDelay)
+              void cache.remove(key).catch(() => {})
+          }
         }),
         load: options => browser.load(options),
       },

@@ -1,4 +1,4 @@
-import type { HTMLButtonElement, HTMLInputElement, HTMLElement as TestElement } from 'happy-dom'
+import type { HTMLButtonElement, HTMLInputElement } from 'happy-dom'
 import type { OpenSettingsOptions } from '../../src/index.ts'
 // @vitest-environment node
 import { Buffer } from 'node:buffer'
@@ -42,7 +42,7 @@ function setup(options: Partial<Omit<OpenSettingsOptions<typeof settings.fields>
   const { document } = dom
   vi.stubGlobal('document', document)
   rendering.debounceRendering = callback => callback()
-  const edit = vi.fn(() => document.body.innerHTML)
+  const edit = vi.fn((): string | Promise<string> => document.body.innerHTML)
   const callHandler = vi.fn(async (name: string, key: string, value: string) => {
     if (name === 'cache.get')
       return cache.get(key) ?? ''
@@ -55,15 +55,15 @@ function setup(options: Partial<Omit<OpenSettingsOptions<typeof settings.fields>
     if (name === 'startBrowser') {
       const html = Buffer.from(key.split(',')[1], 'base64').toString()
       document.body.innerHTML = html.split('<body>')[1].split('<script')[0]
-      const root = document.querySelector<TestElement>('#qysg-page')!
-      const input = JSON.parse(root.dataset.input!)
-      render(<SourceProvider value={{ input } as import('../../src/ui').PageContext}><SettingsPage /></SourceProvider>, root as unknown as HTMLElement)
+      await startPage(({ root, ...ctx }) => {
+        render(<SourceProvider value={ctx}><SettingsPage /></SourceProvider>, root)
+      }, { id: 'settings', name: '设置', url: 'https://example.org' }, 'test')
       return edit()
     }
   })
-  const target: Record<string, any> = {
+  const target: Record<string, any> = Object.assign(dom, {
     flutter_inappwebview: { callHandler },
-  }
+  })
   vi.stubGlobal('window', target)
   installApp(defineSource({
     id: 'settings',
@@ -116,6 +116,29 @@ function setup(options: Partial<Omit<OpenSettingsOptions<typeof settings.fields>
     document,
   }
 }
+
+it('设置页原生回传超时只提示重新打开，草稿不落盘', async () => {
+  vi.useFakeTimers()
+  const { open, change, cache, edit, callHandler, target } = setup()
+  const native = Promise.withResolvers<string>()
+  edit.mockImplementationOnce(() => native.promise)
+  const pending = open()
+  await vi.advanceTimersByTimeAsync(60000)
+  change('count', '18')
+  native.reject(new Error('native'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(callHandler.mock.calls.filter(([name]) => name === 'showToast')).toEqual([
+    ['showToast', '设置已超时，修改未保存，请关闭后稍等几秒重新打开'],
+  ])
+  await pending
+  expect(callHandler).not.toHaveBeenCalledWith('back')
+  expect(callHandler).not.toHaveBeenCalledWith('refreshExplore')
+  expect(cache.has('数量')).toBe(false)
+  callHandler.mockClear()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(callHandler.mock.calls.some(([name]) => name === 'cache.get')).toBe(false)
+  target.dispatchEvent(new target.Event('pagehide'))
+})
 
 it('原生读写与网页共用标题键，条件字段校验、开关、取消和恢复使用本次草稿', async () => {
   const { open, change, target, cache, edit, callHandler, document } = setup()

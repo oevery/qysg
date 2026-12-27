@@ -1,7 +1,7 @@
 import type { HttpMethod, HttpOptions, HttpResponse, SessionResponse, TransportResponse } from '../types/http.ts'
-import type { ErrorContext, PageRequest, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
+import type { ErrorContext, PageRequest, PageTarget, RuntimeServices, SessionTransportResponse, SourceContext } from '../types/runtime.ts'
 import type { SourceDefinition, SourceMethods } from '../types/source.ts'
-import { encodeUtf8 } from './encoding.ts'
+import { encodeBase64, encodeUtf8 } from './encoding.ts'
 import { EncodingError, SourceError } from './errors.ts'
 import { parseHtml } from './html.ts'
 import { createHttp } from './http-client.ts'
@@ -151,31 +151,33 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           toHttpResponse,
           prepared.throwOnHttpError,
         ))
-      function pageHtml(name: string, options: PageRequest) {
+      function pageHtml(name: string, options: PageRequest, target?: PageTarget) {
         if (!source.pages || !Object.hasOwn(source.pages, name))
           throw new SourceError('unsupported', { ...context, field: 'page.unregistered' })
         if (!services.renderPage)
           throw new SourceError('unsupported', { ...context, field: 'page' })
-        return services.renderPage(name, options)
+        return services.renderPage(name, options, target)
       }
       const ctx: SourceContext = {
         page: {
           url(name, options) {
             const bytes = encodeUtf8(pageHtml(name, options))
-            // 完整页面可能超过 WebView 单次函数调用的参数上限。
-            let binary = ''
-            for (let offset = 0; offset < bytes.length; offset += 8192)
-              binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-            return `data:text/html;base64,${btoa(binary)}`
+            return `data:text/html;base64,${encodeBase64(bytes)}`
           },
-          open: (name, options) => ctx.browser.startHtml({
-            title: options.title,
-            html: pageHtml(name, options),
-          }),
+          open(name, options) {
+            const openedAt = Date.now()
+            const fullscreen = { id: `${openedAt}-${Math.random().toString(36).slice(2)}`, openedAt }
+            const page = {
+              title: options.title,
+              html: pageHtml(name, options, fullscreen),
+              fullscreen,
+            }
+            return ctx.browser.startHtml(page)
+          },
           sheet: (name, options) => ctx.browser.sheet({
             url: options.url,
             title: options.title,
-            html: pageHtml(name, options),
+            html: pageHtml(name, options, 'sheet'),
           }),
         },
         http: createHttp(request, (method, url, session, opts) => withPreparedRequest(method, url, opts, (prepared) => {

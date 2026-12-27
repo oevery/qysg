@@ -187,6 +187,14 @@ export function percentEncodeGBK(str: string): string {
   return percentEncode(encodeText(str, 'gbk'))
 }
 
+export function encodeBase64(bytes: Uint8Array) {
+  // 页面和响应体可能超过 WebView 单次函数调用的参数上限。
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 8192)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+  return btoa(binary)
+}
+
 export function isStandardBase64(encoded: string): boolean {
   return !!encoded && /^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?$/i.test(encoded)
 }

@@ -1,7 +1,11 @@
+import type { HttpTransport } from '../types/http.ts'
 import type { SourceContext } from '../types/runtime.ts'
 import type { SourceMeta } from '../types/source.ts'
+import { encodeBase64 } from '../core/encoding.ts'
+import { EncodingError } from '../core/errors.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { AppCache, encodeGbkField, Http } from './bridge.ts'
+import { startHeartbeat } from './fullscreen.ts'
 import { AppBrowser, openBook, searchBooks } from './native.ts'
 
 export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'parsePage' | 'requestPage' | 'fetchPage' | 'parseJson' | 'require' | 'parallel'> {
@@ -10,6 +14,45 @@ export interface PageContext extends Pick<SourceContext, 'http' | 'cache' | 'par
   app: { openBook: typeof openBook, searchBooks: typeof searchBooks }
 }
 type PageEntry = (ctx: PageContext & { root: HTMLElement }) => void | Promise<void>
+
+// HTML 半屏具备站点原点，但原生 http 会直接返回 null。沿用 SDK 的请求准备和响应检查。
+const sheetTransport: HttpTransport = {
+  async request(method, url, options = {}) {
+    const headers = new Headers(options.headers)
+    if (options.contentType !== undefined)
+      headers.set('content-type', options.contentType)
+    const response = await window.fetch(url, {
+      method: method.toUpperCase(),
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      redirect: options.followRedirects === false
+        ? 'error'
+        : 'follow',
+      headers,
+      body: options.body,
+      signal: options.signal,
+    })
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    const charset = response.headers.get('content-type')?.match(/charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8'
+    let data: string
+    try {
+      data = new TextDecoder(charset, { fatal: true }).decode(bytes)
+    }
+    catch { throw new EncodingError() }
+    return {
+      method,
+      data,
+      charset,
+      body: encodeBase64(bytes),
+      statusCode: response.status,
+      statusMessage: response.statusText,
+      headers: Object.fromEntries(Array.from(response.headers, ([name, value]) => [
+        name,
+        [value],
+      ])),
+    }
+  },
+}
 
 /** 前台等待桥接注入，只有主书源会向 App 发送 CookieJar。 */
 export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: string) {
@@ -64,16 +107,21 @@ export async function startPage(entry: PageEntry, meta: SourceMeta, userAgent: s
     },
   }
   const browser = new AppBrowser()
-  const transport = new Http(userAgent)
+  const cache = new AppCache()
+  const nativeHttp = new Http(userAgent)
   const runtime = createRuntime(source, {
-    sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, transport),
-    transport,
-    cache: new AppCache(),
+    sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, nativeHttp),
+    transport: root.hasAttribute('data-sheet')
+      ? sheetTransport
+      : nativeHttp,
+    cache,
     encodeGbkField,
     document: document.implementation.createHTMLDocument(''),
   })
   try {
     await runtime.action('mount', '')
+    if (root.dataset.fullscreen)
+      startHeartbeat(root, root.dataset.fullscreen, cache)
     root.dispatchEvent(new window.Event('qysg:mount', { bubbles: true }))
   }
   catch {

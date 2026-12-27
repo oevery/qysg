@@ -46,7 +46,7 @@
       "id": "install",
       "parent": "app",
       "title": "App 适配入口",
-      "description": "source-kit/src/app/install.ts 装配主源、通知就绪并按实例保护全屏交互。app/page.ts 为独立 WebView 绑定页面上下文。"
+      "description": "source-kit/src/app/install.ts 装配主源、通知就绪，并在全屏占用时拦截同实例的全屏与半屏请求。app/fullscreen.ts 提供页面心跳，原生回传超时后由主源在新开页请求到达时检查占用。app/page.ts 为独立 WebView 绑定页面上下文，HTML 半屏通过同源 fetch 发出普通请求。"
     },
     {
       "id": "app-protocol",

@@ -220,6 +220,8 @@ export async function openSettings<T extends Settings, Name extends string>(ctx:
       : 'saved'
   }
   catch (error) {
+    if (error instanceof SourceError && error.context.field === 'browser.startHtml.detached')
+      throw new SettingsError(error, '设置已超时，修改未保存，请关闭后稍等几秒重新打开')
     if (message && error instanceof SourceError)
       throw new SettingsError(error, message)
     throw error

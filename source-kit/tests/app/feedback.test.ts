@@ -233,7 +233,7 @@ it('内嵌页面编码期间也防重入，编码超时释放占用且迟到结�
   }, request)
   const first = app.gethelp()
   expect(await app.content(url)).toBe('')
-  expect(messages).toEqual(['当前已有页面打开，请先返回并关闭上一层页面'])
+  expect(messages).toEqual(['请先关闭上一层页面，稍后再试'])
   await vi.advanceTimersByTimeAsync(60000)
   expect(await first).toBe('')
   expect(await app.content(url)).toBe('已关闭')
