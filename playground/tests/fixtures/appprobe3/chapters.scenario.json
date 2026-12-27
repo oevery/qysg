@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sourceId": "appprobe3",
+  "operation": "chapter",
+  "args": ["https://appprobe3.invalid/20261227-2/book/1"],
+  "provenance": "synthetic",
+  "exchanges": []
+}

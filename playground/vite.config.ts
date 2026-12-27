@@ -82,7 +82,7 @@ export default defineConfig({
               const projects = await Promise.all(Array.from(roots, ([project, root]) => catalog(project, root)))
               return res.end(JSON.stringify(projects.flat()))
             }
-            const project = params.get('project') ?? (id === 'uiprobe'
+            const project = params.get('project') ?? (id === 'uiprobe' || id === 'appprobe3'
               ? 'playground'
               : 'sources')
             const root = roots.get(project)

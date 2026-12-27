@@ -198,7 +198,7 @@ window.offlineFetch = async (request, body) => {
       },
     })
   }
-  if (window.preview.id !== 'alicesw' || (!reply && url.pathname !== '/api/v1/comments'))
+  if (!['alicesw', 'appprobe3'].includes(window.preview.id) || (!reply && url.pathname !== '/api/v1/comments'))
     return new Response('未匹配离线请求', { status: 404 })
   const response = document.querySelector('#response').value
   if (response === 'failed')

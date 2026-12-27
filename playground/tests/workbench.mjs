@@ -362,6 +362,39 @@ test('评论和回复的折叠位置、评分与图片', async (t) => {
   }
 })
 
+test('能力探测默认离线，半屏手动对照书评，报告回读设置与页面结果', async (t) => {
+  const { page, host, view, panel } = await workbench(t)
+  const external = []
+  page.on('request', (request) => {
+    if (request.url().includes('alicesw'))
+      external.push(request.url())
+  })
+  await page.locator('#source').selectOption('appprobe3')
+  const screens = host.locator('#screens')
+  await view.getByText('图文 · SDK').waitFor()
+  const copy = view.getByRole('button', { name: '复制报告' })
+  assert.equal(await copy.isDisabled(), true)
+  await view.getByText('已保存本页结果').waitFor()
+  assert.equal(await copy.isEnabled(), true)
+  await screens.selectOption({ label: 'C 按钮半屏' })
+  await view.getByRole('heading', { name: 'C 按钮半屏' }).waitFor()
+  await view.getByText('已保存本页结果').waitFor()
+  assert.equal(await view.getByText('SDK HTTP').count(), 0)
+  await view.getByText('模拟书评请求').click()
+  await view.getByText('SDK HTTP').waitFor()
+  await view.getByText('已保存本页结果').waitFor()
+  await screens.selectOption({ label: '设置回传' })
+  await view.locator('[name=sample]').click()
+  await panel.locator('[value=乙]').click()
+  await host.locator('#save').click()
+  await host.locator('#message button').click()
+  await screens.selectOption({ label: '查看报告' })
+  const report = view.locator('pre')
+  await report.filter({ hasText: '设置回读 · 乙' }).waitFor()
+  assert.match(await report.textContent(), /【异常与限制】[\s\S]*【入口结果】[\s\S]*SDK HTTP +通过 · 200 · 1 条主评/)
+  assert.deepEqual(external, [])
+})
+
 test('真实书源的场景回放、设置、评论和热更新', async (t) => {
   const { page, host, view, panel } = await workbench(t)
   const scenes = page.locator('#scenes')

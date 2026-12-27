@@ -1,0 +1,15 @@
+.probe { padding: 8px 3px 24px; }
+.probe header, .probe dl > div, .probe .controls { display: flex; align-items: center; gap: 8px; }
+.probe header, .probe .controls { flex-wrap: wrap; }
+.probe header, .probe dl > div { justify-content: space-between; }
+.probe p, .probe pre, .probe textarea { font-size: 13px; line-height: 1.6; color: var(--qysg-text-secondary); }
+.probe pre, .probe textarea { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; width: 100%; }
+.probe textarea { min-height: 170px; }
+.probe .duration { font-variant-numeric: tabular-nums; min-height: 3.2em; }
+.probe header button { background: var(--qysg-accent); color: var(--qysg-on-accent); }
+.probe dl { margin: 12px 0; }
+.probe dl > div { padding: 9px 0; border-bottom: 1px solid var(--qysg-border); font-size: 14px; }
+.probe dt { flex-shrink: 0; }
+.probe dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.probe .good { color: var(--qysg-accent); font-weight: 600; }
+.probe summary { font-size: 15px; padding: 8px 0; }

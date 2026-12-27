@@ -58,14 +58,14 @@
       frame.src = '/preview?' + new URLSearchParams({ project: item.project, id: item.id, mode: mode.value, screen: screen || '' })
     }
     async function reload() {
-      const previous = catalog[source.selectedIndex]
+      const previous = catalog[source.selectedIndex] ?? { project: 'playground', id: 'uiprobe' }
       try {
         const [projects, fixtures] = await Promise.all([fetch('/preview'), fetch('/scenarios')])
         if (!projects.ok || !fixtures.ok) throw new Error('读取项目失败，请检查开发服务')
         available = await fixtures.json()
         catalog = await projects.json()
         source.replaceChildren(...catalog.map(item => new Option(item.name, item.id)))
-        const index = catalog.findIndex(item => item.id === previous?.id && item.project === previous.project)
+        const index = catalog.findIndex(item => item.id === previous.id && item.project === previous.project)
         if (index >= 0) source.selectedIndex = index
         preview()
       }

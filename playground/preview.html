@@ -58,6 +58,7 @@
     current = html
     const doc = new DOMParser().parseFromString(html, 'text/html')
     const root = doc.getElementById('qysg-page')
+    if (window.preview?.id === 'appprobe3') doc.documentElement.dataset.simulator = 'true'
     pageTheme = doc.documentElement.dataset.theme || 'auto'
     if (theme.value) doc.documentElement.dataset.theme = theme.value
     response.hidden = window.preview?.id !== 'alicesw' || root.dataset.page !== 'comments'
@@ -114,6 +115,9 @@
         case 'startBrowser':
           display(decode(key))
           return new Promise(resolve => { closePage = resolve })
+        case 'startBrowserDp':
+          display(decode(key), true)
+          return null
         case 'startBrowserDpwithHtml':
           display(value, true)
           return null
@@ -180,7 +184,7 @@
   screens.onchange = () => present()
   save.onclick = () => present(true)
   async function setup() {
-    if (!window.preview || window.preview.id === 'uiprobe') {
+    if (!window.preview || window.preview.project === 'playground') {
       const result = await window.getfinds()
       for (const item of JSON.parse(result)) {
         if (item.action)
