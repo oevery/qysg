@@ -3,7 +3,7 @@ import type { ContentStats } from '../../types/runtime.ts'
 import { q } from '../html.ts'
 import { contentImage } from '../image.ts'
 import { elementText, excludedNodes, paragraphTags, textWriter } from '../markup.ts'
-import { now, profiles } from '../operation.ts'
+import { nodeProfile, now, profiles } from '../operation.ts'
 
 const CONTENT_NOTICE = /^(?:内容读取中(?:\.{3}请稍候)?|请完成验证|访问受限)$/
 const HEADINGS = 'title, h1'
@@ -100,7 +100,7 @@ function hasPageNotice(headings: Q[], excluded?: Set<Element>) {
 }
 
 function render(original: Element, options: ExtractContentOptions, stats?: ContentStats, document?: Q) {
-  const profile = profiles.get(original.getRootNode())?.content
+  const profile = nodeProfile(original)?.content
   const start = profile && now()
   stats ??= profile
   try {

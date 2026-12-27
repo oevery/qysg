@@ -10,6 +10,18 @@ import { defineSource } from '../../src/core/source-definition'
 import { contentImage, replacePlaceholders } from '../../src/index'
 
 const meta = { id: 'composition', name: '组合', url: 'https://example.com' }
+
+it('主源缺少 getRootNode 时仍可提取图文并独立复制节点', () => {
+  const host = new Window()
+  const page = parseHtml('<p>开头</p><img src="/1.jpg"><p>结尾</p>', host.document as unknown as Document)
+  Object.defineProperty(page.raw!, 'getRootNode', { value: undefined })
+  expect(extractContent(page, { baseUrl: meta.url, imageLayout: 'block' }))
+    .toBe('开头\r\n\r\n<img src="https://example.com/1.jpg" />\r\n\r\n结尾')
+  const copy = page.clone()
+  copy.find('img').raw!.remove()
+  expect(page.find('img').exists()).toBe(true)
+})
+
 function response(data: string) {
   return {
     data,

@@ -1,7 +1,7 @@
 import type { PageQuery as Query, TextOptions } from '../types/html.ts'
 import type { RuntimeProfile } from '../types/runtime.ts'
 import { elementText } from './markup.ts'
-import { profiles } from './operation.ts'
+import { nodeProfile, profiles } from './operation.ts'
 import { resolveUrl } from './url.ts'
 
 export class Q implements Query {
@@ -60,7 +60,7 @@ export class Q implements Query {
     if (!this.el)
       return new Q(null)
     const copy = this.el.cloneNode(true) as Element
-    const profile = profiles.get(this.el.getRootNode())
+    const profile = nodeProfile(this.el)
     if (profile) {
       profile.dom.clones++
       profiles.set(copy, profile)
