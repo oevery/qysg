@@ -984,6 +984,77 @@ for (const file of files) { it(file.split('/').pop(), async () => {
     ])
   })
 
+  it('发现直开复用交付渲染器，按页面和入参核对 Node 与 HTML，并报告体积', () => {
+    const { project, sourceFile } = contentSandbox()
+    writeFileSync(sourceFile, readFileSync(sourceFile, 'utf8')
+      .replace('enabledFind: false', 'pages: { list: \'./list.tsx\' }')
+      .replace('operations: {', `operations: {
+        async getHelp(ctx) { return (await ctx.http('https://example.com/help')).text },
+        async getDiscoveryEntries(ctx) {
+          return [{ kind: 'webview' as const, title: '书单', url: ctx.page.url('list', { title: '书单', input: { page: 1, tab: 'a&b' } }) }]
+        },`))
+    writeFileSync(join(project, 'src/list.tsx'), 'export default function List() { return null }')
+    const file = join(project, 'menu.scenario.json')
+    const recorded = run(project, [
+      'record',
+      'demo',
+      'getDiscoveryEntries',
+      '--outdir',
+      join(project, 'recorded'),
+    ])
+    expect(recorded.exit, recorded.stderr).toBe(0)
+    const menuFile = readFileSync(join(recorded.report.path, 'scenario.json'), 'utf8')
+    expect(JSON.parse(menuFile)).toMatchObject({
+      operation: 'getfinds',
+      args: [],
+      provenance: 'synthetic',
+      exchanges: [],
+    })
+    writeFileSync(file, menuFile)
+    const expected = {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'getfinds',
+      expected: {
+        count: 1,
+        first: {
+          type: 1,
+          title: '书单',
+          page: 'list',
+          input: { tab: 'a&b', page: 1 },
+        },
+      },
+      oracle: { method: 'manual', observedAt: '2026-12-30T00:00:00Z' },
+      responseSha256: {},
+    }
+    const write = () => writeFileSync(join(project, 'menu.expected.json'), JSON.stringify(expected))
+    write()
+    const { report } = runVerify(project, [
+      'demo',
+      '--scenario',
+      file,
+      '--profile',
+    ])
+    expect(report.status, JSON.stringify(report.checks)).toBe('passed')
+    expect(report.runs[0].evidence).toMatchObject({ expected: 'passed', appExpected: 'passed' })
+    expect(report.build!.htmlBytes).toBeGreaterThan(report.build!.pageScriptBytes)
+    expect(report.build!.pageScriptBytes).toBeGreaterThan(0)
+    expect(report.runs[0].profile?.discovery).toMatchObject({
+      pages: 1,
+      bytes: expect.any(Number),
+    })
+    expected.expected.first.input.tab = '错误'
+    write()
+    const wrong = runVerify(project, ['demo', '--scenario', file])
+    expect(wrong.exit).toBe(1)
+    expect(wrong.report.runs[0].evidence).toMatchObject({ expected: 'failed', appExpected: 'failed' })
+    expect(wrong.report.checks.find(check => check.name === 'app')?.diagnostic?.field).toBe('app.evidence.getfinds.first')
+    rmSync(join(project, 'qysg.config.ts'))
+    const menu = run(project, ['replay', file, '--profile'])
+    expect(menu.exit).toBe(0)
+    expect(menu.report.profile.discovery.pages).toBe(1)
+  })
+
   it('inspect 列出声明，verify 定位页面名和相对入口', () => {
     const { project, sourceFile, verify } = contentSandbox()
     const source = readFileSync(sourceFile, 'utf8')

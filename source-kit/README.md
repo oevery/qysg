@@ -62,6 +62,8 @@ pnpm exec qysg source inspect demo --scenarios
 pnpm exec qysg source replay tests/fixtures/demo/content.scenario.json --profile
 ```
 
+已有同一本书的列表、详情、目录和正文场景时，运行 `pnpm exec qysg source check <id>` 离线核对标识和章节衔接。`source verify <id> --profile` 另检查目标源测试和实际 HTML，报告请求和产物体积。详见随包手册 `skills/qysg-source-authoring/references/offline-verification.md`。
+
 ## 公共入口
 
 | 任务 | 导入路径 | 常用 API |

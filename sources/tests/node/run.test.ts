@@ -2,20 +2,25 @@
 
 import type { TransportResponse } from '@oevery/qysg-source-kit'
 import type { Scenario } from '../../../source-kit/src/node/run'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { Buffer } from 'node:buffer'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decodeBase64, decodeBase64Utf8, defineSource, defineStore, encodeText, EncodingError, extractContent, find, percentEncodeGBK, readTextContent } from '@oevery/qysg-source-kit'
-import { createRuntime, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
+import { createBook, createChapter, decodeBase64, decodeBase64Utf8, defineSource, defineStore, encodeText, EncodingError, extractContent, find, percentEncodeGBK, readTextContent } from '@oevery/qysg-source-kit'
+import { checkExpectation, createRuntime, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pageRenderer } from '../../../source-kit/src/app/document'
+import { checkSource } from '../../../source-kit/src/node/check'
 import { identifyRequest, runOperation, summarizeRun } from '../../../source-kit/src/node/run'
 import { loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
 import alice from '../../src/alicesw'
 import fqsk from '../../src/fqsk'
+import po18x from '../../src/po18x'
 import yaoluku from '../../src/yaoluku'
 import po from '../fixtures/po18x/legacy/src/po18x'
 import { recommended } from '../seeds/alicesw'
+import { recordedCases } from '../sources/recorded'
 import { exchange, fixture } from '../sources/scenarios'
 
 afterEach(() => {
@@ -80,6 +85,10 @@ describe('操作执行、匹配和诊断', () => {
     const [regular, profiled] = await Promise.all([false, true].map(profile =>
       runOperation(source, 'content', [url], { scenario, profile })))
     expect(regular.data).toBe('保留')
+    const bytes = scenario.exchanges.map(item => Buffer.byteLength(item.response.data))
+    expect(profiled.requests.map(request => request.responseBytes)).toEqual(bytes)
+    expect(profiled.profile?.http.responseBytes).toBe(bytes[0] + bytes[1])
+    expect(profiled.requests.every(request => typeof request.ms === 'number')).toBe(true)
     expect(profiled.data).toEqual(regular.data)
     expect(summarizeRun(regular)).not.toHaveProperty('profile')
     expect(profiled.profile).toMatchObject({
@@ -264,9 +273,220 @@ describe('操作执行、匹配和诊断', () => {
     expect((await runOperation(source, 'content', args, { cache })).data).toBe('2')
   })
 
+  it.each([
+    [alice, 'passed', undefined],
+    [yaoluku, 'passed', undefined],
+    [po18x, 'incomplete', 'info.bookUrl'],
+    [fqsk, 'incomplete', 'listing.input'],
+  ] as const)('$0.id 串联同一本书的实录并定位缺口', async (source, status, field) => {
+    const files = recordedCases(source.id).map(({ name }) =>
+      fileURLToPath(new URL(`../fixtures/${source.id}/${name}.scenario.json`, import.meta.url)))
+    const result = await checkSource(source, { files })
+    expect(result.status).toBe(status)
+    expect(result.diagnostic?.field).toBe(field)
+    if (status === 'passed') {
+      expect(result.runs.map(run => run.operation)).toEqual(['search', 'info', 'chapter', 'content'])
+      expect(result.runs.at(-1)?.index).toBe(0)
+      expect(result.runs.every(run => run.evidence?.expected === 'passed')).toBe(true)
+    }
+  })
+
+  it('链路区分未绑定、无法执行和核对失败的预期，摘要隐藏预期原文', async () => {
+    const root = fileURLToPath(new URL('../fixtures/yaoluku/', import.meta.url))
+    const dir = mkdtempSync(join(tmpdir(), 'qysg-evidence-'))
+    try {
+      const files = ['search', 'info', 'chapter'].map(name => join(root, `${name}-live.scenario.json`))
+      const content = join(dir, 'content-live.scenario.json')
+      cpSync(join(root, 'content-live.scenario.json'), content)
+      const response = 'content-live-response-1.html'
+      cpSync(join(root, response), join(dir, response))
+      files.push(content)
+      const check = () => checkSource(yaoluku, { files })
+      const missing = await check()
+      expect(missing.status).toBe('passed')
+      expect(missing.runs.at(-1)?.evidence?.expected).toBe('missing')
+
+      const expected = JSON.parse(readFileSync(join(root, 'content-live.expected.json'), 'utf8'))
+      const save = () => writeFileSync(join(dir, 'content-live.expected.json'), JSON.stringify(expected))
+      expected.semanticSha256 = '0'.repeat(64)
+      save()
+      const wrong = await check()
+      expect(wrong.status).toBe('failed')
+      expect(wrong.runs.at(-1)?.evidence?.expected).toBe('failed')
+
+      delete expected.responseSha256[response]
+      save()
+      const incomplete = await check()
+      expect(incomplete.status).toBe('incomplete')
+      expect(incomplete.runs.at(-1)?.evidence).toMatchObject({
+        expected: 'unsupported',
+        missing: ['expected.responses'],
+      })
+      expect(JSON.stringify(incomplete)).not.toContain('semanticSha256')
+    }
+    finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('公开断言直接核对作者的直开菜单、HTML 简介和带选项的封面', async () => {
+    const menu = await runSource(yaoluku, 'getDiscoveryEntries', {}, {
+      renderPage: pageRenderer('', ''),
+    })
+    checkExpectation(menu.data, {
+      version: 1,
+      sourceId: yaoluku.id,
+      operation: 'getfinds',
+      expected: {
+        first: {
+          type: 1,
+          page: 'discover',
+          input: { tab: 'featured' },
+        },
+      },
+    })
+    const book = createBook({
+      name: '示例',
+      bookUrl: 'book',
+      intro: { html: '<b>简介</b>' },
+      coverUrl: { url: 'cover', imageDecode: true },
+    })
+    const expected = { intro: '@html: <b>简介</b>', coverUrl: 'cover,{"imageDecode":true}' }
+    checkExpectation(book, {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'info',
+      expected,
+    })
+    checkExpectation([book], {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'search',
+      expected: { first: expected },
+    })
+    expect(() => checkExpectation([book], {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'find',
+      expected: {
+        first: { coverUrl: 'cover' },
+      },
+    })).toThrow(expect.objectContaining({ field: 'evidence.find.first' }))
+  })
+
+  it('同一搜索的不同场景各自使用原始输入，关联后拒绝重复章节标识', async () => {
+    const source = defineSource({
+      id: 'flow',
+      name: '链路',
+      url: 'https://example.com',
+      operations: {
+        async search(_ctx, { env }) {
+          return env
+            ? [
+                createBook({ name: '示例', bookUrl: 'book' }),
+              ]
+            : []
+        },
+        async getBook() {
+          return createBook({ name: '示例', bookUrl: 'book', tocUrl: 'toc' })
+        },
+        async getChapters() {
+          return [0, 1].map(index => createChapter({ name: '章节', chapterId: '重复' }, index))
+        },
+      },
+    })
+    const dir = mkdtempSync(join(tmpdir(), 'qysg-chain-'))
+    try {
+      const files = [
+        [
+          'search',
+          ['书', 1],
+        ],
+        [
+          'search',
+          ['书', 1, 'searchone'],
+        ],
+        [
+          'info',
+          ['book'],
+        ],
+        [
+          'chapter',
+          ['toc'],
+        ],
+      ].map(([operation, args], index) => {
+        const file = join(dir, `${index}.scenario.json`)
+        writeFileSync(file, JSON.stringify({
+          version: 1,
+          sourceId: source.id,
+          operation,
+          args,
+          exchanges: [],
+          provenance: 'synthetic',
+        }))
+        return file
+      })
+      const checked = await checkSource(source, { files })
+      expect(checked.status).toBe('failed')
+      expect(checked.diagnostic?.field).toBe('chapter.items[1].chapterId')
+      expect(checked.runs[0].evidence?.expected).toBe('missing')
+    }
+    finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it('手写操作与 CLI 使用相同的具名参数校验', async () => {
     const result = runSource(yaoluku, 'search', { keyword: '书', page: 0 })
     await expect(result).rejects.toMatchObject({ field: 'operation.input.page' })
+  })
+
+  it.each([
+    [
+      'search',
+      ['书', 1, {}],
+      'scenario.args.env',
+    ],
+    [
+      'info',
+      ['a', 2],
+      'scenario.args',
+    ],
+    [
+      'chapter',
+      ['a', false],
+      'scenario.args.bookUrl',
+    ],
+    [
+      'content',
+      ['a', null, 'x'],
+      'scenario.args.index',
+    ],
+  ] as const)('场景 %s 非法参数在请求前被拒绝', async (operation, args, field) => {
+    const result = await replaySource(yaoluku, {
+      version: 1,
+      sourceId: yaoluku.id,
+      operation,
+      args: [...args],
+      provenance: 'synthetic',
+      exchanges: [],
+    })
+    expect(result.diagnostic).toMatchObject({ code: 'operation', field })
+    expect(result.requests).toEqual([])
+  })
+
+  it('缺少导航回调的菜单仍可做 Node 调试，统计开关不替代 App 校验', async () => {
+    const source = defineSource({
+      id: 'menu',
+      name: '菜单',
+      url: 'https://example.com',
+      operations: {
+        async getDiscoveryEntries() {
+          return [
+            find.webview('书单', 'https://example.com/list', { intercept: true }),
+          ]
+        },
+      },
+    })
+    const result = await runSource(source, 'getDiscoveryEntries', {}, { profile: true })
+    expect(result.status).toBe('success')
+    expect(result.profile?.discovery).toBeUndefined()
   })
 
   it('发现回放默认使用独立空缓存，也可按控件标题预置选项', async () => {

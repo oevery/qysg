@@ -1,3 +1,4 @@
+import { SourceError } from '@oevery/qysg-source-kit'
 import { CommunityPage, Rating, Tabs } from '@oevery/qysg-source-kit/ui'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
@@ -124,6 +125,40 @@ it('重复切换保留自定义控件和已加载的评论', async () => {
   expect(document.querySelector('input')!.value).toBe('草稿')
   select(1)
   expect(load).toHaveBeenCalledTimes(1)
+})
+
+it('动态评论追加解析失败保留总数，重试后展示页数限制', async () => {
+  const error = new SourceError('parse', { sourceId: 'demo', operation: 'action', field: 'secret' })
+  const load = vi.fn()
+    .mockResolvedValueOnce({
+      items: [
+        { id: 'a', author: '甲', content: '一楼' },
+      ],
+      more: true,
+      total: 5,
+      maxPages: 2,
+    })
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({
+      items: [
+        { id: 'b', author: '乙', content: '二楼' },
+      ],
+      more: true,
+    })
+  render(<CommunityPage load={load} />, document.body)
+  const more = () => document.querySelector<HTMLButtonElement>('.qysg-more')
+  await vi.waitFor(() => expect(more()?.textContent).toBe('加载更多'))
+  more()!.click()
+  await vi.waitFor(() => expect(more()?.textContent).toBe('重试'))
+  expect(document.body.textContent).toContain('页面解析失败')
+  expect(document.body.textContent).toContain('全部评论 · 5')
+  expect(document.body.textContent).toContain('一楼')
+  more()!.click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('二楼'))
+  expect(document.body.textContent).toContain('已达到加载页数上限')
+  expect(document.body.textContent).not.toContain('页面解析失败')
+  expect(more()).toBeNull()
+  expect(load.mock.calls.map(([query]) => query.page)).toEqual([1, 2, 2])
 })
 
 it('静态回复展示内嵌文本，动态回复按父评论加载', async () => {

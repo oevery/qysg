@@ -45,7 +45,8 @@ export interface ContentStats {
 /** 每次本地执行独立收集的聚合计数和毫秒耗时。 */
 export interface RuntimeProfile {
   durationMs: number
-  http: { requests: number, peak: number, ms: number }
+  discovery?: { bytes: number, pages: number, pageBytes: number }
+  http: { requests: number, peak: number, ms: number, responseBytes: number }
   dom: { parses: number, clones: number, ms: number }
   content: ContentStats & { html: number, plain: number, ms: number }
   store: { created: number, hits: number, joined: number }

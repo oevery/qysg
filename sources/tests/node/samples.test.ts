@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { defineSource } from '@oevery/qysg-source-kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runOperation } from '../../../source-kit/src/node/run'
 import { importSample, loadScenario, recordOperation } from '../../../source-kit/src/node/samples'
@@ -24,6 +25,31 @@ function sandbox() {
 const url = 'https://aabook.xyz/book-6580.html'
 
 describe('样本导入与操作录制', () => {
+  it('失败、请求后兜底和其他操作的空交换均不生成录制', async () => {
+    const root = sandbox()
+    const source = defineSource({
+      id: 'demo',
+      name: '示例',
+      url: 'https://example.com',
+      operations: {
+        async getDiscoveryEntries() { throw new Error('菜单生成失败') },
+        async getHelp(ctx) {
+          await ctx.http('https://example.com/help').catch(() => undefined)
+          return '离线说明'
+        },
+        async getContent() { return '本地正文' },
+      },
+    })
+    const failed = await recordOperation(source, 'getfinds', [], root)
+    expect(failed.result.status).toBe('failed')
+    const fallback = await recordOperation(source, 'gethelp', [], root)
+    expect(fallback.result.status).toBe('success')
+    expect(fallback.result.requests).toHaveLength(1)
+    const content = await recordOperation(source, 'content', ['chapter'], root)
+    expect(content.result.status).toBe('success')
+    expect(readdirSync(root)).toEqual([])
+  })
+
   it('无源、无请求元数据也能导入原始页面，未知字段为空且不冒充完整回放', () => {
     const root = sandbox()
     const file = join(root, 'outside.html')

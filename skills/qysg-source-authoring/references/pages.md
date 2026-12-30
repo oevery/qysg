@@ -50,7 +50,7 @@ export default defineSource({
 
 ## 传入数据与共享请求
 
-`ctx.page.url` 同步返回完整的 Base64 HTML 地址。每个入口都会携带一份页面，适合传入初始标签等公开数据。App 可能复用旧菜单，线路等可变设置可在页面打开后通过源内缓存读取。Node 测试需要向 `createRuntime` 注入 `renderPage`，也可在构建后的 App 入口验证直开地址。
+`ctx.page.url` 同步返回完整的 Base64 HTML 地址。每个入口都会携带一份页面，适合传入初始标签等公开数据。App 可能复用旧菜单，线路等可变设置可在页面打开后通过源内缓存读取。CLI 的发现操作和验证会编译页面。Node 测试可向 `createRuntime`、`runSource` 或 `replaySource` 注入 `renderPage`。
 
 `qysg build` 在内存中编译页面和主源。两端可导入同一份查询函数，主源与全屏页面可通过源内缓存共享持久化数据。页面通过 `useSource().input` 取得可序列化输入，使用前按实际结构校验。半屏用 `ctx.page.sheet(name, { url, title, input })` 指定原点。
 

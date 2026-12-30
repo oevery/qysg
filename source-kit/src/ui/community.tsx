@@ -29,7 +29,7 @@ export interface CommentQuery {
 interface Props {
   title?: string
   sorts?: Record<string, string>
-  load: (query: CommentQuery) => Promise<{ items: CommentItem[], more: boolean, total?: number }>
+  load: (query: CommentQuery) => Promise<{ items: CommentItem[], more: boolean, total?: number, maxPages?: number }>
 }
 
 function mergeReplies(initial: CommentItem[] | undefined, items: CommentItem[]) {
@@ -45,12 +45,14 @@ function Comments({ load, sort, parent, initial, toolbar }: Pick<Props, 'load'> 
   initial?: CommentItem[]
   toolbar?: (total?: number) => JSX.Element
 }) {
-  const [total, setTotal] = useState<number>()
   const [pager] = useState(() => createPager(async (page) => {
     const result = await load({ page, sort, parent })
-    if (result.total != null)
-      setTotal(result.total)
-    return { items: result.items, hasMore: result.more }
+    return {
+      items: result.items,
+      hasMore: result.more,
+      total: result.total,
+      maxPages: result.maxPages,
+    }
   }, item => item.id))
   const next = usePager(() => pager)
   useEffect(() => {
@@ -59,8 +61,9 @@ function Comments({ load, sort, parent, initial, toolbar }: Pick<Props, 'load'> 
   const rows = mergeReplies(initial, pager.items)
   return (
     <>
-      {toolbar?.(total)}
+      {toolbar?.(pager.total)}
       {rows.map(item => <Comment key={item.id} item={item} load={load} sort={sort} />)}
+      {pager.diagnostic && <p class="qysg-status" role="status">{pager.diagnostic.message}</p>}
       {pager.loading || (!pager.page && !pager.failed)
         ? <p class="qysg-status" role="status">加载中…</p>
         : pager.hasMore || pager.failed

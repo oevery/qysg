@@ -1,15 +1,19 @@
-import type { Operation } from './run.ts'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import type { Operation, RunOptions } from './run.ts'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { pageRenderer } from '../app/document.ts'
 import { SourceDefinitionError } from '../core/source-definition.ts'
+import { compilePages } from '../vite/compile.ts'
+import { checkSource } from './check.ts'
 import { CliError, parseCli } from './cli-options.ts'
 import { loadDefaultUserAgent, ProjectConfigError } from './config.ts'
 import { EvidenceError, freezeFixture, importEvidence } from './evidence.ts'
 import { inspectHtml } from './html.ts'
+import { checkSeeds, resolvePhysical } from './inputs.ts'
 import { generateTemplate, GenerationError, writeSource } from './new.ts'
 import { commandArgs, commandOperation, OperationInputError } from './operation-input.ts'
-import { SOURCES_DIR } from './paths.ts'
+import { ROOT, SEEDS_DIR, SOURCES_DIR } from './paths.ts'
 import { loadSource, recordSources } from './record.ts'
 import { runOperation, summarizeRun } from './run.ts'
 import { importSample, inspectScenarios, loadScenario, recordOperation } from './samples.ts'
@@ -100,11 +104,17 @@ export async function operationMain(argv: string[], recording = false) {
           : 2)) {
       throw new CliError('cli.input', 'unexpected-argument')
     }
-    const usesTransport = recording || ['verify', 'run', 'record', 'replay'].includes(command)
+    const usesTransport = recording || [
+      'check',
+      'verify',
+      'run',
+      'record',
+      'replay',
+    ].includes(command)
     const defaultUA = usesTransport
       ? await loadDefaultUserAgent()
       : undefined
-    const options = {
+    const options: RunOptions = {
       defaultUA,
       signal: controller.signal,
       details: values.details,
@@ -203,6 +213,21 @@ export async function operationMain(argv: string[], recording = false) {
       })}\n`)
       return
     }
+    if (command === 'check') {
+      field = 'source.id'
+      const source = await loadSource(id)
+      field = 'scenario.file'
+      const result = await checkSource(source, {
+        ...options,
+        files: values.scenario,
+        bookUrl: values['book-url'],
+        chapter: values.chapter,
+      })
+      process.stdout.write(`${JSON.stringify(result)}\n`)
+      if (result.status !== 'passed')
+        process.exitCode = controller.signal.aborted ? 130 : 1
+      return
+    }
     if (command === 'verify') {
       field = 'verify'
       const result = await verifySource(id, {
@@ -249,6 +274,19 @@ export async function operationMain(argv: string[], recording = false) {
     }
     field = 'source.id'
     const source = await loadSource(sourceId)
+    if (operation === 'getfinds' && source.pages && Object.keys(source.pages).length) {
+      field = 'pages'
+      const [entry] = sourceEntries(SOURCES_DIR, sourceId)
+      const inputs = new Set<string>()
+      const client = await compilePages(ROOT, join(SOURCES_DIR, entry.file), source, defaultUA!, inputs)
+      const files = existsSync(SEEDS_DIR)
+        ? readdirSync(SEEDS_DIR)
+        : []
+      const seeds = new Set(files.filter(file => file.endsWith('.ts')).map(file => resolvePhysical(join(SEEDS_DIR, file))))
+      checkSeeds([...inputs], SEEDS_DIR, seeds)
+      if (client)
+        options.renderPage = pageRenderer(client.code, client.css)
+    }
     let path: string | undefined
     let result
     if (values.record || command === 'record') {

@@ -74,3 +74,15 @@ export function commandArgs(operation: ReadOperation, input: unknown, inputField
     args.pop()
   return args
 }
+
+/** 版本 1 的位置参数和作者输入共用字段顺序、类型和可选性。 */
+export function scenarioInputs(operation: ReadOperation, args: unknown[]) {
+  const names = Object.keys(schemas[operation].entries)
+  if (!Array.isArray(args) || args.length > names.length)
+    throw new OperationInputError('scenario.args')
+  const values = Array.from(args)
+  if (operation === 'content' && values[1] === null)
+    values[1] = undefined
+  commandArgs(operation, Object.fromEntries(values.map((value, index) => [names[index], value])), 'scenario.args')
+  return values
+}

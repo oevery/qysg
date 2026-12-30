@@ -42,7 +42,7 @@ async function loadEntry({ id, file }: SourceEntry): Promise<SourceDefinition> {
 }
 
 /** 种子文件只由 Node 的批量录制入口加载，仍调用实际书源请求路径。 */
-async function seedInputs(id: string, required: boolean): Promise<[Operation, unknown[]][]> {
+export async function seedInputs(id: string, required: boolean): Promise<[Operation, unknown[]][]> {
   const file = join(SEEDS_DIR, `${id}.ts`)
   if (!required && !existsSync(file))
     return []

@@ -59,7 +59,8 @@ function json(value: unknown) {
   return JSON.stringify(value)
 }
 
-function encodeFinds(entries: Find[], source: SourceDefinition) {
+// 纯结果断言只转换菜单字段。App 和 CLI 传入书源，同时检查拦截回调。
+export function encodeFinds(entries: Find[], source?: SourceDefinition) {
   validateSettings(entries)
   return json(entries.map((entry) => {
     const { title, width } = entry
@@ -94,7 +95,7 @@ function encodeFinds(entries: Find[], source: SourceDefinition) {
         return { ...control, type: 4 }
       }
       case 'webview':
-        if (entry.intercept && typeof source.operations.shouldAllowNavigation !== 'function') {
+        if (entry.intercept && source && typeof source.operations.shouldAllowNavigation !== 'function') {
           throw new SourceError('unsupported', {
             sourceId: source.id,
             operation: 'getDiscoveryEntries',

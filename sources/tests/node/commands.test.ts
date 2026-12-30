@@ -176,6 +176,49 @@ process.on('exit', () => writeFileSync('requests.json', JSON.stringify(calls)))
     return project
   }
 
+  it('联网检查仅用列表种子，沿返回的书籍、目录和可读章节逐步执行', () => {
+    const project = recordingProject(validSeeds)
+    writeFileSync(join(project, 'src/demo.ts'), `
+export default {
+  id: 'demo', name: '示例', url: 'https://example.com',
+  operations: {
+    async search(ctx, { keyword, page }) {
+      await ctx.http('https://example.com/search/' + keyword + '/' + page)
+      return [{ bookUrl: 'book', name: '示例' }]
+    },
+    async getBook(ctx, { bookUrl }) {
+      return { bookUrl, name: '示例', tocUrl: bookUrl + '/toc' }
+    },
+    async getChapters(ctx, { tocUrl, bookUrl }) {
+      return [
+        { name: '分卷', index: 0, isVolume: true },
+        { name: '正文', index: 1, chapterId: tocUrl + '/' + bookUrl },
+        { name: '锁定', index: 2, chapterId: 'locked', isVip: true },
+      ]
+    },
+    async getContent(ctx, { chapterId, index }) {
+      return (await ctx.http('https://example.com/' + chapterId + '/' + index)).text
+    },
+  },
+}`)
+    const args = [
+      'check',
+      'demo',
+      '--network',
+      '--chapter',
+      'last',
+    ]
+    const result = run(project, 'source', args)
+    expect(result.status, result.log).toBe(0)
+    expect(JSON.parse(result.log).status).toBe('passed')
+    expect(JSON.parse(readFileSync(join(project, 'requests.json'), 'utf8')).map((item: { url: string }) => item.url))
+      .toEqual(['https://example.com/search/中文/2', 'https://example.com/book/toc/book/1'])
+    writeFileSync(join(project, 'boundary.mjs'), 'globalThis.fetch = async () => new Response(\'稍后再试\', { status: 503 })')
+    const unavailable = run(project, 'source', args)
+    expect(unavailable.status).toBe(1)
+    expect(JSON.parse(unavailable.log)).toMatchObject({ mode: 'network', status: 'inconclusive' })
+  })
+
   it('批量录制跳过未配置的源并写入各操作响应', () => {
     const project = recordingProject(validSeeds)
     mkdirSync(join(project, 'src/demo'))

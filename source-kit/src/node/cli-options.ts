@@ -11,6 +11,9 @@ const flags = {
   'outdir': value,
   'record': flag,
   'network': flag,
+  'offline': flag,
+  'book-url': value,
+  'chapter': value,
   'details': flag,
   'profile': flag,
   'scenarios': flag,
@@ -135,6 +138,17 @@ const sourceCommands = {
     options: executionFlags,
     note: '--scenario 与 --network 互斥。',
   }),
+  check: command({
+    usage: 'source check <id>',
+    options: [
+      ...executionFlags,
+      'offline',
+      'book-url',
+      'chapter',
+      'profile',
+    ],
+    note: '默认离线，--scenario 可重复。--network 使用搜索或发现种子。--book-url 指定列表中的书，--chapter 取 first、middle、last 或从 0 起的目录索引。',
+  }),
   verify: command({
     usage: 'source verify <id>',
     options: [
@@ -194,7 +208,7 @@ const help = {
     '--profile 为每次 Node 执行收集请求、DOM、提取和状态统计。',
     'run 和单次 record 使用作者操作名。无业务输入的操作可省略 JSON 对象。',
     'replay 从场景读取源、操作和参数。场景与执行报告保留版本 1 的操作名。',
-    '默认离线。run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。',
+    '默认离线。check、run 和单次 record 需显式传 --network 才会访问网络。qysg record <id> 按 tests/seeds/<id>.ts 的默认导出联网批量录制。',
     'verify 检查类型、源测试、场景及隔离构建的 App 出口。跳过必要检查时非零退出。',
     'stdout 返回版本化 JSON。预览输出代码，--details 可查看解析结果和 verify 失败的位置。',
   ],
@@ -277,7 +291,16 @@ export function parseCli(argv: string[], recording: boolean) {
     if (!Number.isInteger(amount) || amount < 1 || amount > 2147483647)
       throw new CliError('cli.option', 'invalid-value', option)
   }
-  if (key !== 'verify' && ((values.scenario?.length ?? 0) > 1 || (values.network && values.scenario)))
+  if (values.network && values.offline)
+    throw new CliError('cli.option', 'conflicting-options', 'offline')
+  const chapter = values.chapter
+  if (chapter !== undefined && !['first', 'middle', 'last'].includes(chapter)) {
+    if (!/^(?:0|[1-9]\d*)$/.test(chapter) || !Number.isSafeInteger(Number(chapter)))
+      throw new CliError('cli.option', 'invalid-value', 'chapter')
+  }
+  if (values['book-url'] !== undefined && !values['book-url'].trim())
+    throw new CliError('cli.option', 'invalid-value', 'book-url')
+  if ((key !== 'verify' && key !== 'check' && (values.scenario?.length ?? 0) > 1) || (values.network && values.scenario))
     throw new CliError('cli.option', 'conflicting-options', 'scenario')
   if (key === 'run') {
     if (values.record && !values.outdir)

@@ -12,7 +12,7 @@ import { DEFAULT_UA, normalizeHeaders, requestHeaders } from '../core/http.ts'
 import { contentStats } from '../core/parsing/content.ts'
 import { createRuntime } from '../core/runtime.ts'
 import { SourceDefinitionError, validateSourceOperations } from '../core/source-definition.ts'
-import { isReadOperation } from './operation-input.ts'
+import { isReadOperation, OperationInputError, scenarioInputs } from './operation-input.ts'
 
 export type Operation = PositionalOperation
 export interface RequestIdentity {
@@ -44,6 +44,7 @@ export interface RunOptions {
   details?: boolean
   profile?: boolean
   scenario?: Scenario
+  renderPage?: RuntimeServices['renderPage']
   transport?: HttpTransport
   /** 仅用于非回放执行。场景按 initialCache 创建独立缓存。 */
   cache?: RuntimeServices['cache']
@@ -64,14 +65,19 @@ export interface RunResult {
   profile?: RuntimeProfile
   diagnostic?: ReturnType<SourceError['diagnostic']>
   budget: { requestMs: number, operationMs: number, maxPages: number }
-  requests: { requestId: number, method: string, statusCode?: number, match?: RequestIdentity }[]
+  requests: { requestId: number, method: string, statusCode?: number, ms?: number, responseBytes?: number, match?: RequestIdentity }[]
   exchanges: Exchange[]
 }
 
 function createProfile(): RuntimeProfile {
   return {
     durationMs: 0,
-    http: { requests: 0, peak: 0, ms: 0 },
+    http: {
+      requests: 0,
+      peak: 0,
+      ms: 0,
+      responseBytes: 0,
+    },
     dom: { parses: 0, clones: 0, ms: 0 },
     content: {
       ...contentStats(),
@@ -248,17 +254,6 @@ export function networkTransport(defaultUA = DEFAULT_UA): HttpTransport {
   }
 }
 
-/** 版本 1 的 JSON 数组用 null 占位，允许只指定正文 index 而省略 bookUrl。 */
-export function scenarioInputs(operation: Operation, args: unknown[]) {
-  return operation === 'content' && args[1] === null
-    ? [
-        args[0],
-        undefined,
-        ...args.slice(2),
-      ]
-    : args
-}
-
 // 按操作保留结果的对应关系，动态读取的场景也可以通过 operation 收窄。
 export type OperationResult<K extends Operation> = RunResult & {
   [P in K]: { operation: P } & (
@@ -331,13 +326,7 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
     validateSourceOperations(source)
     if (!isReadOperation(operation) || typeof source.operations[APP_OPERATIONS[operation].operation] !== 'function')
       throw new SourceError('unsupported', { ...context, field: 'operation' })
-    const pageInput = operation === 'search' || operation === 'find'
-    const noInput = operation === 'getfinds' || operation === 'gethelp'
-    if (!Array.isArray(args) || (noInput
-      ? args.length !== 0
-      : typeof args[0] !== 'string') || (pageInput && (!Number.isInteger(args[1]) || Number(args[1]) < 1))) {
-      throw new SourceError('operation', { ...context, field: 'operation.input' })
-    }
+    const inputs = scenarioInputs(operation, args)
     if (options.scenario && (options.scenario.sourceId !== source.id || options.scenario.operation !== operation || JSON.stringify(options.scenario.args) !== JSON.stringify(args)))
       throw new SourceError('mismatch', { ...context, field: 'scenario.input' })
     const replay = options.scenario
@@ -354,6 +343,7 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
     const services: RuntimeServices = {
       document: dom.document as unknown as Document,
       maxPages: budget.maxPages,
+      renderPage: options.renderPage,
       check,
       wait: pending => Promise.race([pending, stopped]),
       profile,
@@ -395,6 +385,12 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
             check()
             if (response) {
               summary.statusCode = response.statusCode
+              if (profile && typeof response.data === 'string' && typeof response.body === 'string') {
+                summary.responseBytes = response.body
+                  ? Buffer.byteLength(response.body, 'base64')
+                  : Buffer.byteLength(response.data)
+                profile.http.responseBytes += summary.responseBytes
+              }
               const charset = response.charset ?? Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1]?.[0]?.match(/charset=([\w-]+)/i)?.[1] ?? null
               // 并发响应可能逆序完成，失败请求留下的空位在返回前移除。
               result.exchanges[requestId - 1] = {
@@ -411,7 +407,9 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
           finally {
             if (profile) {
               activeRequests--
-              profile.http.ms += performance.now() - requestStarted
+              const elapsed = performance.now() - requestStarted
+              summary.ms = Number(elapsed.toFixed(3))
+              profile.http.ms += elapsed
             }
             clearTimeout(requestTimer)
             timers.delete(requestTimer)
@@ -457,11 +455,31 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
     }
     const runtime = createRuntime(source, services)
     result.data = await Promise.race([
-      Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, scenarioInputs(operation, args))),
+      Promise.resolve().then<unknown>(() => APP_OPERATIONS[operation].execute(runtime, inputs)),
       stopped,
     ])
     check()
     replay?.finish()
+    if (profile && operation === 'getfinds') {
+      // 无法序列化的菜单由 App 契约检查报告，统计开关不改变 Node 操作结果。
+      try {
+        const menu = APP_OPERATIONS.getfinds.encodeResult(result.data, source) as string
+        const entries: { url?: string }[] = JSON.parse(menu)
+        const sizes = entries.flatMap(({ url }) => url?.startsWith('data:text/html;base64,')
+          ? [
+              Buffer.byteLength(url),
+            ]
+          : [])
+        profile.discovery = {
+          bytes: Buffer.byteLength(menu),
+          pages: sizes.length,
+          pageBytes: sizes.reduce((sum, bytes) => sum + bytes, 0),
+        }
+      }
+      catch {
+        profile.discovery = undefined
+      }
+    }
     result.status = (Array.isArray(result.data) && !result.data.length) || result.data === ''
       ? 'empty'
       : 'success'
@@ -472,7 +490,7 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
       ? error
       : new SourceError('operation', {
           ...context,
-          field: error instanceof SourceDefinitionError
+          field: error instanceof SourceDefinitionError || error instanceof OperationInputError
             ? error.field
             : undefined,
         })

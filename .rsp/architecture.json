@@ -28,7 +28,7 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui 提供独立页面与 Preact 组件。BrowsePage 与 PagedList 共享分页和加载反馈。ListItem 负责通用行，Drilldown 保留父列表并恢复滚动，useSelection 管理动态选项。浏览、评论和设置共用主题、控件与反馈。"
+      "description": "source-kit/src/ui 提供独立页面与 Preact 组件。BrowsePage、PagedList、动态评论和回复共享分页保护及失败诊断。ListItem 负责通用行，Drilldown 保留父列表并恢复滚动，useSelection 管理动态选项。浏览、评论和设置共用主题、控件与反馈。"
     },
     {
       "id": "sources",
@@ -100,7 +100,7 @@
       "id": "verify",
       "parent": "node",
       "title": "verify · 验证编排",
-      "description": "组合类型检查、源测试、场景回放、隔离构建与实际 HTML 契约检查。"
+      "description": "verify 复用隔离构建的页面渲染器，组合类型、源测试、场景回放、独立预期和实际 HTML 契约检查。check 通过同一运行器检查阅读链路。"
     },
     {
       "id": "build",

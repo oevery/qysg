@@ -168,7 +168,9 @@ describe('po18x 新站 PO18文学', () => {
     })
     expect(result.data).toMatchObject([
       {
-        ...info.observations!.info,
+        name: '赌 （校园，1V1）',
+        bookUrl: info.scenario.args[0],
+        tocUrl: info.scenario.args[0],
         author: '木口银',
         intro: expect.stringContaining('在学校里八杆子打不着'),
       },

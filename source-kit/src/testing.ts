@@ -1,6 +1,11 @@
+import type { Expectation } from './node/evidence.ts'
 import type { ReadOperations } from './node/operation-input.ts'
 import type { OperationResult, RunResult as Report, RunOptions } from './node/run.ts'
+import type { Book } from './types/models.ts'
 import type { SourceDefinition, SourceMethods } from './types/source.ts'
+import { serializeBook } from './app/output.ts'
+import { encodeFinds } from './app/protocol.ts'
+import { checkExpectation as checkAppExpectation } from './node/evidence.ts'
 import { commandArgs, commandOperation, OperationInputError } from './node/operation-input.ts'
 import { runOperation } from './node/run.ts'
 
@@ -12,6 +17,18 @@ export type { Exchange, RequestIdentity, RunOptions, Scenario } from './node/run
 export { loadScenario } from './node/samples.ts'
 export type { HttpTransport, RuntimeServices, TransportOptions, TransportResponse } from './types/index.ts'
 export type { RuntimeProfile } from './types/runtime.ts'
+
+/** 允许直接传入 runSource/replaySource 的 data，也接受已解析的 App 结果。 */
+export function checkExpectation(value: unknown, expectation: Expectation) {
+  const { operation } = expectation
+  if (operation === 'getfinds' && Array.isArray(value) && value[0]?.kind)
+    value = JSON.parse(encodeFinds(value))
+  else if (operation === 'info' && value && typeof value === 'object')
+    value = serializeBook(value as Book)
+  else if ((operation === 'search' || operation === 'find') && Array.isArray(value))
+    value = value.map(serializeBook)
+  checkAppExpectation(value, expectation)
+}
 
 export type Operation = keyof ReadOperations
 export type RunResult<K extends Operation = Operation> = OperationResult<ReadOperations[K]>

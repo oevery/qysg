@@ -2,6 +2,7 @@ import type { ResolvedMeta } from '../types/config.ts'
 import type { SourceDefinition } from '../types/index.ts'
 import type { ResolvedConfig } from './config.ts'
 import { deepStrictEqual } from 'node:assert'
+import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -40,7 +41,7 @@ function indexEntry(meta: ResolvedMeta, { baseUrl, cleanUrls }: ResolvedConfig) 
 }
 
 async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceDefinition, 'pages'>, htmlTemplate: string, candidate: string, config: ResolvedConfig, page: { buildTime: string, pageCss: string, pageScript: string }, seedFiles: ReadonlySet<string>) {
-  const { code: sourceCode, inputs } = await compileSource(ROOT, sourceFile, meta, {
+  const { code: sourceCode, inputs, renderPage, sizes } = await compileSource(ROOT, sourceFile, meta, {
     author: meta.author,
     homepage: config.homepage,
     userAgent: config.defaultUserAgent,
@@ -59,7 +60,15 @@ async function buildSource(sourceFile: string, meta: ResolvedMeta & Pick<SourceD
   writeFileSync(join(candidate, 'html', `${meta.id}.html`), html)
   const entry = indexEntry(meta, config)
   writeFileSync(join(candidate, 'json', `${meta.id}.json`), `${JSON.stringify([entry])}\n`)
-  return { code: sourceCode, inputs }
+  return {
+    code: sourceCode,
+    inputs,
+    renderPage,
+    sizes: {
+      htmlBytes: Buffer.byteLength(html),
+      ...sizes,
+    },
+  }
 }
 
 function validateArtifacts(candidate: string, metas: ResolvedMeta[], bundles: string[], config: ResolvedConfig) {
@@ -214,6 +223,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
   const previous = join(workspace, 'previous')
   let keepPrevious = false
   const warnings: string[] = []
+  const artifacts = new Map<string, Pick<Awaited<ReturnType<typeof buildSource>>, 'renderPage' | 'sizes'>>()
   try {
     mkdirSync(join(candidate, 'html'), { recursive: true })
     mkdirSync(join(candidate, 'json'))
@@ -235,6 +245,7 @@ export async function buildSources(options: { outdir?: string } = {}) {
       ...pageInputs,
       ...compiled.flatMap(result => result.inputs),
     ])
+    compiled.forEach(({ renderPage, sizes }, index) => artifacts.set(metas[index].id, { renderPage, sizes }))
     const bundles = compiled.map(result => result.code)
     writeFileSync(join(candidate, 'json', 'all.json'), `${JSON.stringify(metas.map(meta => indexEntry(meta, config)))}\n`)
     writeFileSync(join(candidate, 'index.html'), ejs.render(indexTemplate, {
@@ -287,5 +298,5 @@ export async function buildSources(options: { outdir?: string } = {}) {
       }
     }
   }
-  return { outdir, metas, warnings }
+  return { outdir, metas, warnings, artifacts }
 }

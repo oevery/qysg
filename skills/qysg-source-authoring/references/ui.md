@@ -38,7 +38,7 @@
 
 ## 按需加载评论
 
-`comments.tsx` 默认导出 Preact 组件。通过 `useSource().input` 读取入口传来的 JSON，并校验结构。动态 `CommunityPage` 的 `load({ page, sort, parent })` 返回 `{ items, more, total? }`，提供 `total` 时显示评论总数。回复加载使用 `parent`。静态评论直接传入 `comments`，回复数取自内嵌的 `replies`。评论图片支持点击查看大图，头像缺失或加载失败时显示昵称首字。主评超过四行、回复超过三行可展开，分页回复在左侧继续加载，右侧收起后保留已读回复。
+`comments.tsx` 默认导出 Preact 组件。通过 `useSource().input` 读取入口传来的 JSON，并校验结构。动态 `CommunityPage` 的 `load({ page, sort, parent })` 返回 `{ items, more, total?, maxPages? }`，提供 `total` 时显示评论总数。主评和回复各自遵循[分页限制与重试](browse.md#查询与分页)。回复加载使用 `parent`。静态评论直接传入 `comments`，回复数取自内嵌的 `replies`。评论图片支持点击查看大图，头像缺失或加载失败时显示昵称首字。主评超过四行、回复超过三行可展开，分页回复在左侧继续加载，右侧收起后保留已读回复。
 
 有真实评分时，给 `CommentItem` 传 `rating: { value: 4.5 }` 或 `rating: { value: 8.6, max: 10 }`。默认满分 5，组件按比例填充五颗星。真实零分显示空星，缺失评分应省略字段。非有限数、非正满分和越界评分会隐藏。自定义页面从 `/ui` 导入 `Rating`，使用 `<Rating value={8.6} max={10} compact />` 展示原始分数，颜色可覆盖 `--qysg-rating`。
 

@@ -1,7 +1,6 @@
 import type { SourceDefinition } from '../types/index.ts'
-import type { ContentExpectation, EvidenceReport } from './evidence.ts'
+import type { EvidenceReport, Expectation } from './evidence.ts'
 import type { RunOptions, RunResult, Scenario } from './run.ts'
-import { deepStrictEqual } from 'node:assert'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -10,6 +9,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
+import { isDeepStrictEqual } from 'node:util'
 import { createContext, runInContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { NATIVE_IDENTITY_SCRIPT, SESSION_GET_SCRIPT, SESSION_POST_SCRIPT } from '../app/native.ts'
@@ -20,10 +20,11 @@ import { SourceDefinitionError } from '../core/source-definition.ts'
 import { PageError } from '../vite/pages.ts'
 import { buildSources, SourceBuildError } from './build.ts'
 import { ProjectConfigError } from './config.ts'
-import { checkContentExpectation, EvidenceError, scenarioEvidence } from './evidence.ts'
+import { appValue, checkExpectation, EvidenceError, nodeValue, scenarioEvidence } from './evidence.ts'
+import { OperationInputError, scenarioInputs } from './operation-input.ts'
 import { ROOT } from './paths.ts'
 import { loadSource } from './record.ts'
-import { replaySource, replayTransport, runOperation, scenarioInputs, summarizeRun } from './run.ts'
+import { replaySource, replayTransport, runOperation, summarizeRun } from './run.ts'
 import { loadScenario, scenarioFiles, scenarioPath } from './samples.ts'
 
 interface Check {
@@ -125,8 +126,42 @@ async function replaySession(page: string, script: string, replay: ReturnType<ty
   return JSON.stringify({ statusCode, data })
 }
 
+// 只报告协议字段名和序号，避免将原文、地址或任意对象键带入诊断。
+function difference(actual: unknown, expected: unknown, path: string): string | undefined {
+  if (isDeepStrictEqual(actual, expected))
+    return
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    if (actual.length !== expected.length)
+      return `${path}.length`
+    const i = actual.findIndex((item, index) => !isDeepStrictEqual(item, expected[index]))
+    return difference(actual[i], expected[i], `${path}[${i}]`)
+  }
+  if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
+    const keys = [
+      'name',
+      'bookUrl',
+      'author',
+      'tocUrl',
+      'chapterId',
+      'index',
+      'title',
+      'url',
+      'type',
+      'action',
+      'intro',
+      'coverUrl',
+      'width',
+    ]
+    for (const key of keys) {
+      if (!isDeepStrictEqual(Reflect.get(actual, key), Reflect.get(expected, key)))
+        return `${path}.${key}`
+    }
+  }
+  return path
+}
+
 /** 只核对构建出的 App 出口；页面规则仍由源、请求匹配仍由 replayTransport 拥有。 */
-async function checkApp(html: string, source: SourceDefinition, options: RunOptions, scenario?: Scenario, result?: RunResult, expected?: ContentExpectation) {
+async function checkApp(html: string, source: SourceDefinition, options: RunOptions, scenario?: Scenario, result?: RunResult, expected?: Expectation) {
   const dom = new Window()
   let finished = false
   try {
@@ -227,13 +262,17 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
     // App 检查也消费已有执行器的截止/取消，不再维护一套等待器。
     if (result)
       operationDeadline = performance.now() + result.budget.operationMs
+    let failureField = scenario
+      ? `app.${scenario.operation}`
+      : 'app.ready'
     const observed = await runOperation({
       id: source.id,
       name: source.name,
       url: source.url,
       operations: {
         async getContent() {
-          if (!ready || typeof await scope.gethelp() !== 'string')
+          // 只在就绪探测中调用帮助，保留每个场景自己的请求次序和缓存。
+          if (!ready || (!scenario && typeof await scope.gethelp() !== 'string'))
             throw new Error('App 未正确就绪')
           if (scenario && result) {
             if (result.status === 'failed')
@@ -241,17 +280,23 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
             const value = await scope[scenario.operation](...scenarioInputs(scenario.operation, scenario.args))
             if (typeof value !== 'string' || errors.length)
               throw new Error('App 返回或诊断异常')
-            if (expected)
-              checkContentExpectation(value, expected)
-            const expectedApp = APP_OPERATIONS[scenario.operation].encodeResult(result.data, source)
-            if (typeof expectedApp !== 'string')
-              throw new TypeError('场景的 App 返回应为字符串')
-            const plainText = scenario.operation === 'content' || scenario.operation === 'gethelp'
-            deepStrictEqual(plainText
-              ? value
-              : JSON.parse(value), plainText
-              ? expectedApp
-              : JSON.parse(expectedApp))
+            const actual = appValue(scenario.operation, value)
+            if (expected) {
+              try {
+                checkExpectation(actual, expected)
+              }
+              catch (error) {
+                if (error instanceof EvidenceError)
+                  failureField = `app.${error.field}`
+                throw error
+              }
+            }
+            const expectedApp = nodeValue(source, scenario.operation, result.data)
+            const mismatch = difference(actual, expectedApp, failureField)
+            if (mismatch) {
+              failureField = mismatch
+              throw new Error('App 输出不一致')
+            }
             replay!.finish()
           }
           return ''
@@ -264,7 +309,7 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
       transport: undefined,
     })
     if (observed.status === 'failed')
-      throw new SourceError(observed.diagnostic!.code, { sourceId: source.id, operation: scenario?.operation ?? 'gethelp', field: 'app.output' })
+      throw new SourceError(observed.diagnostic!.code, { sourceId: source.id, operation: scenario?.operation ?? 'gethelp', field: failureField })
   }
   finally {
     finished = true
@@ -272,11 +317,75 @@ async function checkApp(html: string, source: SourceDefinition, options: RunOpti
   }
 }
 
+async function verificationBuild(id: string, checks: Check[], details?: boolean) {
+  const temp = mkdtempSync(join(tmpdir(), 'qysg-verify-'))
+  try {
+    const output = await buildSources({
+      outdir: join(temp, 'dist'),
+    })
+    checks.push({
+      name: 'build',
+      status: output.warnings.length ? 'failed' : 'passed',
+    })
+    return {
+      html: readFileSync(join(output.outdir, 'html', `${id}.html`), 'utf8'),
+      ...output.artifacts.get(id)!,
+    }
+  }
+  catch (error) {
+    const check: Check = {
+      name: 'build',
+      status: 'failed',
+      diagnostic: { code: 'build', field: 'artifacts' },
+    }
+    const failures = error instanceof AggregateError
+      ? error.errors
+      : [error]
+    const pages = failures.flatMap((failure) => {
+      if (!(failure instanceof SourceBuildError && failure.cause instanceof PageError))
+        return []
+      const { sourceId, page, file, code } = failure.cause
+      return [
+        { sourceId, page, file, code },
+      ]
+    })
+    const current = pages.find(item => item.sourceId === id) ?? pages[0]
+    if (current) {
+      const { code, sourceId, page, file } = current
+      check.diagnostic = { code, sourceId, page, field: 'pages' }
+      if (details) {
+        check.details = {
+          file,
+          phase: code.startsWith('page.entry') || code.endsWith('invalid')
+            ? 'resolve'
+            : 'compile',
+          pages,
+        }
+      }
+    }
+    else if (details) {
+      const [failure] = failures
+      if (failure instanceof SourceBuildError)
+        check.details = { file: failure.file, phase: failure.phase }
+      else if (failure instanceof ProjectConfigError)
+        check.details = { file: 'qysg.config.ts', phase: 'config', code: failure.field }
+    }
+    checks.push(check)
+    checks.push({
+      name: 'app',
+      status: 'skipped',
+      diagnostic: { code: 'dependency', field: 'build' },
+    })
+  }
+  finally { rmSync(temp, { recursive: true, force: true }) }
+}
+
 /** 组合现有检查，不安装工具、不联网采样，构建仅写专用临时目录。 */
 export async function verifySource(id: string, options: RunOptions & { scenarioFiles?: string[], details?: boolean, requireEvidence?: boolean } = {}) {
   const checks: Check[] = []
-  const runs: { file: string, result: RunResult, scenario: Scenario, evidence?: EvidenceReport, expectation?: ContentExpectation }[] = []
+  const runs: { file: string, result: RunResult, scenario: Scenario, evidence?: EvidenceReport, expectation?: Expectation }[] = []
   const cancelled = () => options.signal?.aborted === true
+  let built: Awaited<ReturnType<typeof verificationBuild>>
   function report() {
     const status = cancelled() || checks.some(check => check.status === 'failed')
       ? 'failed'
@@ -293,6 +402,9 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
           }
         : {}),
       checks,
+      ...(built && options.profile
+        ? { build: built.sizes }
+        : {}),
       runs: runs.map(({ file, result, evidence }) => ({
         file,
         ...summarizeRun(result),
@@ -428,6 +540,18 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     finally { rmSync(temp, { recursive: true, force: true }) }
     checks.push(check)
   }
+  if (cancelled()) {
+    for (const name of ['build', 'app']) {
+      checks.push({
+        name,
+        status: 'skipped',
+        diagnostic: { code: 'cancelled', field: name },
+      })
+    }
+  }
+  else {
+    built = await verificationBuild(id, checks, options.details)
+  }
   const files = options.scenarioFiles ?? scenarioFiles(id)
   if (!files.length) {
     checks.push({
@@ -449,7 +573,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
     }
     try {
       const scenario = loadScenario(file)
-      const result = await replaySource(source, scenario, options)
+      const result = await replaySource(source, scenario, { ...options, renderPage: built?.renderPage })
       const entry: typeof runs[number] = { file: path, result, scenario }
       runs.push(entry)
       checks.push({
@@ -465,7 +589,7 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         entry.evidence = evidence
         entry.expectation = expectation
         if (expectation && result.status !== 'failed') {
-          checkContentExpectation(result.data, expectation)
+          checkExpectation(nodeValue(source, scenario.operation, result.data), expectation)
           evidence.expected = 'passed'
         }
         if (options.requireEvidence || expectation) {
@@ -506,123 +630,62 @@ export async function verifySource(id: string, options: RunOptions & { scenarioF
         })
       }
     }
-    catch {
+    catch (error) {
       checks.push({
         name: 'replay',
         scenario: path,
         status: 'failed',
-        diagnostic: { code: 'operation', field: 'scenario.file' },
+        diagnostic: {
+          code: 'operation',
+          field: error instanceof OperationInputError
+            ? error.field
+            : 'scenario.file',
+        },
       })
     }
   }
-  if (cancelled()) {
-    checks.push({
-      name: 'build',
-      status: 'skipped',
-      diagnostic: { code: 'cancelled', field: 'build' },
-    })
-    checks.push({
-      name: 'app',
-      status: 'skipped',
-      diagnostic: { code: 'cancelled', field: 'app' },
-    })
-  }
-  else {
-    const temp = mkdtempSync(join(tmpdir(), 'qysg-verify-'))
+  if (built) {
+    let appScenario: string | undefined
     try {
-      const output = await buildSources({
-        outdir: join(temp, 'dist'),
-      })
-      checks.push({
-        name: 'build',
-        status: output.warnings.length ? 'failed' : 'passed',
-      })
-      let appScenario: string | undefined
-      try {
+      if (cancelled())
+        throw new Error('cancelled')
+      const { html } = built
+      await checkApp(html, source, options)
+      for (const entry of runs) {
+        const { scenario, result, expectation } = entry
         if (cancelled())
           throw new Error('cancelled')
-        const html = readFileSync(join(output.outdir, 'html', `${id}.html`), 'utf8')
-        await checkApp(html, source, options)
-        for (const entry of runs) {
-          const { scenario, result, expectation } = entry
-          if (cancelled())
-            throw new Error('cancelled')
-          try {
-            await checkApp(html, source, options, scenario, result, expectation)
-            if (expectation)
-              entry.evidence!.appExpected = 'passed'
-          }
-          catch (error) {
-            appScenario = entry.file
-            if (expectation)
-              entry.evidence!.appExpected = 'failed'
-            throw error
-          }
+        try {
+          await checkApp(html, source, options, scenario, result, expectation)
+          if (expectation)
+            entry.evidence!.appExpected = 'passed'
         }
-        checks.push({ name: 'app', status: 'passed' })
+        catch (error) {
+          appScenario = entry.file
+          if (expectation)
+            entry.evidence!.appExpected = 'failed'
+          throw error
+        }
       }
-      catch (error) {
-        checks.push({
-          name: 'app',
-          scenario: appScenario,
-          status: 'failed',
-          diagnostic: {
-            code: cancelled()
-              ? 'cancelled'
-              : error instanceof SourceError
-                ? error.code
-                : 'contract',
-            field: 'app.output',
-          },
-        })
-      }
+      checks.push({ name: 'app', status: 'passed' })
     }
     catch (error) {
-      const check: Check = {
-        name: 'build',
-        status: 'failed',
-        diagnostic: { code: 'build', field: 'artifacts' },
-      }
-      const failures = error instanceof AggregateError
-        ? error.errors
-        : [error]
-      const pages = failures.flatMap((failure) => {
-        if (!(failure instanceof SourceBuildError && failure.cause instanceof PageError))
-          return []
-        const { sourceId, page, file, code } = failure.cause
-        return [
-          { sourceId, page, file, code },
-        ]
-      })
-      const current = pages.find(item => item.sourceId === id) ?? pages[0]
-      if (current) {
-        const { code, sourceId, page, file } = current
-        check.diagnostic = { code, sourceId, page, field: 'pages' }
-        if (options.details) {
-          check.details = {
-            file,
-            phase: code.startsWith('page.entry') || code.endsWith('invalid')
-              ? 'resolve'
-              : 'compile',
-            pages,
-          }
-        }
-      }
-      else if (options.details) {
-        const [failure] = failures
-        if (failure instanceof SourceBuildError)
-          check.details = { file: failure.file, phase: failure.phase }
-        else if (failure instanceof ProjectConfigError)
-          check.details = { file: 'qysg.config.ts', phase: 'config', code: failure.field }
-      }
-      checks.push(check)
       checks.push({
         name: 'app',
-        status: 'skipped',
-        diagnostic: { code: 'dependency', field: 'build' },
+        scenario: appScenario,
+        status: 'failed',
+        diagnostic: {
+          code: cancelled()
+            ? 'cancelled'
+            : error instanceof SourceError
+              ? error.code
+              : 'contract',
+          field: error instanceof SourceError
+            ? error.context.field
+            : 'app.output',
+        },
       })
     }
-    finally { rmSync(temp, { recursive: true, force: true }) }
   }
   return report()
 }

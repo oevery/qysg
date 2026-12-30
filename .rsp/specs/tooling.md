@@ -10,17 +10,21 @@
 - 本地单请求等待、整个操作截止和目录页数预算默认为 10000ms、30000ms、100，调用者可显式调整，报告包含生效值。取消/超时后停止后续请求和成功提交，忽略迟到结果，清理本地计时器、监听与 DOM；不能据此声称原生或不合作传输已经中止。同步死循环不在抢占保证内。
 - 录制按请求发起顺序保存响应，冻结保留 POST 的 `dynamicBody` 标记。回放严格匹配源、操作输入、方法、已编码 URL/body、规范化请求头、重定向策略和次序。仅场景明确标记 `dynamicBody: true` 的 POST 忽略 body。意外请求、缺响应或未消费响应均失败，不回退到网络。
 - WebView 正文场景用 `webview` 交换关联渲染后 DOM，按地址、请求头和顺序匹配。Node 和生成 HTML 都在样本上执行书源同步脚本。联网录制仍依赖实际浏览器采样。
-- 版本 1 场景与执行报告保留原有操作名，场景输入保留位置数组。Node 复用位置参数映射调用作者操作，原清单、请求指纹与独立预期继续使用。验证器将本地结果转成 App 形态后，再与生成 HTML 的输出比较。
+- 版本 1 场景与执行报告保留原有操作名，场景输入保留位置数组，读取与执行共用具名字段约束，正文地址后可用 `null` 占位省略 bookUrl。Node 复用位置参数映射调用作者操作，原清单、请求指纹与独立预期继续使用。验证器将本地结果转成 App 形态后，再与生成 HTML 的输出比较。
 - `/testing` 的 `runSource` 与 CLI 共用作者操作名和具名输入校验，第三位固定传业务输入（无参操作传 `{}`），第四位可传运行选项。操作名与输入类型须成对匹配。输入无效时拒绝 Promise。`replaySource(source, scenario, options?)` 从场景取得操作与位置参数，强制离线并使用独立缓存。公开 `Operation` 使用作者操作名，`RunResult<K>` 按该名称推导结果。版本 1 场景仅接受 Node 读取操作，场景与报告中的操作名使用协议拼写。执行报告可通过状态和操作名收窄数据类型。回放失配的 `requestId` 按 HTTP 和 WebView 的共同交换顺序从 1 编号。请求不匹配在 `scenario.requests` 下用 `reason` 区分意外请求、未消费响应、传输、方法、脱敏地址或其余指纹差异。
 - `runSource` 非回放执行可显式注入 `cache` 服务，缺少服务时沿用 `unsupported`。回放总是从场景的 `initialCache` 建立独立缓存。
 - `runSource` 的 `profile: true` 启用单次执行统计。报告给出总耗时、HTTP 请求数与并发峰值、DOM 构建与副本数、正文处理与过滤、Store 复用和缓存服务调用数。时间使用毫秒，HTTP 时间按次累计。统计只含数值，保留原有请求匹配与结果校验。
+- 统计包含各 HTTP 请求耗时和响应字节，原始字节缺失时使用 UTF-8 文本大小。发现操作额外统计序列化菜单、内嵌 data URL 个数与累计字节。CLI 的发现操作按需编译已声明页面。测试调用可注入 `renderPage`。
+- `source check <id>` 默认离线，支持重复 `--scenario` 限定候选、`--book-url` 选书和 `--chapter` 选择可读章节。沿搜索或发现结果、详情、目录和正文标识核对同书衔接，检查章节顺序、重复、非空正文和已绑定预期。离线检查在 `runs[].evidence` 标记预期状态。缺少预期时允许继续；已有预期无法执行时返回 `incomplete`，核对不符返回 `failed`。显式 `--network` 以搜索或发现种子起步，动态传递标识。链路通过为 `passed`，缺样本或能力为 `incomplete`，联网超时、传输失败、429 和 5xx 为 `inconclusive`，结果错误为 `failed`。成功退出 0，取消退出 130，其他退出 1。
 
 ### 样本与证据
 
+- `source record` 允许成功且未发起请求的发现菜单和帮助保存为空交换的 `synthetic` 场景。冻结仍要求独立预期与空的响应摘要表。严格验证报告缺少实录请求。
 - 已有材料可直接用于书源开发。只有新行为需要长期回归时才固定 fixture。Chrome DevTools CLI 负责浏览器采样。Node 的 `record` 从 `tests/seeds/<id>.ts` 的默认导出取得种子并调用实际源操作，分别保存成功场景或失败候选。两种材料都需要独立观察来判断解析是否正确。
 - `import` 可在源实现前离线接收 HTML 或 evidence v1 清单。响应、DOM、转换材料及来源分别记录；未知信息留空，历史响应配合成请求时须标明。部分材料可保留为候选，已列文件的路径越界、缺失、摘要或来源冲突均失败。SHA-256 校验文件关联与完整性，来源由采集者声明。
 - `fixture --preview` 只检查。冻结时独占创建响应与独立预期，最后发布完整场景，拒绝覆盖和大小写冲突。冻结保留响应字节；`response.fileEncoding` 描述文件编码，缺省 UTF-8，原始 GBK 须显式标注。重新录制则保存解码后的 UTF-8 文本。输入须先脱敏，工具只过滤已知凭据响应头。
 - 消费项目将正式场景放入 `tests/fixtures/<id>/`。独立预期和请求来源可追溯，必需样本缺失应使回归失败。文件格式及示例项目的覆盖范围见[样本指南](../../docs/guides/fixtures.md)。
+- 独立预期覆盖全部 Node 读取操作。正文保留原摘要规则，其他操作按 App 表示检查指定字段、列表数量与顺序、发现页面参数或帮助文本。`/testing` 的 `checkExpectation` 可直接核对作者结果或已解析的 App 结果。共享观察文件按场景声明核验来源与摘要，和同名预期互斥。
 
 ### 开发命令与验证
 
@@ -30,14 +34,14 @@
 - `source inspect <id> --json` 输出入口、页面声明、动作和操作名。`--scenarios` 按验证器默认顺序列出清单文件、作者操作名和来源，坏清单逐项标记。场景列表、验证报告的 `checks[].scenario` 和 `runs[].file` 统一使用相对命令工作目录的路径，特定场景的 App 失败指明对应文件。页面构建错误使用 `page.*` 诊断，`source verify --details` 提供可定位的相对路径和失败阶段。
 - `html query <文件> --selector CSS` 和 `html content <文件> --selector CSS` 读取本地 UTF-8 样本并复用运行时解析。查询用 `--within` 限定首个匹配容器，`--details --limit N` 只展示前 N 项并在截断时标记 `truncated`，N 为正整数。查询报告完整匹配和非空数量，零匹配为 `empty`，退出 0。正文报告长度，校验失败返回 `content.text` 和具体原因，退出 1。`--explain` 增加正文过滤计数，`excluded` 统计排除选择器匹配的全部节点，包含嵌套匹配。`--details` 显式输出结果。
 - HTML 命令用 `html.within`、`html.selector` 和 `html.exclude` 分别定位无效的范围、目标与排除选择器。
-- `source run`、`source replay` 和 `source verify` 接受 `--profile`。验证统计位于各场景的 `runs[].profile`。独立基准 `pnpm exec tsx sources/tests/parsing-benchmark.ts` 仅用本地生成的万章目录和十万字图文正文，分别报告建树、提取和整轮总耗时的 P50、P95。每轮让出事件循环后新建 DOM，在计时外校验完整目录与图文输出。
+- `source run`、`source replay`、`source check` 和 `source verify` 接受 `--profile`。验证统计位于各场景的 `runs[].profile`。独立基准 `pnpm exec tsx sources/tests/parsing-benchmark.ts` 仅用本地生成的万章目录和十万字图文正文，分别报告建树、提取和整轮总耗时的 P50、P95。每轮让出事件循环后新建 DOM，在计时外校验完整目录与图文输出。
 - `source replay <场景文件>` 从既有清单取得源、操作和输入，始终离线。`source run` 和单次 `source record` 接收作者操作名与具名 JSON，有场景时须精确匹配输入。批量录制在执行该源前先校验种子的作者操作名及具名输入。显式指定书源时，种子文件缺失或无法加载会报告 `testSeeds.file`。全量录制跳过未配置种子的源。Node 命令仅允许读取操作。
 - `source help` 提供命令表和作者操作字段。书源与 HTML 子命令的 `--help` 返回对应的 `usage`、`required`、`options` 和适用的组合说明。帮助与选项校验共用命令定义。`source run` 的 `--record` 与 `--outdir` 必须一起使用。参数错误用 `field` 和 `reason` 定位，已知选项可带 `option`，未知选项和原始实参不回显。
 - `new` 的预览与写入共用骨架。创建时校验源身份、元数据、请求方法和能力开关，拒绝已有文件和大小写冲突。未实现的操作保留 `implementation.todo`。详情必须校验书名与目录地址，使用书籍地址回退前须确认该页确实提供目录。
 
 #### 验证结果
 
-- `verify <id>` 在本仓库运行两套类型检查，独立项目可只提供 `tsconfig.json`。随后汇总类型检查、目标源测试、场景回放和实际 HTML 的装配、请求与序列化检查。`--scenario` 只缩小回放及相应出口检查；构建仍在临时目录生成全部源。默认 `dist/` 和历史样本保持原样。
+- `verify <id>` 在本仓库运行两套类型检查，独立项目可只提供 `tsconfig.json`。随后汇总类型检查、目标源测试、场景回放和实际 HTML 的装配、请求与序列化检查。Node 回放使用同次隔离构建的页面渲染器。两端分别核对预期，输出差异按操作、序号和已知字段定位。`--profile` 报告 HTML、页面脚本与 CSS 字节数，`build --profile` 列出全部源。`--scenario` 只缩小回放及相应出口检查；构建仍在临时目录生成全部源。默认 `dist/` 和历史样本保持原样。
 - 缺测试、缺场景、空测试或跳过必要检查均非通过。默认报告缺失或不支持的独立预期；`--require-evidence` 要求每个所选场景有完整实录和可执行的独立预期。严格模式下证据不全为 `incomplete`，摘要或结果不符为 `failed`。
 - CLI 默认输出版本化摘要和安全诊断；`--details` 可含解析结果与脱敏的请求匹配信息。外部检查各限 30 秒，App 异步检查使用操作预算；同步代码与完整构建无强制抢占保证。`passed` 退出 0，`incomplete` 或 `failed` 退出 1，验证取消退出 130。
 

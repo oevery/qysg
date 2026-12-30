@@ -89,7 +89,7 @@ sequenceDiagram
 
 未匹配请求、缺失响应、未消费响应、超时或取消不会回退联网。失败的 RunResult 不保留成功数据；取消或超时停止等待，不证明不合作的底层请求已中止。
 
-`source verify` 另执行构建生成的 HTML，将 Node 回放结果按相同 App 协议序列化后比较。书源测试仍以独立预期核对解析结果。
+`source verify` 另执行构建生成的 HTML，将 Node 回放结果按相同 App 协议序列化后比较。Node 使用同一构建的页面渲染器，两端分别核对独立预期。[`source check`](../source-kit/src/node/check.ts) 复用运行器，按列表、详情、目录和正文的标识检查同一本书。
 
 只有静态页面时，[HTML 诊断](../source-kit/src/node/html.ts)直接使用共享解析器。需要观察完整请求链时，给回放或验证命令加 `--profile`，按场景查看 Node 的请求、DOM、正文和状态开销。示例见[离线验证](../skills/qysg-source-authoring/references/offline-verification.md)。
 

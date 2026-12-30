@@ -1,11 +1,15 @@
-import type { Buffer } from 'node:buffer'
+import type { SourceDefinition } from '../types/index.ts'
 import type { Scenario } from './run.ts'
 import type { ScenarioFile } from './samples.ts'
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { Window } from 'happy-dom'
+import { APP_OPERATIONS } from '../app/protocol.ts'
 import { FIXTURES_DIR } from './paths.ts'
-import { loadScenario, readScenario, responseHeadersForStorage, saveDirectory } from './samples.ts'
+import { allowsEmptyExchanges, loadScenario, readScenario, responseHeadersForStorage, saveDirectory } from './samples.ts'
 
 export class EvidenceError extends Error {
   constructor(readonly field: string) {
@@ -58,6 +62,16 @@ export interface ContentExpectation {
   oracle: { method: string, observedAt: string, normalization: string }
   responseSha256: Record<string, string>
 }
+interface FieldExpectation {
+  version: 1
+  sourceId: string
+  operation: Exclude<Scenario['operation'], 'content'>
+  expected: unknown
+  responseSha256?: Record<string, string>
+  oracle?: { method: string, observedAt: string }
+}
+export type Expectation = ContentExpectation | FieldExpectation
+
 export interface EvidenceReport {
   provenance: Scenario['provenance']
   requests: 'complete' | 'partial'
@@ -84,13 +98,14 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
   }
   const data = json(file)
   requireEvidence(data?.version === 1 && data.sourceId === scenario.sourceId && data.operation === scenario.operation, 'evidence.identity')
-  if (data.operation !== 'content') {
+  if (data.operation !== 'content' && !Object.hasOwn(data, 'expected')) {
     return {
       missing: ['expected.operation'],
       status: 'unsupported' as const,
     }
   }
-  requireEvidence(sha(data.semanticSha256) && Number.isInteger(data.semanticLength) && data.semanticLength >= 0 && Number.isInteger(data.paragraphCount) && data.paragraphCount > 0, 'evidence.expected')
+  if (data.operation === 'content')
+    requireEvidence(sha(data.semanticSha256) && Number.isInteger(data.semanticLength) && data.semanticLength >= 0 && Number.isInteger(data.paragraphCount) && data.paragraphCount > 0, 'evidence.expected')
   const files = scenario.exchanges.map(exchange => (exchange.response as typeof exchange.response & { file?: string }).file)
   if (!data.responseSha256 || typeof data.responseSha256 !== 'object' || Array.isArray(data.responseSha256)) {
     missing.push('expected.responses')
@@ -112,9 +127,12 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
     }
   }
   const readerLines = data.oracle?.method === 'reader-dom-lines' && data.oracle.normalization === 'visible-reader-lines'
-  if ((!readerLines && data.oracle?.method !== 'browser-accessibility-tree') || !knownTime(data.oracle?.observedAt))
+  const knownMethod = data.operation === 'content'
+    ? readerLines || data.oracle?.method === 'browser-accessibility-tree'
+    : data.oracle?.method === 'manual' || data.oracle?.method === 'browser-accessibility-tree'
+  if (!knownMethod || !knownTime(data.oracle?.observedAt))
     missing.push('expected.oracle')
-  if (!readerLines && !contentNormalizations.includes(data.oracle?.normalization))
+  if (data.operation === 'content' && !readerLines && !contentNormalizations.includes(data.oracle?.normalization))
     missing.push('expected.normalization')
   if (missing.length) {
     return {
@@ -123,6 +141,18 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
       ],
       status: 'unsupported' as const,
     }
+  }
+  if (data.operation !== 'content') {
+    const value: FieldExpectation = {
+      version: 1,
+      sourceId: data.sourceId,
+      operation: data.operation,
+      expected: data.expected,
+      responseSha256: data.responseSha256,
+      oracle: { method: data.oracle.method, observedAt: data.oracle.observedAt },
+    }
+    validateFields(value)
+    return { missing, status: 'ready' as const, value }
   }
   const value: ContentExpectation = {
     version: 1,
@@ -138,8 +168,8 @@ function expectation(file: string | undefined, scenario: ScenarioFile, responseD
 }
 
 /** 独立预期只比较冻结事实，不调用站点解析器或生成新答案。 */
-export function checkContentExpectation(value: unknown, expected: ContentExpectation) {
-  requireEvidence(typeof value === 'string', 'evidence.content')
+export function checkContentExpectation(value: unknown, expected: Expectation) {
+  requireEvidence(expected.operation === 'content' && typeof value === 'string', 'evidence.content')
   const readerLines = expected.oracle.method === 'reader-dom-lines' && expected.oracle.normalization === 'visible-reader-lines'
   requireEvidence(readerLines || contentNormalizations.includes(expected.oracle.normalization), 'evidence.normalization')
   // 阅读页的可见正文不含 App 追加的章末动作。普通插图仍参与摘要。
@@ -152,11 +182,138 @@ export function checkContentExpectation(value: unknown, expected: ContentExpecta
   requireEvidence(semantic.length === expected.semanticLength && digest(semantic) === expected.semanticSha256 && value.split('\r\n\r\n').length === expected.paragraphCount, 'evidence.content')
 }
 
-export function scenarioEvidence(file: string, scenario: Scenario, expectedFile = file.replace(/\.scenario\.json$/, '.expected.json')): EvidenceReport & { expectation?: ContentExpectation } {
-  const checked = expectation(expectedFile === file
+export function appValue(operation: Scenario['operation'], text: string) {
+  return operation === 'content' || operation === 'gethelp'
+    ? text
+    : JSON.parse(text)
+}
+
+export function nodeValue(source: SourceDefinition, operation: Scenario['operation'], data: unknown) {
+  const encoded = APP_OPERATIONS[operation].encodeResult(data, source)
+  requireEvidence(typeof encoded === 'string', 'app.output')
+  return appValue(operation, encoded)
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0
+}
+
+function validateFields({ operation, expected }: FieldExpectation) {
+  if (operation === 'gethelp')
+    return requireEvidence(typeof expected === 'string', 'evidence.expected')
+  requireEvidence(record(expected), 'evidence.expected')
+  if (operation === 'info')
+    return
+  for (const [key, value] of Object.entries(expected)) {
+    if (key === 'count')
+      requireEvidence(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0, 'evidence.count')
+    else if (key === 'items')
+      requireEvidence(Array.isArray(value) && value.every(record), 'evidence.items')
+    else
+      requireEvidence((key === 'first' || key === 'last') && record(value), 'evidence.expected')
+  }
+}
+
+function checkFields(value: unknown, expected: unknown, field: string) {
+  requireEvidence(record(value) && record(expected), field)
+  let fields = value
+  if (field.startsWith('evidence.getfinds') && ('page' in expected || 'input' in expected)) {
+    const prefix = 'data:text/html;base64,'
+    requireEvidence(value.type === 1 && typeof value.url === 'string' && value.url.startsWith(prefix), field)
+    const html = Buffer.from(value.url.slice(prefix.length), 'base64').toString('utf8')
+    const dom = new Window()
+    try {
+      const template = dom.document.createElement('template')
+      template.innerHTML = html
+      const root = template.content.querySelector('#qysg-page')
+      requireEvidence(root, field)
+      const input = root.getAttribute('data-input')
+      requireEvidence(input !== null, field)
+      fields = {
+        ...value,
+        page: root.getAttribute('data-page'),
+        input: JSON.parse(input),
+      }
+    }
+    finally { void dom.happyDOM.close() }
+  }
+  for (const [key, target] of Object.entries(expected))
+    requireEvidence(Object.hasOwn(fields, key) && isDeepStrictEqual(fields[key], target), field)
+}
+
+/** 结构化结果按声明字段核对，列表 items 还要求条目数量与顺序完全一致。 */
+export function checkExpectation(value: unknown, expectation: Expectation) {
+  if (expectation.operation === 'content')
+    return checkContentExpectation(value, expectation)
+  validateFields(expectation)
+  const { operation, expected } = expectation
+  const field = `evidence.${operation}`
+  if (operation === 'gethelp')
+    return requireEvidence(value === expected, field)
+  if (operation === 'info')
+    return checkFields(value, expected, field)
+  requireEvidence(Array.isArray(value) && record(expected), field)
+  if (expected.count !== undefined)
+    requireEvidence(value.length === expected.count, `${field}.count`)
+  if (expected.first)
+    checkFields(value[0], expected.first, `${field}.first`)
+  if (expected.last)
+    checkFields(value.at(-1), expected.last, `${field}.last`)
+  if (Array.isArray(expected.items)) {
+    requireEvidence(value.length === expected.items.length, `${field}.count`)
+    expected.items.forEach((item, i) => checkFields(value[i], item, `${field}.items[${i}]`))
+  }
+}
+
+// 兼容按源共享的观察材料。先核对场景绑定的摘要再读取独立事实。
+function observedFields(file: string, scenario: Scenario, observation: { file: string, sha256: string }): FieldExpectation {
+  const field = 'evidence.observation'
+  requireEvidence(sha(observation?.sha256), field)
+  const path = materialPath(realpathSync(dirname(file)), observation.file)
+  const bytes = readFileSync(path)
+  requireEvidence(digest(bytes) === observation.sha256, field)
+  const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  const { sourceId, operation } = scenario
+  requireEvidence(data?.sourceId === sourceId, field)
+  const fact = data[operation]
+  let expected: unknown
+  if (operation === 'info') {
+    requireEvidence(fact && [fact.name, fact.bookUrl, fact.tocUrl].every(item => typeof item === 'string'), field)
+    expected = { name: fact.name, bookUrl: fact.bookUrl, tocUrl: fact.tocUrl }
+  }
+  else if (operation === 'chapter') {
+    requireEvidence(fact?.complete === true && Array.isArray(fact.items), field)
+    expected = {
+      items: fact.items.map((item: { text: string, href: string }, index: number) => {
+        requireEvidence(typeof item?.text === 'string' && typeof item.href === 'string', field)
+        return { name: item.text, chapterId: item.href, index }
+      }),
+    }
+  }
+  else {
+    requireEvidence((operation === 'search' || operation === 'find') && typeof fact?.text === 'string' && typeof fact.href === 'string', field)
+    expected = {
+      first: { name: fact.text, bookUrl: fact.href },
+    }
+  }
+  return {
+    version: 1,
+    sourceId,
+    operation,
+    expected,
+  }
+}
+
+export function scenarioEvidence(file: string, scenario: Scenario, expectedFile = file.replace(/\.scenario\.json$/, '.expected.json')): EvidenceReport & { expectation?: Expectation } {
+  let checked = expectation(expectedFile === file
     ? undefined
     : expectedFile, scenario)
-  const metadata = (scenario as Scenario & { evidence?: { version: number, materials: Material[] } }).evidence
+  const metadata = (scenario as Scenario & { evidence?: { version: number, materials: Material[], observation?: { file: string, sha256: string } } }).evidence
+  if (metadata?.observation !== undefined) {
+    const observed = observedFields(file, scenario, metadata.observation)
+    requireEvidence(checked.status === 'missing', 'evidence.duplicate')
+    checked = { missing: [], status: 'ready', value: observed }
+  }
   if (metadata) {
     requireEvidence(metadata.version === 1 && Array.isArray(metadata.materials) && metadata.materials.length === scenario.exchanges.length, 'evidence.material')
     for (let index = 0; index < scenario.exchanges.length; index++) {
@@ -268,7 +425,7 @@ function candidate(file: string) {
   }
   const missing: string[] = []
   let scenario: ScenarioFile | undefined
-  let expected: ContentExpectation | undefined
+  let expected: Expectation | undefined
   if (!scenarioFile) {
     missing.push('scenario')
   }
@@ -307,8 +464,12 @@ function candidate(file: string) {
       else if (input && input.provenance !== 'recorded' && scenario.provenance === 'recorded')
         scenario.provenance = 'historical'
     }
-    if (!scenario.exchanges.length)
-      missing.push('scenario.responses')
+    if (!scenario.exchanges.length) {
+      if (allowsEmptyExchanges(scenario.operation))
+        scenario.provenance = 'synthetic'
+      else
+        missing.push('scenario.responses')
+    }
     const checked = expectation(expectedFile
       ? join(root, expectedFile)
       : undefined, scenario, dirname(join(root, scenarioFile)), responses)
@@ -379,7 +540,7 @@ export function freezeFixture(file: string, name: string, options: { preview?: b
     return input.manifest.evidence.materials.find(item => item.file === path)!
   })
   const responseBytes = origins.map(origin => input.bytes.get(origin.file)!)
-  const expected: ContentExpectation = {
+  const expected = {
     ...input.expected,
     responseSha256: Object.fromEntries(responseBytes.map((bytes, index) => [
       responses[index],

@@ -44,8 +44,16 @@ export function ListStatus<T>({ pager, load, empty }: {
       </div>
     )
   }
-  if (pager.failed)
-    return <button class="qysg-link qysg-more" onClick={() => load()}>加载失败，点击重试</button>
+  if (pager.failed) {
+    return (
+      <button class="qysg-link qysg-more" onClick={() => load()}>
+        {pager.diagnostic?.message}
+        ，点击重试
+      </button>
+    )
+  }
+  if (pager.diagnostic)
+    return <div class="qysg-status" role="status">{pager.diagnostic.message}</div>
   if (pager.hasMore)
     return <button class="qysg-link qysg-more" onClick={() => load()}>加载更多</button>
   return <div class="qysg-status">{pager.items.length ? '已全部加载' : empty}</div>

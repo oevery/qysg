@@ -1,4 +1,4 @@
-import { createBook } from '@oevery/qysg-source-kit'
+import { createBook, SourceError } from '@oevery/qysg-source-kit'
 import { BookCard, BrowsePage, createPager, ListItem, PagedList, PageHeader, SourceProvider } from '@oevery/qysg-source-kit/ui'
 import { render } from 'preact'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -40,6 +40,88 @@ it('重试同一页、合并并发加载、刷新失败保留已有结果', asyn
   await pager.next()
   expect(pager.items).toEqual(['a'])
   expect(calls).toEqual([1, 2, 2, 1, 1])
+})
+
+it('容忍单页重叠，新增和刷新清零，失败不计入连续重复，达到上限停止追加', async () => {
+  const load = vi.fn()
+    .mockResolvedValueOnce({
+      items: ['甲'],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      items: ['甲'],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      items: ['甲', '乙'],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      items: ['乙'],
+      hasMore: true,
+    })
+    .mockRejectedValueOnce(new SourceError('timeout', { sourceId: 'demo', operation: 'browse' }))
+    .mockResolvedValueOnce({
+      items: ['甲'],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      items: ['丙'],
+      maxPages: 2,
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      items: ['丙'],
+      hasMore: true,
+    })
+  const pager = createPager<string>(load, value => value)
+  for (let page = 1; page <= 5; page++)
+    await pager.next()
+  expect(pager.diagnostic).toMatchObject({ page: 5, code: 'timeout', message: '请求超时' })
+  expect(pager.failed).toBe(true)
+  await pager.next()
+  expect(pager.items).toEqual(['甲', '乙'])
+  expect(pager.diagnostic).toMatchObject({ page: 5, code: 'pagination' })
+  expect(pager.hasMore).toBe(false)
+  expect(pager.failed).toBe(false)
+  await pager.next()
+  await pager.refresh()
+  expect(pager.diagnostic).toBeUndefined()
+  await pager.next()
+  expect(pager.diagnostic).toMatchObject({ page: 2, code: 'budget' })
+  await pager.next()
+  expect(load.mock.calls.flat()).toEqual([1, 2, 3, 4, 5, 5, 1, 2])
+})
+
+it('通用列表提示登录失败并允许原页重试，连续重复后隐藏追加入口', async () => {
+  const error = new SourceError('http', {
+    sourceId: 'demo',
+    operation: 'browse',
+    statusCode: 401,
+    field: 'secret',
+  }, new Error('secret'))
+  const load = vi.fn()
+    .mockResolvedValueOnce({
+      items: ['书'],
+      hasMore: true,
+    })
+    .mockRejectedValueOnce(error)
+    .mockResolvedValue({
+      items: ['书'],
+      hasMore: true,
+    })
+  render(<PagedList<string> load={load} itemKey={value => value} renderItem={value => value} />, document.body)
+  const more = () => document.querySelector<HTMLButtonElement>('.qysg-more')
+  await vi.waitFor(() => expect(more()?.textContent).toBe('加载更多'))
+  more()!.click()
+  await vi.waitFor(() => expect(more()?.textContent).toContain('需要登录'))
+  expect(document.body.textContent).not.toContain('secret')
+  more()!.click()
+  await vi.waitFor(() => expect(more()?.textContent).toBe('加载更多'))
+  more()!.click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('连续两页没有新内容'))
+  expect(more()).toBeNull()
+  expect(load.mock.calls.flat()).toEqual([1, 2, 2, 3])
 })
 
 it('通用列表刷新失败保留已加载项与总数，重试成功后替换列表', async () => {

@@ -69,7 +69,9 @@ pnpm --silent source fixture /候选目录/sample.json --name content-example
 pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-example.scenario.json --require-evidence
 ```
 
-导入不要求源存在，返回 candidate/退出 0，missing 列出资料缺口；缺少真实请求不妨碍先开发解析。fixture 预览不写盘，资料不齐返回 incomplete/退出 1；创建要求完整场景、正文独立预期及输入摘要，输出 created 只表示材料就绪。默认输出到 sources/tests/fixtures/<id>/，--outdir 可指定专用源样本目录。命名冲突（含大小写）拒绝覆盖；响应与预期先就绪，完整 scenario 最后发布，失败清理本次新文件，旧样本保留。
+导入不要求源存在，返回 candidate/退出 0，missing 列出资料缺口；缺少真实请求不妨碍先开发解析。fixture 预览不写盘，资料不齐返回 incomplete/退出 1；创建要求完整场景、独立预期及输入摘要，输出 created 只表示材料就绪。默认输出到 sources/tests/fixtures/<id>/，--outdir 可指定专用源样本目录。命名冲突（含大小写）拒绝覆盖；响应与预期先就绪，完整 scenario 最后发布，失败清理本次新文件，旧样本保留。
+
+发现菜单和帮助在零请求下成功执行时，`source record` 保存 `synthetic` 场景，`exchanges` 为 `[]`。冻结清单只需列出场景和独立预期及其摘要，预期填写 `"responseSha256":{}`。严格验证仍报告缺少 `requests.recorded`。
 
 已有场景但尚缺后续响应时，保留 scenarioFile，materials 只列实际取得的文件；导入会保留场景与已有材料，并报告 scenario.responses/expected.responses 缺口。补齐文件和对应清单后再冻结。已列材料的文件丢失、摘要错误或路径越界仍属于失败，不会借“部分材料”跳过检查。已有场景的 evidence.materials 与外层清单必须有一致的逐响应摘要和来源，冲突明确拒绝，不能将 historical/synthetic/unknown 静默改为 recorded。
 
@@ -91,11 +93,13 @@ pnpm --silent source verify fqsk --scenario sources/tests/fixtures/fqsk/content-
 
 ### 验证与人工交接
 
-verify 会读取场景旁同名的 .expected.json，实际核对 Node 与正式 HTML 正文；资料摘要或内容不匹配时，即使源测试通过也会失败。runs[].evidence 分别列出 provenance、requests、expected、appExpected、missing、live/device；未执行在线与设备检查固定为 not-run。requests=complete 表示该声明范围内的 recorded 场景具有非空交换、采集时间、字符集，且新增逐响应来源不含合成/未知材料，不证明全站请求已被完整捕获。来源由采集者声明，摘要和回放无法独立认证其真实性。
+`verify` 读取场景旁同名的 `.expected.json` 或场景摘要绑定的 `live.observations.json`，按[独立预期格式](../../skills/qysg-source-authoring/references/offline-verification.md)核对 Node 与正式 HTML 的结果。两种预期同时存在时报告 `evidence.duplicate`；资料摘要或内容不匹配时，即使源测试通过也会失败。runs[].evidence 分别列出 provenance、requests、expected、appExpected、missing、live/device；未执行在线与设备检查固定为 not-run。requests=complete 表示该声明范围内的 recorded 场景具有非空交换、采集时间、字符集，且新增逐响应来源不含合成/未知材料，不证明全站请求已被完整捕获。来源由采集者声明，摘要和回放无法独立认证其真实性。
 
-默认 verify 保留旧场景的本地通过语义，缺独立预期会如实报告 missing；--require-evidence 对全部所选场景要求完整真实证据与已执行的独立预期核对，缺项为 incomplete，资料或实际核对错误为 failed。默认场景同时含历史适配与真实实录，且非正文没有正文预期；要求正文严格证据时应显式选择对应场景，不能排除其他项后宣称整源的所有操作都完成了同一种证据检查。
+默认 verify 保留旧场景的本地通过语义，缺独立预期会如实报告 missing；--require-evidence 对全部所选场景要求完整真实证据与已执行的独立预期核对，缺项为 incomplete，资料或实际核对错误为 failed。严格检查覆盖所选场景，混合合成场景时报告证据不足。
 
 采样登录态与原始敏感材料留在本地，Agent 应先整理脱敏输入；冻结会排除已知凭据响应头，但不能自动发现任意正文内的凭据。浏览器登录后取得正文不证明 App 登录已支持。人工设备验收在已有 Change/Group Verify 中记录实际导入的 HTML/JSON 摘要、App/系统版本、步骤、结果与失败；临时 verify 构建不是实际导入产物。
+
+在仓库根目录运行 `pnpm --silent source check yaoluku --profile` 可核对同书衔接。AliceSW 和要撸小说有完整链路。PO18X 的列表与详情取自不同书籍，FQSK 缺少列表场景，这两组默认链路报告 `incomplete`。
 
 ## 正式真实 fixture 与默认回归
 

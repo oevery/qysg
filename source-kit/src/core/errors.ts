@@ -16,6 +16,13 @@ export class SourceError extends Error {
   }
 }
 
+export function accessMessage({ statusCode, field }: ErrorContext) {
+  if (statusCode === 401 || field === 'session.required')
+    return '需要登录，请在书源中重新登录'
+  if (statusCode === 429)
+    return '请求过于频繁，请稍后再试'
+}
+
 export class EncodingError extends Error {
   constructor() {
     super('unsupported encoding or unrepresentable input')

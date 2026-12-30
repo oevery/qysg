@@ -5,8 +5,11 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { defineSource } from '@oevery/qysg-source-kit'
+import { checkExpectation, loadScenario, replaySource, scenarioEvidence } from '@oevery/qysg-source-kit/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { freezeFixture, importEvidence } from '../../../source-kit/src/node/evidence'
+import { recordOperation } from '../../../source-kit/src/node/samples'
 import { integrationTimeout, runCli as run, runVerify } from '../../../source-kit/tests/node/process'
 import { copyTestProject, exampleRoot, temporaryDirectories } from '../../../source-kit/tests/node/project'
 
@@ -78,6 +81,154 @@ function candidate(project: string, partial = false) {
 }
 
 describe('agent 材料到独立证据 fixture', { timeout: integrationTimeout }, () => {
+  it('零请求帮助可录制并冻结独立预期，严格证据仍缺网络实录', async () => {
+    const project = projects.create()
+    const source = defineSource({
+      id: 'demo',
+      name: '示例',
+      url: 'https://example.com',
+      operations: {
+        getHelp: () => '使用说明',
+      },
+    })
+    const { path } = await recordOperation(source, 'gethelp', [], project)
+    expect(readdirSync(path!)).toEqual(['scenario.json'])
+    const scenarioFile = 'scenario.json'
+    const expectedFile = 'expected.json'
+    const manifest = join(path!, 'sample.json')
+    writeFileSync(join(path!, expectedFile), JSON.stringify({
+      version: 1,
+      sourceId: source.id,
+      operation: 'gethelp',
+      expected: '使用说明',
+      oracle: { method: 'manual', observedAt: '2026-12-30T00:00:00Z' },
+      responseSha256: {},
+    }))
+    const materials = [scenarioFile, expectedFile].map(file => ({
+      file,
+      kind: file === scenarioFile
+        ? 'scenario'
+        : 'expected',
+      provenance: 'synthetic',
+      sha256: hash(readFileSync(join(path!, file))),
+    }))
+    writeFileSync(manifest, JSON.stringify({
+      version: 1,
+      kind: 'import',
+      status: 'candidate',
+      evidence: {
+        version: 1,
+        materials,
+        scenarioFile,
+        expectedFile,
+      },
+    }))
+    const outdir = join(project, 'frozen')
+    const file = freezeFixture(manifest, 'help', { outdir }).path!
+    expect(readdirSync(outdir).sort()).toEqual(['help.expected.json', 'help.scenario.json'])
+    const scenario = loadScenario(file)
+    const evidence = scenarioEvidence(file, scenario)
+    expect(evidence).toMatchObject({
+      provenance: 'synthetic',
+      requests: 'partial',
+      missing: ['requests.recorded'],
+    })
+    const result = await replaySource(source, scenario)
+    expect(result.status).toBe('success')
+    checkExpectation(result.data, evidence.expectation!)
+  })
+
+  it('冻结目录的字段预期后逐项核对，响应摘要与条目顺序分别生效', () => {
+    const project = projects.create()
+    const response = '独立采样'
+    const scenario = {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'chapter',
+      args: ['toc'],
+      provenance: 'recorded',
+      exchanges: [
+        {
+          request: {
+            method: 'get',
+            fingerprint: '1'.repeat(64),
+          },
+          response: {
+            file: 'toc.html',
+            method: 'get',
+            statusCode: 200,
+            headers: {},
+          },
+          capturedAt: '2026-12-30T01:00:00Z',
+          charset: 'UTF-8',
+        },
+      ],
+    }
+    const expected = {
+      version: 1,
+      sourceId: 'demo',
+      operation: 'chapter',
+      expected: {
+        count: 2,
+        items: [
+          { chapterId: 'a' },
+          { chapterId: 'b' },
+        ],
+      },
+      oracle: { method: 'manual', observedAt: '2026-12-30T01:00:00Z' },
+      responseSha256: {
+        'toc.html': hash(response),
+      },
+    }
+    const materials = [
+      ['toc.html', 'response', response],
+      [
+        'scenario.json',
+        'scenario',
+        JSON.stringify(scenario),
+      ],
+      [
+        'expected.json',
+        'expected',
+        JSON.stringify(expected),
+      ],
+    ].map(([file, kind, text]) => {
+      writeFileSync(join(project, file), text)
+      return {
+        file,
+        kind,
+        provenance: 'recorded',
+        sha256: hash(text),
+      }
+    })
+    const manifest = join(project, 'sample.json')
+    writeFileSync(manifest, JSON.stringify({
+      version: 1,
+      kind: 'import',
+      status: 'candidate',
+      evidence: {
+        version: 1,
+        materials,
+        scenarioFile: 'scenario.json',
+        expectedFile: 'expected.json',
+      },
+    }))
+    const file = freezeFixture(manifest, 'toc', {
+      outdir: join(project, 'output'),
+    }).path!
+    const loaded = loadScenario(file)
+    const evidence = scenarioEvidence(file, loaded)
+    expect(evidence.requests).toBe('complete')
+    const rows = [
+      { chapterId: 'a', name: '第一章' },
+      { chapterId: 'b', name: '第二章' },
+    ]
+    checkExpectation(rows, evidence.expectation!)
+    expect(() => checkExpectation(rows.reverse(), evidence.expectation!)).toThrow(expect.objectContaining({ field: 'evidence.chapter.items[0]' }))
+    writeFileSync(join(project, 'output/toc-response-1.html'), '内容变化')
+    expect(() => scenarioEvidence(file, loaded)).toThrow(expect.objectContaining({ field: 'evidence.responses' }))
+  })
+
   it('无源部分材料离线导入保留未知和认证交接，不能冻结成完整场景', () => {
     const project = sandbox()
     const input = candidate(project, true)

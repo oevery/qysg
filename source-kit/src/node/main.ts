@@ -9,9 +9,21 @@ export async function main([command, ...args]: string[]) {
       args,
       options: {
         outdir: { type: 'string' },
+        profile: { type: 'boolean' },
       },
     })
     const output = await buildSources({ outdir: values.outdir })
+    if (values.profile) {
+      console.log(JSON.stringify({
+        version: 1,
+        sources: output.metas.map(({ id }) => ({
+          id,
+          ...output.artifacts.get(id)!.sizes,
+        })),
+        warnings: output.warnings,
+      }))
+      return
+    }
     for (const meta of output.metas) console.log(`✓ ${meta.name} (${meta.id})`)
     for (const warning of output.warnings) console.warn(warning)
     console.log(`Done! ${output.metas.length} source(s) → ${output.outdir}/`)

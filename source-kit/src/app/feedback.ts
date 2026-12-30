@@ -1,5 +1,5 @@
 import type { ErrorContext } from '../types/runtime.ts'
-import { SettingsError, SourceError } from '../core/errors.ts'
+import { accessMessage, SettingsError, SourceError } from '../core/errors.ts'
 
 export const operationMs = 60_000
 const feedbackInterval = 15_000
@@ -7,7 +7,7 @@ const feedbackInterval = 15_000
 function actionableMessage(error: SourceError, action: boolean) {
   if (error instanceof SettingsError)
     return error.feedback
-  const { field, statusCode } = error.context
+  const { field } = error.context
   if (field === 'settings.rollback')
     return '设置状态未确认，请重新打开核对设置'
   if (field === 'refreshExplore')
@@ -18,10 +18,9 @@ function actionableMessage(error: SourceError, action: boolean) {
     return '无法打开内置页面，请更新书源或重试'
   if (field === 'browser.start' || field === 'browser.sheet' || field === 'browser.open')
     return '无法打开网页，请重试'
-  if (statusCode === 401 || field === 'session.required')
-    return '需要登录，请在书源中重新登录'
-  if (statusCode === 429)
-    return '请求过于频繁，请稍后再试'
+  const access = accessMessage(error.context)
+  if (access)
+    return access
   if (action)
     return '操作失败，请重试'
 }

@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { APP_OPERATIONS } from '../app/protocol.ts'
 import { SourceError } from '../core/errors.ts'
-import { isReadOperation } from './operation-input.ts'
+import { isReadOperation, scenarioInputs } from './operation-input.ts'
 import { FIXTURES_DIR } from './paths.ts'
 import { runOperation } from './run.ts'
 
@@ -57,9 +57,17 @@ export function responseHeadersForStorage(headers: Exchange['response']['headers
   return Object.fromEntries(Object.entries(headers).filter(([key]) => !/^(?:set-cookie|cookie|authorization|proxy-authorization)$/i.test(key)))
 }
 
-export function saveRun(result: RunResult, args: unknown[], outputDir: string, provenance: Scenario['provenance'] = 'recorded'): string | undefined {
-  if (!result.exchanges.length)
+export function allowsEmptyExchanges(operation: Operation) {
+  return operation === 'getfinds' || operation === 'gethelp'
+}
+
+function saveRun(result: RunResult, args: unknown[], outputDir: string, options: RunOptions): string | undefined {
+  const local = result.exchanges.length === 0
+  if (local && (result.status === 'failed' || result.requests.length > 0 || !allowsEmptyExchanges(result.operation)))
     return undefined
+  const provenance = local
+    ? 'synthetic'
+    : options.scenario?.provenance ?? (options.transport ? 'synthetic' : 'recorded')
   return saveDirectory(outputDir, result.status === 'failed'
     ? 'candidate'
     : 'recording', (dir) => {
@@ -84,6 +92,7 @@ export function saveRun(result: RunResult, args: unknown[], outputDir: string, p
       sourceId: result.sourceId,
       operation: result.operation,
       args,
+      initialCache: options.scenario?.initialCache,
       provenance,
       status: result.status,
       diagnostic: result.diagnostic,
@@ -117,6 +126,7 @@ export function readScenario(file: string): ScenarioFile {
   const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file)))
   if (data?.version !== 1 || typeof data.sourceId !== 'string' || !/^[a-z0-9]+$/i.test(data.sourceId) || typeof data.operation !== 'string' || !isReadOperation(data.operation) || !Array.isArray(data.args) || !['historical', 'synthetic', 'recorded'].includes(data.provenance) || !Array.isArray(data.exchanges))
     throw new Error('无效或不完整的回放场景')
+  scenarioInputs(data.operation, data.args)
   const cache = data.initialCache
   if (cache !== undefined && (!cache || typeof cache !== 'object' || Array.isArray(cache) || Object.values(cache).some(value => typeof value !== 'string')))
     throw new Error('无效的场景初始缓存')
@@ -185,7 +195,7 @@ export async function recordOperation(source: SourceDefinition, operation: Opera
   try {
     path = options.signal?.aborted
       ? undefined
-      : saveRun(result, args, outputDir, options.scenario?.provenance ?? (options.transport ? 'synthetic' : 'recorded'))
+      : saveRun(result, args, outputDir, options)
   }
   catch {
     result.status = 'failed'

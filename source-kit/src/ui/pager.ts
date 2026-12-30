@@ -1,9 +1,34 @@
+import type { SourceErrorCode } from '../types/runtime.ts'
 import { useCallback, useRef, useState } from 'preact/hooks'
+import { accessMessage, SourceError } from '../core/errors.ts'
 
 export interface ResultPage<T> {
   items: readonly T[]
   hasMore: boolean
   total?: number
+  /** 本次查询的最大页码。第一页或刷新时可设置，后续响应可更新。 */
+  maxPages?: number
+}
+
+export interface PageDiagnostic {
+  page: number
+  code: SourceErrorCode
+  message: string
+}
+
+function failureMessage(error: SourceError) {
+  const access = accessMessage(error.context)
+  if (access)
+    return access
+  switch (error.code) {
+    case 'timeout': return '请求超时'
+    case 'transport': return '网络请求失败'
+    case 'http': return '站点请求失败'
+    case 'parse':
+    case 'response':
+    case 'encoding': return '页面解析失败'
+    default: return '加载失败'
+  }
 }
 
 /** 实例对应一次查询。刷新期间保留原列表，失败时重试同一页。 */
@@ -14,11 +39,17 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
   let hasMore = true
   let pending: Promise<void> | undefined
   let failed = 0
+  let repeated = 0
+  let maxPages: number | undefined
+  let diagnostic: PageDiagnostic | undefined
   function request(next: number) {
     if (pending)
       return pending
     failed = 0
+    diagnostic = undefined
     pending = Promise.resolve().then(() => load(next)).then((result) => {
+      if (result.maxPages !== undefined && (!Number.isSafeInteger(result.maxPages) || result.maxPages < 1))
+        throw new RangeError('maxPages')
       const updated = next === 1
         ? new Map<string, T>()
         : new Map(items)
@@ -27,13 +58,34 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
         if (!updated.has(id))
           updated.set(id, item)
       }
+      // 单页完全重叠仍可能有后续内容。失败重试不计入连续重复次数。
+      repeated = next > 1 && updated.size === items.size
+        ? repeated + 1
+        : 0
       items = updated
+      if (next === 1 || result.maxPages !== undefined)
+        maxPages = result.maxPages
       if (next === 1 || result.total !== undefined)
         total = result.total
       page = next
       hasMore = result.hasMore && result.items.length > 0
-    }).catch(() => {
+      if (hasMore && repeated >= 2) {
+        diagnostic = { page, code: 'pagination', message: '连续两页没有新内容，已停止加载' }
+        hasMore = false
+      }
+      else if (hasMore && maxPages !== undefined && page >= maxPages) {
+        diagnostic = { page, code: 'budget', message: '已达到加载页数上限' }
+        hasMore = false
+      }
+    }).catch((error: unknown) => {
       failed = next
+      diagnostic = error instanceof SourceError
+        ? {
+            page: next,
+            code: error.code,
+            message: failureMessage(error),
+          }
+        : { page: next, code: 'operation', message: '加载失败' }
     }).finally(() => {
       pending = undefined
     })
@@ -44,6 +96,7 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
     get total() { return total },
     get page() { return page },
     get loading() { return !!pending },
+    get diagnostic() { return diagnostic },
     get failed() { return !!failed },
     get hasMore() { return hasMore },
     refresh: () => request(1),
