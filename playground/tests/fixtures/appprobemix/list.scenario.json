@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sourceId": "appprobemix",
+  "operation": "find",
+  "args": ["https://appprobemix.invalid/v1/list", 1],
+  "provenance": "synthetic",
+  "exchanges": []
+}

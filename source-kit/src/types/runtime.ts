@@ -5,6 +5,8 @@ import type { PositionalOperation, SourceMethods } from './source.ts'
 /** 显式调试页面类别；列表包含搜索和发现，不从操作名自动推断。 */
 export type DebugType = 'list' | 'info' | 'chapter' | 'content'
 
+export type SearchType = 'all' | 'novel' | 'audio' | 'comic'
+
 export type SourceErrorCode = 'transport' | 'response' | 'http' | 'parse' | 'operation' | 'encoding' | 'pagination' | 'budget' | 'mismatch' | 'timeout' | 'cancelled' | 'unsupported' | 'io'
 
 export type ContentFailure = 'container-missing' | 'empty' | 'empty-after-filter' | 'notice' | 'page-notice'
@@ -67,6 +69,7 @@ export interface RuntimeServices {
   wait?: <T>(pending: Promise<T>) => Promise<T>
   profile?: RuntimeProfile
   maxPages?: number
+  getSearchType?: () => Promise<SearchType>
   screenWidth?: () => Promise<number | undefined>
   browser?: Partial<Omit<BrowserService, 'startHtml'>> & {
     startHtml?: (options: { title: string, html: string, fullscreen?: FullscreenPage }) => Promise<string>
@@ -173,6 +176,8 @@ export interface SourceContext<PageName extends string = string> {
   /** 按输入顺序分批启动任务并保序返回。默认每批 3 个，失败后停止派发。 */
   parallel: <T, R>(items: readonly T[], run: (item: T, index: number) => R | Promise<R>, options?: { concurrency?: number }) => Promise<R[]>
   maxPages: number
+  /** 未声明 getSearchFilter 的单源搜索可读取原生分类。其他环境或读取失败时返回 all。 */
+  getSearchType: () => Promise<SearchType>
   /** App 屏幕宽度，用于生成正文图片。环境未提供时返回 undefined。 */
   screenWidth: () => Promise<number | undefined>
   /** 已声明的独立页面。 */

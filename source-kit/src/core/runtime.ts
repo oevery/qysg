@@ -41,7 +41,7 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
   const { memory } = state
   const { browser, cache, cookie, profile } = services
   const runner = {
-    async invoke<T>(operation: ErrorContext['operation'], run: (ctx: SourceContext) => T): Promise<Awaited<T>> {
+    async invoke<T>(operation: ErrorContext['operation'], run: (ctx: SourceContext) => T, searchEnv?: string): Promise<Awaited<T>> {
       const context: ErrorContext = { sourceId: source.id, operation }
       const responseContexts = new WeakMap<SessionResponse, ErrorContext>()
       const invokeService = async <T>(field: string, invoke: (() => Promise<T>) | undefined): Promise<T> => {
@@ -287,6 +287,21 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
           return results
         },
         maxPages: services.maxPages ?? 100,
+        async getSearchType() {
+          if (searchEnv !== 'searchone' || source.operations.getSearchFilter || !services.getSearchType)
+            return 'all'
+          try {
+            const type = await service('getSearchType', services.getSearchType)
+            return type === 'novel' || type === 'comic' || type === 'audio'
+              ? type
+              : 'all'
+          }
+          catch (error) {
+            if (error instanceof SourceError && (error.code === 'transport' || error.code === 'unsupported'))
+              return 'all'
+            throw error
+          }
+        },
         screenWidth: () => services.screenWidth
           ? service('screenWidth', services.screenWidth)
           : Promise.resolve(undefined),
@@ -365,13 +380,17 @@ export function createRuntime(source: SourceDefinition, services: RuntimeService
   }
   return {
     async execute<K extends keyof SourceMethods>(operation: K, ...args: Parameters<SourceMethods[K]>): Promise<Awaited<ReturnType<SourceMethods[K]>>> {
+      const input = args[0]
+      const searchEnv = operation === 'search' && input && 'env' in input
+        ? input.env
+        : undefined
       return runner.invoke(operation, (ctx) => {
         // 仅在动态分派处收窄：operation、参数和返回值由同一个 K 约束。
         const method = source.operations[operation] as ((ctx: SourceContext, ...args: Parameters<SourceMethods[K]>) => ReturnType<SourceMethods[K]>) | undefined
         if (!method)
           throw new SourceError('operation', { sourceId: source.id, operation })
         return method(ctx, ...args)
-      })
+      }, searchEnv)
     },
     async action(name: string, input: string) {
       const actions = source.actions

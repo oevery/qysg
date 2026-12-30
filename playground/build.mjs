@@ -34,10 +34,12 @@ try {
   ], { stdio: 'inherit' })
   const ui = bundle('uiprobe', 'https://ui-v5.invalid')
   const app = bundle('appprobe3', 'https://appprobe3.invalid')
+  const mix = bundle('appprobemix', 'https://appprobemix.invalid')
   const preview = renderWorkbench(readFileSync(join(project, 'preview.html'), 'utf8'))
   mkdirSync(out, { recursive: true })
   writeFileSync(join(out, 'qysg-ui-v5.json'), ui.json)
   writeFileSync(join(out, 'appprobe3.json'), app.json)
+  writeFileSync(join(out, 'appprobemix.json'), mix.json)
   writeFileSync(join(out, 'preview.html'), preview.replace('<!-- source -->', () => ui.script))
   process.stdout.write(`${out}\n`)
 }

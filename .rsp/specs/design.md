@@ -18,6 +18,7 @@
 | 范围 | 当前边界 |
 | --- | --- |
 | 作者操作 | `search`、`getBook`、`getChapters`、`getContent`、`getDiscoveryEntries`、`browse`、`getHelp`、`getLogin`、`login` 及下列可选回调。App 保留默认帮助，并提供返回 false 的默认 `callbackjs`，交由原生处理事件 |
+| 搜索分类 | 未声明 `getSearchFilter` 的 `searchone` 搜索中，`ctx.getSearchType()` 按需调用无参 `getsearch`。其他环境、未知值或桥接失败返回 `'all'` |
 | 筛选 | `getSearchFilter` → `filter`，`getDiscoveryFilter({ url })` → `findfilter(url)`。返回 URL、Base64 HTML 的 data URL 或空串 |
 | 原生回调 | `shouldAllowNavigation({ url })` → `shouldOverrideUrlLoading`，返回原生布尔值，失败返回 `false`。`decryptImage({ url, imageBase64 })` → `imagedecrypt`，将 `Uint8Array` 转为数值数组，失败返回空数组 |
 | 数据模型 | `Find.kind` 支持 `group`、`list`、`script`、`webview`、`select`、`input`、`button`。标题行使用空 URL，列表与脚本为 type 0，网页为 1，设置与按钮为 2–4。`LoginField` 支持 `button`、`text`、`password`。`Book` 支持 `downloadUrls`，`type` 为字符串，文档包含视频 `'4'` |

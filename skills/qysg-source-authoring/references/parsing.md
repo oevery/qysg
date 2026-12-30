@@ -11,6 +11,8 @@
 
 ## 搜索与发现列表
 
+混合源可在 `search` 中用 `await ctx.getSearchType()` 选择请求接口。公开类型 `SearchType` 包括 `'all'`（全部）、`'novel'`（小说）、`'audio'`（听书）和 `'comic'`（漫画）。仅 `env === 'searchone'` 且未声明 `getSearchFilter` 时读取 App 分类。其他场景、原生不可用或分类未知时返回 `'all'`。离线测试可用 `runSource(source, 'search', { keyword, page: 1, env: 'searchone' }, { searchType: 'comic' })` 模拟选择。
+
 下面的例子假设搜索页用 `#results` 包含作品条目，`.title` 是详情链接。把选择器和参数改成已观察到的站点规则。
 
 ```ts

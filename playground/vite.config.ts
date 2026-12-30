@@ -1,9 +1,11 @@
+import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { defineConfig } from 'vite'
+import { cards } from './src/appprobemix/cards.ts'
 import { renderWorkbench } from './template.mjs'
 import 'tsx/esm'
 
@@ -72,6 +74,15 @@ export default defineConfig({
       name: 'qysg:offline',
       transformIndexHtml: renderWorkbench,
       configureServer(server) {
+        server.middlewares.use('/mix', (req, res) => {
+          const match = req.url?.match(/^\/D\/[12]\/([123])\.png$/)
+          if (!match)
+            return res.writeHead(404).end()
+          if (req.headers.referer !== 'https://appprobemix.invalid/')
+            return res.writeHead(403).end()
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
+          res.end(Buffer.from(cards[Number(match[1]) - 1], 'base64'))
+        })
         server.middlewares.use('/preview', async (req, res) => {
           res.setHeader('Cache-Control', 'no-store')
           try {

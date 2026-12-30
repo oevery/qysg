@@ -1,4 +1,4 @@
-import type { HttpTransport, RuntimeServices, SourceDefinition, TransportOptions, TransportResponse, WebViewOptions } from '../types/index.ts'
+import type { HttpTransport, RuntimeServices, SearchType, SourceDefinition, TransportOptions, TransportResponse, WebViewOptions } from '../types/index.ts'
 import type { ReplayMismatch, RuntimeProfile } from '../types/runtime.ts'
 import type { PositionalOperation } from '../types/source.ts'
 import type { ReadOperation } from './operation-input.ts'
@@ -44,6 +44,8 @@ export interface RunOptions {
   details?: boolean
   profile?: boolean
   scenario?: Scenario
+  /** 模拟单源搜索页选中的分类。 */
+  searchType?: SearchType
   renderPage?: RuntimeServices['renderPage']
   transport?: HttpTransport
   /** 仅用于非回放执行。场景按 initialCache 创建独立缓存。 */
@@ -343,6 +345,7 @@ export async function runOperation(source: SourceDefinition, operation: Operatio
     const services: RuntimeServices = {
       document: dom.document as unknown as Document,
       maxPages: budget.maxPages,
+      getSearchType: async () => options.searchType ?? 'all',
       renderPage: options.renderPage,
       check,
       wait: pending => Promise.race([pending, stopped]),

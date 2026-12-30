@@ -9,11 +9,95 @@ import { AppBrowser, BridgeError } from '../../src/app/native'
 import { startPage } from '../../src/app/page'
 import { createRuntime } from '../../src/core/runtime'
 import { defineSource } from '../../src/core/source-definition'
-import { EncodingError } from '../../src/index'
+import { createBook, EncodingError, SourceError } from '../../src/index'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+const searchSource = defineSource({
+  id: 'searchtype',
+  name: '分类',
+  url: 'https://example.org',
+  operations: {
+    async search(ctx, { page }) {
+      if (page !== 1)
+        return []
+      return [
+        createBook({ name: await ctx.getSearchType(), bookUrl: 'https://example.org/book' }),
+      ]
+    },
+  },
+})
+
+it('单源搜索按需读取原生分类，换源和自定义筛选跳过桥接', async () => {
+  const callHandler = vi.fn()
+  const app = {
+    flutter_inappwebview: { callHandler },
+    search: vi.fn(),
+  }
+  vi.stubGlobal('window', app)
+  async function selected(env?: string) {
+    const books = JSON.parse(await app.search('书', 1, env))
+    return books[0].name
+  }
+  installApp(searchSource)
+  for (const [value, expected] of [
+    [0, 'novel'],
+    [1, 'audio'],
+    [2, 'comic'],
+    ['2', 'comic'],
+    [-1, 'all'],
+    [null, 'all'],
+    [4, 'all'],
+  ]) {
+    callHandler.mockClear().mockResolvedValueOnce(value)
+    expect(await selected('searchone')).toBe(expected)
+    expect(callHandler).toHaveBeenCalledExactlyOnceWith('getsearch')
+  }
+  callHandler.mockRejectedValueOnce(new Error('unsupported'))
+  expect(await selected('searchone')).toBe('all')
+
+  callHandler.mockClear()
+  expect(await selected('change')).toBe('all')
+  expect(await selected()).toBe('all')
+  await app.search('书', 2, 'searchone')
+  expect(callHandler).not.toHaveBeenCalled()
+
+  installApp({
+    ...searchSource,
+    operations: {
+      ...searchSource.operations,
+      getSearchFilter: () => 'https://example.org/filter',
+    },
+  })
+  callHandler.mockClear()
+  expect(await selected('searchone')).toBe('all')
+  expect(callHandler).not.toHaveBeenCalled()
+})
+
+it('注入的搜索分类服务失败或返回未知值时回退全部，运行时终止仍生效', async () => {
+  const getSearchType = vi.fn()
+  const runtime = createRuntime(searchSource, {
+    getSearchType,
+    transport: {
+      request: vi.fn(),
+    },
+  })
+  const search = () => runtime.execute('search', { keyword: '猫', page: 1, env: 'searchone' })
+  getSearchType.mockRejectedValueOnce(new Error('unavailable'))
+  await expect(search()).resolves.toMatchObject([
+    { name: 'all' },
+  ])
+  getSearchType.mockResolvedValueOnce('unknown')
+  await expect(search()).resolves.toMatchObject([
+    { name: 'all' },
+  ])
+  for (const code of ['timeout', 'cancelled', 'budget'] as const) {
+    getSearchType.mockRejectedValueOnce(new SourceError(code, { sourceId: searchSource.id, operation: 'search' }))
+    await expect(search()).rejects.toMatchObject({ code })
+  }
 })
 
 it('全屏超时后按需判断占用，退出前的点击不补开，过期后新点击恢复', async () => {

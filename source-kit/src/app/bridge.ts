@@ -1,4 +1,4 @@
-import type { TransportOptions, TransportResponse } from '../types/index.ts'
+import type { SearchType, TransportOptions, TransportResponse } from '../types/index.ts'
 import type { AppCall } from './feedback.ts'
 import type { NativeDebugType } from './protocol.ts'
 import { percentEncode, percentEncodeGBK } from '../core/encoding.ts'
@@ -117,6 +117,17 @@ export class FlutterJSBridge {
         ? error.diagnostic()
         : { code: 'unknown' })
     }
+  }
+
+  async getSearchType(): Promise<SearchType> {
+    const value = await callNative('getsearch')
+    if (value === 0 || value === '0')
+      return 'novel'
+    if (value === 1 || value === '1')
+      return 'audio'
+    if (value === 2 || value === '2')
+      return 'comic'
+    return 'all'
   }
 
   private widthRequest?: { until: number, pending: Promise<unknown> }

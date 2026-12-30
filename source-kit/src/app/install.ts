@@ -78,6 +78,7 @@ export function installApp(source: SourceDefinition, cookieJar = source.cookieJa
       wait: pending => call.wait(pending),
       pendingRequests: call.pendingRequests,
       transport,
+      getSearchType: () => bridge.getSearchType(),
       screenWidth: () => bridge.screenWidth(),
       sessionRequest: (method, url, session, options) => browser.sessionRequest(session.origin ?? source.url, method, url, session, options, transport, () => call.check()),
       browser: {

@@ -25,7 +25,19 @@
 
 选择「轻悦 UI 探测 V5」的「组件预览」，在「基础控件」试用原生搜索，在「内容展示」检查长书名、缺失字段和阅读进度，在「交互反馈」检查加载、重试、操作菜单和提示。进入「评论社区」查看五星书评、图片预览、长评和单层回复，切换「章评」验证全文折叠。顶部可调预览最大宽度和模拟主题，选「页面主题」恢复主源设置。工作台和离线预览共用 [UI 变量](../../source-kit/src/ui/styles/tokens.css)。
 
-`pnpm build:probe` 在 `playground/dist/` 生成 UI 离线预览 `preview.html` 和两个可单独导入轻悦的 JSON。组件和布局用 [UI 探测 V5](../../playground/src/uiprobe.ts) 的 `qysg-ui-v5.json`，原生入口、桥接和超时用 [能力探测 V3](../../playground/src/appprobe3/index.ts) 的 `appprobe3.json`。运行 `pnpm test:browser` 可用本机 Chrome 回归预览和工作台。
+`pnpm build:probe` 在 `playground/dist/` 生成 UI 离线预览 `preview.html` 和三个可单独导入轻悦的 JSON。运行 `pnpm test:browser` 可用本机 Chrome 回归预览和工作台。
+
+| 探针 | 导入文件 | 验证内容 |
+| --- | --- | --- |
+| [UI 探测 V5](../../playground/src/uiprobe.ts) | `qysg-ui-v5.json` | 组件和布局 |
+| [能力探测 V3](../../playground/src/appprobe3/index.ts) | `appprobe3.json` | 原生入口、桥接和超时 |
+| [混合探测 V1](../../playground/src/appprobemix/index.ts) | `appprobemix.json` | 搜索分类、阅读器切换和漫画图片请求头 |
+
+## 混合探测 V1
+
+导入轻悦后，在单书源搜索中输入「混合」。选择「小说」应显示 A 纯文字小说和 B 图文小说，选择「漫画」应显示 C 离线漫画和 D 请求头漫画，选择「听书」应为空，切回「全部」应恢复四本样书。
+
+A–C 可离线阅读。测试 D 时，在仓库根目录运行 `pnpm dev --host 127.0.0.1 --port 5173 --strictPort`，确保轻悦能访问 `127.0.0.1:5173`。图片服务校验 `Referer`，第一话页码应为 1、2、3，第二话应为 3、2、1。
 
 ## 能力探测 V3
 
