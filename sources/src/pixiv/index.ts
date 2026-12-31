@@ -2,6 +2,7 @@ import { defineSource } from '@oevery/qysg-source-kit'
 import { discoveryPage } from '../shared/discovery.ts'
 import { isLoggedIn, origin, siteFailure } from './api.ts'
 import { channels, detail, isAuthor, search } from './books.ts'
+import { isCommentTarget } from './comments.ts'
 import { chapters, content } from './reader.ts'
 
 export default defineSource({
@@ -10,8 +11,13 @@ export default defineSource({
   url: origin,
   enabledLogin: true,
   cookieJar: true,
-  pages: { discover: './pages/discover.tsx' },
+  pages: { discover: './pages/discover.tsx', comments: './pages/comments.tsx' },
   actions: {
+    async comments(ctx, input) {
+      const target: unknown = JSON.parse(input)
+      ctx.require(isCommentTarget(target), 'comments.input')
+      await ctx.page.sheet('comments', { url: origin, title: '作品评论', input: target })
+    },
     async discover(ctx, tab) {
       await ctx.page.open('discover', {
         title: 'Pixiv',

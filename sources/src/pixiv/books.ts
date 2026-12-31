@@ -1,6 +1,8 @@
+import type { SourceContext } from '@oevery/qysg-source-kit'
 import type { Context } from './api.ts'
 import { action, bookIntro, createBook } from '@oevery/qysg-source-kit'
 import { api, image, origin } from './api.ts'
+import { introComments } from './comments.ts'
 
 export const novel = (id: string) => `${origin}/novel/show.php?id=${id}`
 export const artwork = (id: string) => `${origin}/artworks/${id}`
@@ -23,8 +25,11 @@ export function route(url: string) {
 
 export interface Work {
   id: string
+  userId: string
   title: string
   userName: string
+  commentOff?: number
+  commentCount?: number
   description?: string
   caption?: string
   url?: string
@@ -34,7 +39,6 @@ export interface Work {
   seriesId?: string
   seriesTitle?: string
   seriesNavData?: { seriesId: string, title: string }
-  userId: string
   illustType?: number
   pageCount?: number
   language?: string
@@ -98,6 +102,7 @@ async function detailWork(ctx: Context, url: string) {
     return {
       item: { ...item!, userName: author?.name ?? '' },
       comic,
+      series,
     }
   }
   const resource = comic
@@ -105,11 +110,11 @@ async function detailWork(ctx: Context, url: string) {
     : series ? 'novel/series' : 'novel'
   const item = await api<Work>(ctx, `${resource}/${id}`)
   ctx.require(String(item.id) === id, 'work.id')
-  return { item, comic }
+  return { item, comic, series }
 }
 
-export async function detail(ctx: Context, url: string) {
-  const { item, comic } = await detailWork(ctx, url)
+export async function detail(ctx: SourceContext, url: string) {
+  const { item, comic, series } = await detailWork(ctx, url)
   const channel = comic
     ? item.illustType === 0
       ? 'illust'
@@ -121,15 +126,28 @@ export async function detail(ctx: Context, url: string) {
     result.intro = `所属系列：${item.seriesNavData!.title}（目录含全系列）\n${result.intro}`
   }
   const author = { id: item.userId, channel }
+  const actions = []
   if (isAuthor(author)) {
+    actions.push({
+      label: item.userName || '作者作品',
+      action: action('author', JSON.stringify(author)),
+    })
+  }
+  const comments = series
+    ? undefined
+    : await introComments(ctx, comic ? 'illust' : 'novel', item)
+  if (comments) {
+    actions.push({
+      label: result.tocUrl === url
+        ? '评论'
+        : '本话评论',
+      ...comments,
+    })
+  }
+  if (actions.length) {
     result.intro = bookIntro({
       summary: String(result.intro),
-      actions: [
-        {
-          label: item.userName || '作者作品',
-          action: action('author', JSON.stringify(author)),
-        },
-      ],
+      actions,
     })
   }
   return result

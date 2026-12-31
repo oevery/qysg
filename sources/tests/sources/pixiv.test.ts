@@ -4,9 +4,9 @@ import type { HttpTransport } from '@oevery/qysg-source-kit/testing'
 import type { Channel } from '../../src/pixiv/books.ts'
 import type { Board } from '../../src/pixiv/discovery.ts'
 import { fileURLToPath } from 'node:url'
-import { SourceError } from '@oevery/qysg-source-kit'
-import { loadScenario, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
-import { expect, it } from 'vitest'
+import { contentImage, SourceError } from '@oevery/qysg-source-kit'
+import { createRuntime, loadScenario, replaySource, runSource } from '@oevery/qysg-source-kit/testing'
+import { expect, it, vi } from 'vitest'
 import source from '../../src/pixiv'
 import { loadFeed } from '../../src/pixiv/discovery.ts'
 
@@ -21,7 +21,7 @@ function transport(responses: Record<string, unknown>): HttpTransport {
         throw new Error(path)
       const response = responses[path]
       const body = typeof response === 'function'
-        ? response(searchParams)
+        ? await response(searchParams)
         : response
       return {
         method,
@@ -296,11 +296,108 @@ it('漫画周榜和插画发现分流，跳过遮蔽项并保留原始排名和�
   expect(art.data?.map(book => book.bookUrl)).toEqual([10, 13, 14, 15].map(id => `${base}/artworks/${id}`))
 })
 
+const comicPages = [
+  {
+    urls: { regular: cover },
+  },
+]
+const originalImage = contentImage({
+  url: cover,
+  headers: { Referer: `${base}/` },
+})
+const chapterId = `${base}/artworks/2`
+
+it('阅读已打开的禁评漫画复用详情，只返回原图', async () => {
+  const detail = vi.fn(() => ({
+    id: '2',
+    userId: '4',
+    title: '漫画',
+    illustType: 1,
+    commentOff: 1,
+  }))
+  const runtime = createRuntime(source, {
+    transport: transport({
+      '/ajax/illust/2': detail,
+      '/ajax/illust/2/pages': comicPages,
+    }),
+  })
+  const book = await runtime.execute('getBook', { bookUrl: chapterId })
+  expect(typeof book.intro === 'object' && book.intro.html.match(/@onclick:/g)).toHaveLength(1)
+  expect(await runtime.execute('getContent', { chapterId })).toBe(originalImage)
+  expect(detail).toHaveBeenCalledTimes(1)
+})
+
+it('漫画补查挂起仍交付原图，屏宽无响应仍交付小说和章评', async () => {
+  vi.useFakeTimers()
+  try {
+    const pending = () => new Promise<never>(() => {})
+    const runtime = createRuntime(source, {
+      transport: transport({
+        '/ajax/illust/2': pending,
+        '/ajax/illust/2/pages': comicPages,
+        '/ajax/novel/7': {
+          id: '7',
+          userId: '4',
+          content: '正文',
+          commentOff: 0,
+        },
+      }),
+      screenWidth: pending,
+    })
+    const comic = runtime.execute('getContent', { chapterId })
+    const novel = runtime.execute('getContent', { chapterId: `${base}/novel/show.php?id=7` })
+    await vi.runAllTimersAsync()
+    expect(await comic).toBe(originalImage)
+    expect(await novel).toMatch(/^正文[\s\S]+"js":/)
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
+it('小说系列保留作者入口，禁评章节只输出正文', async () => {
+  const runtime = createRuntime(source, {
+    transport: transport({
+      '/ajax/novel/series/9': {
+        id: '9',
+        title: '系列',
+        userId: '4',
+        userName: '作者',
+        commentOff: 0,
+      },
+      '/ajax/novel/7': {
+        id: '7',
+        userId: '4',
+        content: '正文',
+        commentOff: 1,
+        commentCount: 5,
+      },
+    }),
+  })
+  const book = await runtime.execute('getBook', { bookUrl: `${base}/novel/series/9` })
+  expect(typeof book.intro === 'object' && book.intro.html.match(/@onclick:/g)).toHaveLength(1)
+  expect(await runtime.execute('getContent', { chapterId: `${base}/novel/show.php?id=7` })).toBe('正文')
+})
+
+it('漫画补查仅降级站点错误，保留运行时终止语义', async () => {
+  const read = (detail: unknown) => runSource(source, 'getContent', { chapterId }, {
+    transport: transport({ '/ajax/illust/2': detail, '/ajax/illust/2/pages': comicPages }),
+  })
+  expect((await read('异常响应')).data).toBe(originalImage)
+  for (const code of ['cancelled', 'budget', 'timeout'] as const) {
+    const result = await read(() => {
+      throw new SourceError(code, { sourceId: 'pixiv', operation: 'getContent' })
+    })
+    expect(result.diagnostic?.code).toBe(code)
+  }
+})
+
 it('分页图片保留接口顺序、扩展名和 Referer，小说插图独立成段', async () => {
   const pages = ['a.png', 'b.jpg'].map(name => ({
     urls: { regular: `https://i.pximg.net/${name}` },
   }))
   const http = transport({
+    '/ajax/illust/7': null,
     '/ajax/illust/7/pages': pages,
     '/ajax/novel/8': {
       id: '8',

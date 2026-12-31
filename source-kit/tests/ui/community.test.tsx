@@ -201,6 +201,24 @@ it('静态回复展示内嵌文本，动态回复按父评论加载', async () =
   expect(load).toHaveBeenCalledTimes(2)
 })
 
+it('纯图评论加载失败后可重试原图', () => {
+  const url = 'https://example.org/stamp.jpg'
+  const comment = {
+    id: '1',
+    author: '读者',
+    content: '',
+    images: [url],
+  }
+  render(<CommunityPage comments={[comment]} />, document.body)
+  const photo = () => document.querySelector<HTMLImageElement>('img[alt="评论图片"]')
+  act(() => {
+    photo()!.dispatchEvent(new Event('error'))
+  })
+  const retry = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('重试'))
+  act(() => retry!.click())
+  expect(photo()?.src).toBe(url)
+})
+
 it('长评按实际高度展开，再次收起保留原文', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(144)
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(240)

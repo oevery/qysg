@@ -1,9 +1,10 @@
 import type { SourceContext } from '@oevery/qysg-source-kit'
 import type { Context } from './api.ts'
-import type { MangaSeries } from './books.ts'
+import type { MangaSeries, Work } from './books.ts'
 import { contentImage, createChapter, readTextContent } from '@oevery/qysg-source-kit'
 import { api, image, siteFailure } from './api.ts'
 import { artwork, novel, route, seriesPage } from './books.ts'
+import { commentFooter, mangaFooter } from './comments.ts'
 
 interface Episode {
   id: string
@@ -84,16 +85,21 @@ async function pictures(ctx: Context, id: string) {
   })
 }
 
-interface TextWork extends Episode {
+interface TextWork extends Work {
   content: string
   textEmbeddedImages?: Record<string, Picture>
 }
 
-export async function content(ctx: Context, chapterId: string) {
+export async function content(ctx: SourceContext, chapterId: string) {
   const { id, comic, series } = route(chapterId)
   ctx.require(!series, 'chapter.id')
-  if (comic)
-    return (await pictures(ctx, id)).join('')
+  if (comic) {
+    const [pages, footer] = await Promise.all([
+      pictures(ctx, id),
+      mangaFooter(ctx, id),
+    ])
+    return pages.join('') + footer
+  }
 
   const work = await api<TextWork>(ctx, `novel/${id}`)
   ctx.require(String(work.id) === id && typeof work.content === 'string', 'novel.content')
@@ -112,7 +118,7 @@ export async function content(ctx: Context, chapterId: string) {
         : [],
     ] as const
   }))
-  return text.replace(/\[(uploadedimage|pixivimage):(\d+)(?:-(\d+))?\]/g, (marker, kind, key, page) => {
+  const body = text.replace(/\[(uploadedimage|pixivimage):(\d+)(?:-(\d+))?\]/g, (marker, kind, key, page) => {
     if (kind === 'pixivimage') {
       const picture = linked.get(key)?.[Number(page || 1) - 1]
       return picture
@@ -125,4 +131,8 @@ export async function content(ctx: Context, chapterId: string) {
       ? `\r\n${contentImage(ref)}\r\n`
       : marker
   })
+  const footer = await commentFooter(ctx, 'novel', work)
+  return body && footer
+    ? `${body}\r\n${footer}`
+    : body
 }

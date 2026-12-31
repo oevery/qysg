@@ -226,24 +226,8 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(await page.scope.callbackjs('saveRead', '{}')).toBe(false)
   })
 
-  it.each([
-    ['novel/show.php?id=8', 'novel', undefined],
-    ['artworks/8', 'manga', 1],
-    ['artworks/8', 'illust', 0],
-  ] as const)('pixiv 的 %s 简介在新实例按 UID 打开作者的 %s 频道', async (path, channel, illustType) => {
+  async function expectPixivAuthor(script: string, channel: string) {
     const fresh = loadPage('pixiv')
-    const body = {
-      id: '8',
-      title: '猫',
-      userId: '42',
-      userName: '作者',
-      description: '原有简介',
-      illustType,
-    }
-    const page = loadPage('pixiv', () => response(JSON.stringify({ error: false, body })))
-    const { intro } = JSON.parse(await page.scope.info(`https://www.pixiv.net/${path}`))
-    expect(intro).toContain('原有简介')
-    const script = intro.match(/@onclick:([^<]+)<\/button>/)[1]
     await runInContext(script, fresh.context)
     const call = fresh.callHandler.mock.calls.findLast(([name]) => name === 'startBrowser')!
     const doc = fresh.scope.document.implementation.createHTMLDocument('')
@@ -253,6 +237,64 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(JSON.parse(root.dataset.input)).toEqual({
       author: { id: '42', channel },
     })
+  }
+
+  async function expectPixivComments(script: string, kind: string, id: string) {
+    const fresh = loadPage('pixiv')
+    await runInContext(script, fresh.context)
+    const [, origin, html] = fresh.callHandler.mock.calls.find(([name]) => name === 'startBrowserDpwithHtml')!
+    expect(origin).toBe('https://www.pixiv.net')
+    const doc = fresh.scope.document.implementation.createHTMLDocument('')
+    doc.documentElement.innerHTML = String(html)
+    const root = doc.getElementById('qysg-page')
+    expect(root.dataset.page).toBe('comments')
+    expect(JSON.parse(root.dataset.input)).toMatchObject({ kind, id, author: '42' })
+  }
+
+  it.each([
+    ['novel', 'novel/show.php?id=', undefined],
+    ['manga', 'artworks/', 1],
+    ['illust', 'artworks/', 0],
+  ] as const)('pixiv %s 的作者和评论动作在新实例打开对应频道和投稿', async (channel, path, illustType) => {
+    const page = loadPage('pixiv', (_, url) => {
+      const { pathname } = new URL(String(url))
+      const body = pathname.endsWith('/pages')
+        ? [
+            {
+              urls: { regular: 'https://i.pximg.net/a.jpg' },
+            },
+          ]
+        : {
+            id: pathname.split('/').at(-1),
+            title: '猫',
+            userId: '42',
+            userName: '作者',
+            description: '原有简介',
+            commentOff: 0,
+            illustType,
+            content: '正文',
+          }
+      return response(JSON.stringify({ error: false, body }))
+    })
+    const prefix = `https://www.pixiv.net/${path}`
+    const { intro } = JSON.parse(await page.scope.info(`${prefix}7`))
+    expect(intro).toContain('原有简介')
+    await expectPixivAuthor(intro.match(/作者[^<]*@onclick:([^<]+)/)[1], channel)
+    const kind = channel === 'novel'
+      ? 'novel'
+      : 'illust'
+    await expectPixivComments(intro.match(/评论[^<]*@onclick:([^<]+)/)[1], kind, '7')
+    const content: string = await page.scope.content(`${prefix}8`)
+    expect(content).toContain(channel === 'novel'
+      ? '正文'
+      : 'https://i.pximg.net/a.jpg')
+    const actions = Array.from(content.matchAll(/<img [^>]*?,(\{[^>]+\})"/g), match => JSON.parse(match[1]).js).filter(Boolean)
+    if (illustType === 0) {
+      expect(actions).toHaveLength(0)
+      return
+    }
+    expect(actions).toHaveLength(1)
+    await expectPixivComments(actions[0], kind, '8')
   })
 
   it('pixiv 使用原生 CookieJar，网页登录后重新检查当前会话', async () => {

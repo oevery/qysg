@@ -1,5 +1,6 @@
 import { mount } from '@oevery/qysg-source-kit/ui'
 import { afterEach, expect, it, vi } from 'vitest'
+import Comments from '../../src/pixiv/pages/comments.tsx'
 import Discover from '../../src/pixiv/pages/discover.tsx'
 
 afterEach(() => {
@@ -64,6 +65,66 @@ async function click(label: string) {
   })
   target.click()
 }
+
+it('作品评论按偏移翻页，展开时按评论 ID 加载作者的贴图回复', async () => {
+  const root = document.createElement('main')
+  root.id = 'qysg-page'
+  root.dataset.page = 'comments'
+  root.dataset.sheet = ''
+  root.dataset.input = JSON.stringify({ kind: 'novel', id: '17', author: '5' })
+  document.body.append(root)
+  const replies = vi.fn()
+  function page(comment: object, hasNext = false) {
+    return Response.json({
+      error: false,
+      body: {
+        comments: [comment],
+        hasNext,
+      },
+    })
+  }
+  vi.stubGlobal('fetch', async (url: string) => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname === '/ajax/novels/comments/replies') {
+      replies(searchParams.get('comment_id'), searchParams.get('page'))
+      return page({
+        id: '8',
+        userId: '5',
+        userName: '画师',
+        stampId: '303',
+        replyToUserName: '猫',
+      })
+    }
+    if (pathname === '/ajax/novels/comments/roots' && searchParams.get('novel_id') === '17') {
+      const offset = searchParams.get('offset')
+      if (offset === '0') {
+        return page({
+          id: '7',
+          userName: '猫',
+          comment: '第一条',
+          hasReplies: true,
+        }, true)
+      }
+      if (Number(offset) > 0 && offset === searchParams.get('limit'))
+        return page({ id: '9', userName: '读者', comment: '第二页' })
+    }
+    throw new Error(url)
+  })
+  vi.stubGlobal('flutter_inappwebview', {
+    callHandler: async () => null,
+  })
+  await mount({ comments: Comments }, { id: 'pixiv', name: 'Pixiv', url: 'https://www.pixiv.net' }, 'test')
+  await vi.waitFor(() => expect(root.textContent).toContain('第一条'))
+  expect(replies).not.toHaveBeenCalled()
+  await click('展开回复')
+  await vi.waitFor(() => expect(root.textContent).toContain('回复 @猫'))
+  expect(root.textContent).toContain('作者')
+  expect(root.querySelector<HTMLImageElement>('img[alt="评论图片"]')?.src).toContain('/303_s.jpg')
+  expect(replies).toHaveBeenCalledWith('7', '1')
+  await click('加载更多')
+  await vi.waitFor(() => expect(root.textContent).toContain('第二页'))
+  expect(root.textContent).toContain('第一条')
+})
 
 it('作者刷新第二步失败保留旧索引和所有已加载作品，重试成功再替换', async () => {
   let refresh = false

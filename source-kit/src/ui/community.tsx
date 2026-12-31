@@ -18,6 +18,8 @@ export interface CommentItem {
   rating?: RatingValue
   /** 动态评论可按总数加载缺少的回复。静态评论只展示 replies 中已有的内容。 */
   replyCount?: number
+  /** 仅知道有回复时，按需加载并隐藏未知的条数。 */
+  hasReplies?: boolean
   replies?: CommentItem[]
 }
 
@@ -99,6 +101,13 @@ function Photos({ images }: { images: string[] }) {
   const [preview, setPreview] = useState('')
   const [failed, setFailed] = useState<string[]>([])
   const photos = images.map(photoUrl).filter((url): url is string => !!url && !failed.includes(url))
+  if (!photos.length && failed.length) {
+    return (
+      <button type="button" class="qysg-link" onClick={() => setFailed([])}>
+        图片加载失败，点击重试
+      </button>
+    )
+  }
   if (!photos.length)
     return null
   return (
@@ -131,17 +140,12 @@ function revealComment(element: HTMLElement) {
     element.scrollIntoView({ block: 'start' })
 }
 
-function Toggle({ expanded, onToggle, count, paired }: {
+function Toggle({ expanded, onToggle, label, paired }: {
   expanded?: boolean
   onToggle: (value: boolean) => void
   paired?: boolean
-  count?: number
+  label: string
 }) {
-  const label = count
-    ? expanded
-      ? '收起回复'
-      : `展开 ${count} 条回复`
-    : expanded ? '收起全文' : '展开全文'
   return (
     <button
       type="button"
@@ -178,7 +182,7 @@ function CommentText({ content, images, paired }: Pick<CommentItem, 'content' | 
     <>
       {content && <p ref={body} class={expanded ? undefined : styles.clamped}>{content}</p>}
       {!!images?.length && <Photos images={images} />}
-      {content && overflow && <Toggle expanded={expanded} onToggle={setExpanded} paired={paired} />}
+      {content && overflow && <Toggle label={expanded ? '收起全文' : '展开全文'} expanded={expanded} onToggle={setExpanded} paired={paired} />}
     </>
   )
 }
@@ -197,6 +201,11 @@ function Comment({ item, load, sort }: Partial<Pick<Props, 'load'>> & { item: Co
   const count = load
     ? Math.max(item.replyCount ?? 0, included)
     : included
+  const unknownCount = !!load && !!item.hasReplies && item.replyCount == null
+  const hasReplies = count > 0 || unknownCount
+  const expandLabel = unknownCount
+    ? '展开回复'
+    : `展开 ${count} 条回复`
   return (
     <article ref={card} class={styles.comment}>
       <header>
@@ -218,15 +227,15 @@ function Comment({ item, load, sort }: Partial<Pick<Props, 'load'>> & { item: Co
       </header>
       <div class={styles.body}>
         {item.rating && <Rating {...item.rating} />}
-        <CommentText content={item.content} images={item.images} paired={count > 0 && !showReplies} />
+        <CommentText content={item.content} images={item.images} paired={hasReplies && !showReplies} />
         {showReplies !== undefined && (
           <div class={styles.thread} hidden={!showReplies}>
-            {load && count > included
+            {load && (unknownCount || count > included)
               ? <Comments sort={sort} load={load} parent={item.id} initial={item.replies} />
               : item.replies?.map(reply => <Comment key={reply.id} item={reply} load={load} sort={sort} />)}
           </div>
         )}
-        {count > 0 && <Toggle expanded={showReplies} onToggle={setShowReplies} count={count} />}
+        {hasReplies && <Toggle label={showReplies ? '收起回复' : expandLabel} expanded={showReplies} onToggle={setShowReplies} />}
       </div>
     </article>
   )
