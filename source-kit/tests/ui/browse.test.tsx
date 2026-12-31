@@ -1,5 +1,5 @@
 import { createBook, SourceError } from '@oevery/qysg-source-kit'
-import { BookCard, BrowsePage, createPager, ListItem, PagedList, PageHeader, SourceProvider } from '@oevery/qysg-source-kit/ui'
+import { BookCard, BrowsePage, createPager, ListItem, PagedList, PageHeader, SourceImage, SourceProvider } from '@oevery/qysg-source-kit/ui'
 import { render } from 'preact'
 import { afterEach, expect, it, vi } from 'vitest'
 import { startPage } from '../../src/app/page.ts'
@@ -237,6 +237,182 @@ it('前台从原生 HTTP 解析文本，独立搜索忽略迟到响应并还原�
   document.querySelector<HTMLButtonElement>('[data-book]')!.click()
   expect(callHandler).toHaveBeenCalledWith('addbook', 'https://test.invalid/初始')
   expect(callHandler.mock.calls.map(call => call[0])).toEqual(['http', 'addbook'])
+})
+
+it('带请求头的封面进入视口后加载，按 Referer 隔离缓存并合并相同请求', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  const observers = new Map<Element, (visible: boolean) => void>()
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe(target: Element) {
+      observers.set(target, visible => this.callback([
+        { isIntersecting: visible },
+      ]))
+    }
+
+    disconnect() {}
+  })
+  const first = 'https://test.invalid/a'
+  const second = 'https://test.invalid/b'
+  const referers: string[] = []
+  const callHandler = async (name: string, ...args: unknown[]) => {
+    if (name !== 'http')
+      return null
+    const headers = JSON.parse(String(args[3]))
+    const referer = headers.referer ?? headers.Referer
+    referers.push(referer)
+    return {
+      data: '',
+      body: referer === first
+        ? 'YQ=='
+        : 'Yg==',
+      method: 'get',
+      statusCode: 200,
+      statusMessage: 'OK',
+      headers: {
+        'content-type': ['image/png'],
+      },
+    }
+  }
+  vi.stubGlobal('flutter_inappwebview', { callHandler })
+  const url = 'https://test.invalid/cover.png'
+  const image = {
+    url,
+    headers: { Referer: first },
+  }
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <BookCard book={{
+        ...book('封面'),
+        coverUrl: image,
+      }}
+      />
+      <SourceImage image={image} />
+      <SourceImage image={{
+        url,
+        headers: { Referer: second },
+      }}
+      />
+      <SourceImage image={url} />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  const images = () => Array.from(document.querySelectorAll('img'), img => img.src)
+  await vi.waitFor(() => expect(observers.size).toBeGreaterThan(0))
+  expect(images()).toEqual([url])
+  expect(referers).toEqual([])
+  const visible = [
+    'data:image/png;base64,YQ==',
+    'data:image/png;base64,YQ==',
+    'data:image/png;base64,Yg==',
+    url,
+  ]
+  for (const inView of [true, false, true]) {
+    for (const observe of observers.values())
+      observe(inView)
+    await vi.waitFor(() => expect(images()).toEqual(inView
+      ? visible
+      : [url]))
+  }
+  expect(referers.sort()).toEqual([first, second])
+})
+
+it('手动刷新只重试失败的封面，同地址仍合并请求且失败后不自动循环', async () => {
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const requests: string[] = []
+  let ready = false
+  vi.stubGlobal('flutter_inappwebview', {
+    async callHandler(name: string, method: string, url: string) {
+      if (name !== 'http')
+        return null
+      requests.push(url)
+      const statusCode = ready || url.endsWith('/ok')
+        ? 200
+        : 403
+      return {
+        method,
+        body: 'YWJj',
+        data: '',
+        headers: {},
+        statusCode,
+        statusMessage: '',
+      }
+    },
+  })
+  const image = {
+    url: `${source.url}/cover`,
+    headers: { Referer: source.url },
+  }
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <PageHeader onRefresh={vi.fn()} />
+      <SourceImage image={image} alt="待重试" fallback="失败" />
+      <SourceImage image={image} alt="待重试" fallback="失败" />
+      <SourceImage image={{ ...image, url: `${source.url}/ok` }} alt="正常" />
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  const loaded = () => Array.from(document.querySelectorAll('img'), img => img.alt)
+  await vi.waitFor(() => expect(loaded()).toEqual(['正常']))
+  expect(requests.filter(url => url === image.url)).toHaveLength(1)
+  requests.length = 0
+  ready = true
+  document.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')!.click()
+  await vi.waitFor(() => expect(loaded()).toEqual(['待重试', '待重试', '正常']))
+  expect(requests).toEqual([image.url])
+})
+
+it('封面请求挂起时释放队列，刷新重试成功后忽略迟到的原图', async () => {
+  vi.useFakeTimers()
+  document.body.innerHTML = '<main id="qysg-page"></main>'
+  vi.stubGlobal('IntersectionObserver', undefined)
+  const pending = Promise.withResolvers<string>()
+  let retry = false
+  const started: string[] = []
+  vi.stubGlobal('flutter_inappwebview', {
+    async callHandler(name: string, method: string, url: string) {
+      if (name !== 'http')
+        return null
+      started.push(url)
+      const body = retry || url.endsWith('/last')
+        ? 'bmV3'
+        : await pending.promise
+      return {
+        method,
+        body,
+        data: '',
+        headers: {},
+        statusCode: 200,
+        statusMessage: '',
+      }
+    },
+  })
+  await startPage(({ root, ...ctx }) => render(
+    <SourceProvider value={ctx}>
+      <PageHeader onRefresh={vi.fn()} />
+      {['a', 'b', 'c', 'd', 'last'].map(id => (
+        <SourceImage
+          key={id}
+          alt={id}
+          image={{
+            url: `${source.url}/${id}`,
+            headers: { Referer: source.url },
+          }}
+        />
+      ))}
+    </SourceProvider>,
+    root,
+  ), source, 'probe')
+  await vi.waitFor(() => expect(started).toHaveLength(4))
+  await vi.advanceTimersByTimeAsync(15_000)
+  await vi.waitFor(() => expect(document.querySelector('img[alt="last"]')).not.toBeNull())
+  retry = true
+  document.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')!.click()
+  await vi.waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(5))
+  pending.resolve('b2xk')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(document.querySelectorAll('img[src$="bmV3"]')).toHaveLength(5)
 })
 
 it('打开书籍时拦截连点，慢调用持续提示直到返回，失败后可重试', async () => {

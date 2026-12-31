@@ -1,0 +1,21 @@
+{
+  "error": false,
+  "body": {
+    "page": {
+      "seriesId": 352719,
+      "total": 3,
+      "series": [
+        { "workId": "153915144", "order": 3 },
+        { "workId": "148433586", "order": 2 },
+        { "workId": "125544091", "order": 1 }
+      ]
+    },
+    "thumbnails": {
+      "illust": [
+        { "id": "153915144", "title": "第三话" },
+        { "id": "125544091", "title": "第一话" },
+        { "id": "153400907", "title": "无关作品" }
+      ]
+    }
+  }
+}

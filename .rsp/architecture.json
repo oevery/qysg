@@ -28,13 +28,13 @@
       "id": "ui",
       "parent": "kit-package",
       "title": "ui · 展示与交互",
-      "description": "source-kit/src/ui 提供独立页面与 Preact 组件。BrowsePage、PagedList、动态评论和回复共享分页保护及失败诊断。ListItem 负责通用行，Drilldown 保留父列表并恢复滚动，useSelection 管理动态选项。浏览、评论和设置共用主题、控件与反馈。"
+      "description": "source-kit/src/ui 提供独立页面与 Preact 组件。BrowsePage、PagedList、动态评论和回复共享分页保护及失败诊断。SourceImage 按需加载带请求头的图片，并在页面内复用请求。ListItem 负责通用行，Drilldown 保留父列表并恢复滚动，useSelection 管理动态选项。浏览、评论和设置共用主题、控件与反馈。"
     },
     {
       "id": "sources",
       "parent": "qysg",
       "title": "sources · 示例项目",
-      "description": "sources/src：alicesw、yaoluku、po18x、fqsk 通过显式上下文实现站点操作。四个书源组合浏览组件并负责站点参数和筛选联动，共用 shared/discovery.ts 的发现页直开入口，alicesw 与 fqsk 共用 shared/routes.ts 的线路设置。"
+      "description": "sources/src：alicesw、yaoluku、po18x、fqsk、pixiv 通过显式上下文实现站点操作。各书源组合浏览组件并负责站点参数和筛选联动，共用 shared/discovery.ts 的发现页直开入口。pixiv 按频道组织小说、漫画和插画，alicesw 与 fqsk 共用 shared/routes.ts 的线路设置。"
     },
     {
       "id": "app",
@@ -174,7 +174,7 @@
       "source": "sources",
       "target": "ui",
       "type": "代码依赖",
-      "description": "通过 /ui 使用设置与评论组件。",
+      "description": "通过 /ui 使用浏览、图片、设置与评论组件。",
       "label": "组合展示"
     },
     {

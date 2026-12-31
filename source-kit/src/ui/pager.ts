@@ -5,6 +5,8 @@ import { accessMessage, SourceError } from '../core/errors.ts'
 export interface ResultPage<T> {
   items: readonly T[]
   hasMore: boolean
+  /** 本页被过滤的原始条目标识，与可见项使用同一种键，仅用于判断分页进度。 */
+  skippedKeys?: readonly string[]
   total?: number
   /** 本次查询的最大页码。第一页或刷新时可设置，后续响应可更新。 */
   maxPages?: number
@@ -34,6 +36,7 @@ function failureMessage(error: SourceError) {
 /** 实例对应一次查询。刷新期间保留原列表，失败时重试同一页。 */
 export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, key: (item: T) => string) {
   let items = new Map<string, T>()
+  const skipped = new Set<string>()
   let total: number | undefined
   let page = 0
   let hasMore = true
@@ -58,8 +61,15 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
         if (!updated.has(id))
           updated.set(id, item)
       }
-      // 单页完全重叠仍可能有后续内容。失败重试不计入连续重复次数。
-      repeated = next > 1 && updated.size === items.size
+      // 过滤掉的投稿也能证明上游在推进，后续可见时仍可加入列表。
+      if (next === 1)
+        skipped.clear()
+      const before = skipped.size
+      for (const id of result.skippedKeys ?? []) {
+        if (!updated.has(id))
+          skipped.add(id)
+      }
+      repeated = next > 1 && updated.size === items.size && skipped.size === before
         ? repeated + 1
         : 0
       items = updated
@@ -68,7 +78,7 @@ export function createPager<T>(load: (page: number) => Promise<ResultPage<T>>, k
       if (next === 1 || result.total !== undefined)
         total = result.total
       page = next
-      hasMore = result.hasMore && result.items.length > 0
+      hasMore = result.hasMore && (result.items.length > 0 || !!result.skippedKeys?.length)
       if (hasMore && repeated >= 2) {
         diagnostic = { page, code: 'pagination', message: '连续两页没有新内容，已停止加载' }
         hasMore = false

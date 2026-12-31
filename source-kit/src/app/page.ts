@@ -33,12 +33,18 @@ const sheetTransport: HttpTransport = {
       signal: options.signal,
     })
     const bytes = new Uint8Array(await response.arrayBuffer())
-    const charset = response.headers.get('content-type')?.match(/charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8'
-    let data: string
-    try {
-      data = new TextDecoder(charset, { fatal: true }).decode(bytes)
+    const contentType = response.headers.get('content-type') ?? ''
+    const binary = /^(?:image\/(?!svg\+xml)|application\/octet-stream\b)/i.test(contentType)
+    const charset = binary
+      ? undefined
+      : contentType.match(/charset=["']?([\w-]+)/i)?.[1] ?? 'utf-8'
+    let data = ''
+    if (charset) {
+      try {
+        data = new TextDecoder(charset, { fatal: true }).decode(bytes)
+      }
+      catch { throw new EncodingError() }
     }
-    catch { throw new EncodingError() }
     return {
       method,
       data,

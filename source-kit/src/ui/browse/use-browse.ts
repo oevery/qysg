@@ -39,7 +39,8 @@ export interface BrowseOptions<T extends BookItem = BookItem> {
   open?: (ctx: PageContext, url: string) => Promise<void>
 }
 
-export function useBrowse<T extends BookItem>(options: BrowseOptions<T>) {
+/** 自绘列表可按站点条目标识判断分页进度，在展示时再合并同一本书。 */
+export function useBrowse<T extends BookItem>(options: BrowseOptions<T>, itemKey: (book: T) => string = book => book.bookUrl) {
   const ctx = useSource()
   const search = options.search === true
     ? {}
@@ -88,7 +89,7 @@ export function useBrowse<T extends BookItem>(options: BrowseOptions<T>) {
         selections: { ...selections },
         sort,
         page,
-      }), book => book.bookUrl),
+      }), itemKey),
     }
     return query
   }

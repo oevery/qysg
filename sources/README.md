@@ -1,6 +1,6 @@
 # 示例书源
 
-四个示例使用目录入口 `sources/src/<id>/index.ts`，均通过 `@oevery/qysg-source-kit` 定义。想在自己的仓库开发书源，可从[核心包快速开始](../source-kit/README.md)入手。
+示例使用目录入口 `sources/src/<id>/index.ts`，均通过 `@oevery/qysg-source-kit` 定义。想在自己的仓库开发书源，可从[核心包快速开始](../source-kit/README.md)入手。
 
 ## 导入与实现
 
@@ -8,6 +8,7 @@
 
 | 站点 | 能力与参考实现 | 单源导入链接 |
 | --- | --- | --- |
+| [Pixiv](https://www.pixiv.net) | [小说、漫画与插画频道](src/pixiv/pages/discover.tsx)、[发现、榜单与搜索](src/pixiv/discovery.ts)、[作者作品](src/pixiv/author.ts)、[系列目录与图片正文](src/pixiv/reader.ts)、[登录与图片请求](src/pixiv/api.ts) | [pixiv.json](https://qysg.pages.dev/json/pixiv.json) |
 | [爱丽丝书屋](https://www.alicesw.com) | [JSON API 与 HTTP 图文正文](src/alicesw/index.ts)、[线路](src/alicesw/routes.ts)、[动态筛选](src/alicesw/pages/browse.tsx)、[榜单与作者作品](src/alicesw/pages/rankings.tsx)、[评论](src/alicesw/pages/comments.tsx) | [alicesw.json](https://qysg.pages.dev/json/alicesw.json) |
 | [要撸小说](https://www.yaoluku.com) | [目录和正文](src/yaoluku/index.ts)、[主站请求和列表](src/yaoluku/books.ts)、[精选、找书和作者作品](src/yaoluku/pages/discover.tsx) | [yaoluku.json](https://qysg.pages.dev/json/yaoluku.json) |
 | [PO18文学](https://www.po18dd.com) | [HTML 解析与单页目录](src/po18x/index.ts)、[标准浏览与独立搜索](src/po18x/pages/browse.tsx) | [po18x.json](https://qysg.pages.dev/json/po18x.json) |
@@ -15,7 +16,15 @@
 
 ### 站点回归约定
 
-四个书源的找书入口由 App [原生直开](src/shared/discovery.ts)。从找书点进详情，可以打开作者作品等全屏列表。再从这个列表进入另一本书时，如需打开新的全屏列表，请先返回并关闭上一层列表。阅读和半屏评论仍可使用。
+Pixiv 的三个入口直开对应频道。小说优先展示中文作品，搜索默认合并简繁结果，可按语言和系列、单篇筛选。漫画默认打开日榜，可按页数筛选。插画用方图展示，可选单图或多图。小说和漫画在列表模式下点标签可精确搜索。原生混合搜索覆盖小说和漫画。
+
+在同一发现页搜索后，切换频道可沿用关键词和搜索范围。各频道分别保留浏览和搜索的筛选条件。清空关键词可回到原列表和滚动位置。
+
+点作品卡片或原生简介里的作者名可查看作者作品。页面按作者 ID 查询，优先展示来源频道。只有一种投稿时隐藏频道切换。频道数字取自站点投稿索引，列表合并同系列作品，并略过动图和不可见投稿。合并或过滤后还有下一页时，列表底部显示已检查的投稿数。漫画每批最多补查 3 页系列目录，归属未确认的投稿仍可单独打开。从发现页进入时，点「返回」可恢复原列表和滚动位置。
+
+通过右上角的账号入口登录 Pixiv，返回发现页后检查作品封面。漫画目录按话序排列，超过运行时页数上限时提示所需页数。
+
+其余四个书源的找书入口由 App [原生直开](src/shared/discovery.ts)。从找书点进详情，可以打开作者作品等全屏列表。再从这个列表进入另一本书时，如需打开新的全屏列表，请先返回并关闭上一层列表。阅读和半屏评论仍可使用。
 
 - `alicesw` 通过原生 HTTP 请求搜索、详情、目录和正文。首次需要身份或身份失效时，App 在同源首页读取访问令牌，续期由站点处理。登录检查调用当前用户接口，恢复后仍为 401 时返回 `false`。
   - **发现**　[找书、作品榜和作者榜](src/alicesw/pages/discover.tsx)共用发现页。找书支持五种搜索范围、分类、状态、来源、分级、标签多选及排序。六种作品榜可选分类，五种作者榜可进入作者作品，周期随榜单变化。点右侧筛选按钮切换线路或打开「书源设置」。自定义仅接受 HTTPS 根地址，确认保存后可在下拉中复用。地址失效时可点「修复自定义地址」或「恢复默认」。切线后重新打开独立页面，原生书单点右上角刷新。

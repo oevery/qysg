@@ -235,6 +235,15 @@ it('半屏普通请求走同源 fetch，显式原生会话仍通过原生 HTTP �
   expect(session.text).toBe('原生结果')
   expect(callHandler.mock.calls.map(([name]) => name)).toEqual(['webview', 'http'])
   expect(fetch).toHaveBeenCalledTimes(2)
+  const png = Uint8Array.of(0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10)
+  fetch.mockResolvedValueOnce(new Response(png, {
+    headers: { 'Content-Type': 'image/png' },
+  }))
+  await expect(http(`${url}cover.png`)).resolves.toMatchObject({ bodyBase64: 'iVBORw0KGgo=' })
+  fetch.mockResolvedValueOnce(new Response(png, {
+    headers: { 'Content-Type': 'text/plain' },
+  }))
+  await expect(http(`${url}invalid.txt`)).rejects.toMatchObject({ code: 'encoding' })
   await host.happyDOM.close()
 })
 

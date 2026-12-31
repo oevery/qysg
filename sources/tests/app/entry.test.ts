@@ -113,7 +113,7 @@ function loadPage(
     addEventListener: dom.addEventListener.bind(dom),
   }
   scope.window = scope
-  const availableAtReady: boolean[] = []
+  const availableAtReady: string[][] = []
   const cache = new Map(Object.entries(initialCache))
   const callHandler = vi.fn(async (name: string, ...args: unknown[]) => {
     if (name === 'cache.get')
@@ -127,17 +127,7 @@ function loadPage(
     if (name === 'base64encode')
       return Buffer.from(String(args[0])).toString('base64')
     if (name === 'CookieJar') {
-      availableAtReady.push([
-        'search',
-        'info',
-        'chapter',
-        'content',
-        'getfinds',
-        'find',
-        'gethelp',
-        'callbackjs',
-      ]
-        .every(key => typeof scope[key] === 'function'))
+      availableAtReady.push(Object.keys(scope).filter(key => typeof scope[key] === 'function'))
     }
     if (name === 'webview' && load) {
       if (String(args[1]).startsWith(SESSION_GET_SCRIPT) || String(args[1]).startsWith(NATIVE_IDENTITY_SCRIPT))
@@ -174,20 +164,36 @@ function loadPage(
   }
 }
 
+function readyWith(...operations: string[]) {
+  return [
+    expect.arrayContaining([
+      'search',
+      'info',
+      'chapter',
+      'content',
+      'getfinds',
+      'gethelp',
+      'callbackjs',
+      ...operations,
+    ]),
+  ]
+}
+
 describe('正式 HTML 与真实桥接的运行时边界', () => {
   it('正式构建在临时目录输出完整索引，默认 dist 内容和修改状态保持不变', () => {
     expect(distFingerprint()).toBe(distBefore)
-    const ids = ['alicesw', 'fqsk', 'po18x', 'yaoluku']
+    const ids = [
+      'alicesw',
+      'fqsk',
+      'pixiv',
+      'po18x',
+      'yaoluku',
+    ]
     expect(readdirSync(join(outputDir, 'html')).sort()).toEqual(ids.map(id => `${id}.html`))
-    expect(readdirSync(join(outputDir, 'json')).sort()).toEqual([
-      'alicesw.json',
-      'all.json',
-      'fqsk.json',
-      'po18x.json',
-      'yaoluku.json',
-    ])
+    const jsonFiles = [...ids, 'all'].map(id => `${id}.json`).sort()
+    expect(readdirSync(join(outputDir, 'json')).sort()).toEqual(jsonFiles)
     const all: { html: string }[] = JSON.parse(readFileSync(join(outputDir, 'json', 'all.json'), 'utf8'))
-    expect(all).toHaveLength(4)
+    expect(all).toHaveLength(ids.length)
     for (const id of ids) {
       const single = JSON.parse(readFileSync(join(outputDir, 'json', `${id}.json`), 'utf8'))
       expect(single).toHaveLength(1)
@@ -213,11 +219,57 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
 
   it.each(['fqsk', 'alicesw', 'yaoluku', 'po18x'])('%s 在完整入口安装后才通知原生', async (id) => {
     const page = loadPage(id)
-    expect(page.availableAtReady).toEqual([true])
+    expect(page.availableAtReady).toEqual(readyWith('find'))
     expect(await page.scope.gethelp()).toContain(id === 'po18x'
       ? '作者：笔名'
       : '作者:')
     expect(await page.scope.callbackjs('saveRead', '{}')).toBe(false)
+  })
+
+  it.each([
+    ['novel/show.php?id=8', 'novel', undefined],
+    ['artworks/8', 'manga', 1],
+    ['artworks/8', 'illust', 0],
+  ] as const)('pixiv 的 %s 简介在新实例按 UID 打开作者的 %s 频道', async (path, channel, illustType) => {
+    const fresh = loadPage('pixiv')
+    const body = {
+      id: '8',
+      title: '猫',
+      userId: '42',
+      userName: '作者',
+      description: '原有简介',
+      illustType,
+    }
+    const page = loadPage('pixiv', () => response(JSON.stringify({ error: false, body })))
+    const { intro } = JSON.parse(await page.scope.info(`https://www.pixiv.net/${path}`))
+    expect(intro).toContain('原有简介')
+    const script = intro.match(/@onclick:([^<]+)<\/button>/)[1]
+    await runInContext(script, fresh.context)
+    const call = fresh.callHandler.mock.calls.findLast(([name]) => name === 'startBrowser')!
+    const doc = fresh.scope.document.implementation.createHTMLDocument('')
+    doc.documentElement.innerHTML = Buffer.from(String(call[1]).split(',')[1], 'base64').toString('utf8')
+    const root = doc.getElementById('qysg-page')
+    expect(root.dataset.page).toBe('discover')
+    expect(JSON.parse(root.dataset.input)).toEqual({
+      author: { id: '42', channel },
+    })
+  })
+
+  it('pixiv 使用原生 CookieJar，网页登录后重新检查当前会话', async () => {
+    let loggedIn = false
+    const page = loadPage('pixiv', (_, url) => {
+      if (new URL(String(url)).pathname !== '/ajax/settings/self')
+        throw new Error('意外的登录检查请求')
+      return loggedIn
+        ? response('{"error":false,"body":{"id":"1"}}')
+        : response('{"error":true}', 400)
+    })
+    expect(page.availableAtReady).toEqual(readyWith('getloginurl', 'login'))
+    expect(page.callHandler).toHaveBeenCalledWith('CookieJar', true)
+    expect(await page.scope.getloginurl()).toBe('https://accounts.pixiv.net/login')
+    expect(await page.scope.login()).toBe(false)
+    loggedIn = true
+    expect(await page.scope.login()).toBe(true)
   })
 
   it('延迟平台事件只通知一次，通知时函数已经可用', () => {
@@ -225,7 +277,7 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
     expect(page.availableAtReady).toEqual([])
     page.ready()
     page.ready()
-    expect(page.availableAtReady).toEqual([true])
+    expect(page.availableAtReady).toEqual(readyWith('find'))
   })
 
   it.each([
@@ -430,32 +482,45 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
   })
 
   it.each([
-    [
-      'alicesw',
-      ['找书', '作品榜', '作者榜'],
-      undefined,
-    ],
-    [
-      'yaoluku',
-      ['精选', '找书'],
-      1,
-    ],
-    [
-      'fqsk',
-      ['找书', '作品榜'],
-      1,
-    ],
-    [
-      'po18x',
-      ['找书'],
-      undefined,
-    ],
-  ] as const)('%s 发现入口直开完整页面，菜单只携带对应标签', async (id, titles, width) => {
+    {
+      id: 'alicesw',
+      titles: ['找书', '作品榜', '作者榜'],
+      tabs: ['browse', 'books', 'authors'],
+      width: undefined,
+    },
+    {
+      id: 'yaoluku',
+      titles: ['精选', '找书'],
+      tabs: ['featured', 'browse'],
+      width: 1,
+    },
+    {
+      id: 'fqsk',
+      titles: ['找书', '作品榜'],
+      tabs: ['browse', 'books'],
+      width: 1,
+    },
+    {
+      id: 'po18x',
+      titles: ['找书'],
+      tabs: [],
+      width: undefined,
+    },
+    {
+      id: 'pixiv',
+      titles: ['小说', '漫画', '插画'],
+      tabs: ['novel', 'manga', 'illust'],
+      width: undefined,
+    },
+  ])('$id 发现入口直开完整页面，菜单只携带对应标签', async ({ id, titles, tabs, width }) => {
     const page = loadPage(id)
     const menu = JSON.parse(await page.scope.getfinds())
-    const entries = menu.filter((item: { type: number }) => item.type === 1)
+    const entries = id === 'pixiv'
+      ? menu
+      : menu.filter((item: { type: number }) => item.type === 1)
     expect(entries.map((item: { title: string }) => item.title)).toEqual(titles)
     for (const [index, entry] of entries.entries()) {
+      expect(entry.type).toBe(1)
       expect(entry.width).toBe(width)
       expect(entry.action).toBeUndefined()
       expect(entry.url.startsWith('data:text/html;base64,')).toBe(true)
@@ -464,17 +529,10 @@ describe('正式 HTML 与真实桥接的运行时边界', () => {
       doc.documentElement.innerHTML = html
       const root = doc.getElementById('qysg-page')
       expect(doc.title).toBe(entry.title)
-      if (id === 'po18x') {
-        expect(root.dataset.page).toBe('browse')
-        expect(JSON.parse(root.dataset.input)).toBeNull()
-      }
-      else {
-        expect(root.dataset.page).toBe('discover')
-        const tabs = id === 'yaoluku'
-          ? ['featured', 'browse']
-          : ['browse', 'books', 'authors']
-        expect(JSON.parse(root.dataset.input)).toEqual({ tab: tabs[index] })
-      }
+      expect(root.dataset.page).toBe(tabs.length ? 'discover' : 'browse')
+      expect(JSON.parse(root.dataset.input)).toEqual(tabs.length
+        ? { tab: tabs[index] }
+        : null)
       expect(doc.querySelector('script')?.textContent).toBeTruthy()
     }
     expect(page.callHandler.mock.calls.some(([name]) => name === 'startBrowser' || name === 'http')).toBe(false)

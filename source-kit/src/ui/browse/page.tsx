@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import type { BookItem } from './books.tsx'
 import type { BrowseOptions } from './use-browse.ts'
-import { useLayoutEffect, useState } from 'preact/hooks'
-import { useSource } from '../context.tsx'
+import { useContext, useLayoutEffect, useState } from 'preact/hooks'
+import { SourceContext, useSource } from '../context.tsx'
+import { retryFailedImages } from '../source-image.tsx'
 import { BookList } from './books.tsx'
 import styles from './browse.module.css'
 import { FilterSheet } from './filters.tsx'
@@ -15,8 +16,14 @@ export function Page({ children }: { children: ComponentChildren }) {
 }
 
 function RefreshButton({ loading, onRefresh }: { loading?: boolean, onRefresh: () => void }) {
+  const ctx = useContext(SourceContext)
+  function refresh() {
+    if (ctx)
+      retryFailedImages(ctx)
+    onRefresh()
+  }
   return (
-    <button type="button" class="qysg-link" disabled={loading} aria-label="刷新" onClick={() => onRefresh()}>
+    <button type="button" class="qysg-link" disabled={loading} aria-label="刷新" onClick={refresh}>
       <span class={styles.refresh}>↻</span>
     </button>
   )

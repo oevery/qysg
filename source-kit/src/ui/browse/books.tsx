@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import type { PageContext } from '../../app/page.ts'
 import type { Book } from '../../types/models.ts'
-import { useState } from 'preact/hooks'
 import { formatMeta, formatWordCount } from '../../presentation/format.ts'
 import { useSource } from '../context.tsx'
+import { SourceImage } from '../source-image.tsx'
 import styles from './browse.module.css'
 
 export type BookItem = Book & { status?: string }
@@ -49,10 +49,6 @@ async function openBook(ctx: PageContext, url: string, open = ctx.app.openBook) 
 /** 独立传入 onOpen 时由调用方处理互斥及反馈。列表插槽直接透传 actions。 */
 export function BookCard({ book, onOpen, onAuthor, leading, badge, trailing, subtitle, meta: customMeta, children }: CardProps) {
   const ctx = useSource()
-  const [brokenCover, setBrokenCover] = useState('')
-  const cover = typeof book.coverUrl === 'string'
-    ? book.coverUrl
-    : book.coverUrl.url
   const initials = Array.from(book.name).slice(0, 4).join('')
   const tone = book.bookUrl.split('').reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 3, 0)
   const description = formatMeta([book.kind, book.status])
@@ -64,9 +60,7 @@ export function BookCard({ book, onOpen, onAuthor, leading, badge, trailing, sub
     <article class={styles.book}>
       {leading}
       <div class={styles.cover} data-tone={tone} aria-hidden="true">
-        {/^https?:\/\//i.test(cover) && brokenCover !== cover
-          ? <img loading="lazy" src={cover} alt="" onError={() => setBrokenCover(cover)} />
-          : <span>{initials}</span>}
+        <SourceImage image={book.coverUrl} fallback={<span>{initials}</span>} />
         {badge != null && <div class={styles.badge}>{badge}</div>}
       </div>
       <div class={styles.details}>

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "sourceId": "pixiv",
+  "operation": "chapter",
+  "args": [
+    "https://www.pixiv.net/user/74501547/series/352719"
+  ],
+  "provenance": "synthetic",
+  "note": "按公开系列的三话顺序合成，缩略图缺少第二话且混入系列外作品。",
+  "exchanges": [
+    {
+      "request": {
+        "method": "get",
+        "address": "https://www.pixiv.net/ajax/series/352719?p=[redacted]&lang=[redacted]",
+        "fingerprint": "8e2bc2827603cda43462475147e5b9452c761d7ae9eb8c8fe9f9d5cad2c023c8"
+      },
+      "response": {
+        "method": "get",
+        "body": "",
+        "statusCode": 200,
+        "statusMessage": "",
+        "headers": {},
+        "file": "series.json",
+        "fileEncoding": "utf-8"
+      },
+      "charset": "utf-8",
+      "capturedAt": null
+    }
+  ]
+}

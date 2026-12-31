@@ -67,7 +67,9 @@ export default function Browse() {
 
 ## 查询与分页
 
-`load(ctx, query)` 接收 `keyword`、`scope`、`filters`、`selections`、`sort` 和从 1 开始的 `page`。返回 `{ items, hasMore, total?, maxPages? }`，真实空结果返回 `{ items: [], hasMore: false }`。失败时抛错，组件保留当前结果并提供重试。书籍按 `bookUrl` 去重。`total` 使用站点总数。
+`load(ctx, query)` 接收 `keyword`、`scope`、`filters`、`selections`、`sort` 和从 1 开始的 `page`。返回 `{ items, hasMore, total?, maxPages?, skippedKeys? }`，真实空结果返回 `{ items: [], hasMore: false }`。失败时抛错，组件保留当前结果并提供重试。书籍按 `bookUrl` 去重。`total` 使用站点总数。
+
+如果站点返回了投稿，但需要在本地过滤部分内容，可把被过滤的标识放进 `skippedKeys`，与列表去重键使用同一种标识。整页被过滤时仍按站点的 `hasMore` 翻页。之后同一条目可见时仍会展示。
 
 允许单页重叠。连续两页追加都没有新条目且站点仍返回 `hasMore: true` 时，分页器停止追加并提示原因。可在第一页设置正安全整数 `maxPages` 限制页数，后续返回新值可更新上限。刷新成功后按新首页重新计算。自绘列表可读取 `pager.diagnostic` 的 `page`、`code` 和 `message`。当 `pager.failed` 为真，调用 `pager.next()` 重试失败页。重复和页数限制使用 `pagination` 和 `budget`，可调用 `pager.refresh()` 重新加载。
 

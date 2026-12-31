@@ -1,0 +1,103 @@
+.sticky {
+  position: sticky;
+  top: var(--qysg-tabs-offset, 0px);
+  z-index: 2;
+  background: var(--qysg-bg);
+  padding-top: var(--qysg-item-gap);
+}
+
+.sticky header { padding-block: var(--qysg-item-gap) }
+.sticky header [role=group] { flex: 1 0 auto; max-width: 440px; min-width: 70% }
+.controls { display: flex; align-items: center; gap: var(--qysg-item-gap); min-width: 0 }
+.controls button {
+  background-color: transparent;
+  color: var(--qysg-text-secondary);
+  padding-left: 0;
+  min-height: var(--qysg-control-height-sm);
+  font-weight: 500;
+}
+.controls small { color: var(--qysg-text-muted); margin-left: auto; white-space: nowrap; flex-shrink: 0 }
+.sticky header > .controls { margin-top: 3px }
+.sticky header > div > .controls { max-width: calc(100% - 86px) }
+.books { --qysg-cover-width: 76px }
+.books, .gallery { overflow-anchor: none }
+.books[data-grid=true] article { --qysg-book-padding: 0px }
+.books[data-grid=false] article p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.rank, .count {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border-radius: var(--qysg-cover-radius) 0 var(--qysg-cover-radius) 0;
+  padding: 2px 6px;
+  color: white;
+  background: #132738ce;
+  font: 600 var(--qysg-font-caption)/1.4 system-ui;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.books .rank { top: var(--qysg-book-padding); z-index: 1 }
+.books article { isolation: isolate }
+.tags { display: flex; gap: 8px; min-width: 0; overflow: hidden }
+.tags button, .tile, .artist {
+  color: var(--qysg-accent);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+}
+.tags button, .tile strong, .artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tags button { font-size: var(--qysg-font-caption); line-height: 1.8 }
+.gallery > div {
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 46%), 1fr));
+  row-gap: 16px;
+}
+.gallery > div > div { min-width: 0 }
+.tile { display: grid; width: 100%; color: var(--qysg-text); gap: 2px }
+.tile strong { margin-top: 4px; font-size: var(--qysg-font-secondary) }
+.artist { max-width: 100%; display: block; padding-block: 4px; font-size: var(--qysg-font-caption) }
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  color: var(--qysg-accent);
+  background: var(--qysg-accent-soft);
+  margin-right: var(--qysg-item-gap);
+}
+.bio {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--qysg-text-secondary);
+  font-size: var(--qysg-font-secondary);
+  margin: var(--qysg-item-gap) 0 var(--qysg-section-gap);
+}
+.picture {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--qysg-fill);
+  border-radius: var(--qysg-control-radius);
+  overflow: hidden;
+  color: var(--qysg-text-muted);
+}
+.picture img, .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.count { inset: auto 6px 6px auto; border-radius: var(--qysg-cover-radius) }

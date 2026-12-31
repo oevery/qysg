@@ -17,7 +17,7 @@ This project pins RSP `4.2.0` in `.rsp/version`. For every CLI operation use `np
 
 # qysg
 
-本仓库维护 `@oevery/qysg-source-kit` 和消费它的四个示例书源。模块归属见 [CONTEXT.md](CONTEXT.md)，项目文档使用简体中文，保留 RSP 标题和技术标识。
+本仓库维护 `@oevery/qysg-source-kit` 和消费它的[示例书源](sources/README.md)。模块归属见 [CONTEXT.md](CONTEXT.md)，项目文档使用简体中文，保留 RSP 标题和技术标识。
 
 ## 开发与验证
 

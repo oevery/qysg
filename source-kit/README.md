@@ -101,6 +101,10 @@ export default function Browse() {
 }
 ```
 
+封面需要指定请求头时，将 `coverUrl` 设为 `{ url, headers: { Referer: 'https://example.org/' } }`。`BookCard` 会在封面接近视口时通过页面 HTTP 请求图片，在同一页面内按地址和请求头合并请求、缓存结果。每个请求最多等待 15 秒，超时后释放加载位置，点击页头刷新可重试。普通 URL 由浏览器懒加载。自定义卡片可从 `@oevery/qysg-source-kit/ui` 导入 `SourceImage`，使用 `<SourceImage image={book.coverUrl} alt={book.name} fallback="暂无封面" />`，由外层容器预留图片尺寸。
+
+自绘列表使用 `useBrowse(options)` 时，默认按 `bookUrl` 判断分页是否有新内容。如果同一系列包含多篇投稿，可用 `useBrowse(options, item => item.workId)` 按投稿 ID 分页，再在展示时合并同系列作品。若加载时过滤了部分投稿，可通过 `skippedKeys` 返回被过滤的投稿 ID，让分页器识别整页被过滤的情况。
+
 在 `tsconfig.json` 设置 `jsx: "react-jsx"`、`jsxImportSource: "preact"` 并包含 `src/**/*.tsx`。随包手册的 `references/pages.md` 提供完整动作和半屏示例，`references/browse.md` 介绍多选、动态榜单、分页与作者作品。
 
 ## 作者手册
